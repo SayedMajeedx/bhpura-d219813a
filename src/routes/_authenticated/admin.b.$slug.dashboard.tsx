@@ -1,6 +1,8 @@
 import { launchView } from "@/features/launch/lib/launch-steps";
 import { useLaunchChecklist } from "@/features/launch/hooks/use-launch-checklist";
 import { LaunchChecklistCard } from "@/features/launch/components/LaunchChecklistCard";
+import { GuidedSetup } from "@/features/launch/components/GuidedSetup";
+import { useGuidedSetup } from "@/features/launch/hooks/use-guided-setup";
 import { OnboardingChecklistLine } from "@/features/dashboard/components/OnboardingChecklistLine";
 import { StoreFunnelCard } from "@/features/dashboard/components/StoreFunnelCard";
 import { StoreStatusCard } from "@/features/dashboard/components/StoreStatusCard";
@@ -86,6 +88,12 @@ function Dashboard() {
     dashboard: true,
   });
   const { isOnboardingDismissed, handleRestoreOnboarding } = launch.milestones;
+  // The guided first hour: opens by itself once for a new store, and from the checklist's card.
+  const setup = useGuidedSetup({
+    brandId,
+    launch,
+    mayChangeSettings: hasPermission("manage_settings"),
+  });
 
   const {
     businessSettings,
@@ -385,6 +393,7 @@ function Dashboard() {
           lang={isAr ? "ar" : "en"}
           slug={slug}
           mayOpenSettings={hasPermission("manage_settings")}
+          onOpenSetup={() => setup.setOpen(true)}
         />
       )}
 
@@ -399,6 +408,16 @@ function Dashboard() {
             {isAr ? "عرض خطوات إطلاق المتجر" : "Show launch checklist"}
           </button>
         </div>
+      )}
+
+      {hasPermission("manage_settings") && (
+        <GuidedSetup
+          open={setup.open}
+          onOpenChange={setup.setOpen}
+          brandId={brandId}
+          slug={slug}
+          lang={isAr ? "ar" : "en"}
+        />
       )}
 
       {/* What customers say: worth reading, after the figures and the work to do. */}

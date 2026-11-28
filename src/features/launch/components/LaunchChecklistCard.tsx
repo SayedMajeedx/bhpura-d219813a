@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Sparkles, X } from "lucide-react";
+import { ArrowRight, Sparkles, Wand2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { nextSteps } from "@/features/launch/lib/launch-steps";
@@ -15,12 +15,15 @@ export function LaunchChecklistCard({
   lang,
   slug,
   mayOpenSettings,
+  onOpenSetup,
 }: {
   checklist: LaunchChecklist;
   lang: "ar" | "en";
   slug: string;
   /** Every step is listed in Settings; a member who may not open it sees the next steps only. */
   mayOpenSettings: boolean;
+  /** Opens the guided setup (for a member who may change the store's settings). */
+  onOpenSetup?: () => void;
 }) {
   const ar = lang === "ar";
   const navigate = useNavigate();
@@ -88,7 +91,15 @@ export function LaunchChecklistCard({
       </div>
 
       {mayOpenSettings && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {onOpenSetup ? (
+            <Button type="button" size="sm" onClick={onOpenSetup}>
+              <Wand2 className="h-3.5 w-3.5" aria-hidden />
+              {ar ? "جهّز متجرك خطوة بخطوة" : "Set up step by step"}
+            </Button>
+          ) : (
+            <span />
+          )}
           <Button
             type="button"
             variant="link"
