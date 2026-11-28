@@ -257,7 +257,7 @@ export function HomeHeroGroup() {
             <p className="text-xs text-muted-foreground">
               {isAr
                 ? "ملء الشاشة يمتد بعرض الشاشة بالكامل بدون إطار أبيض ومندمج مع الترويسة."
-                : "Full-bleed spans edge-to-edge seamlessly under the header with zero white frame."}
+                : "Full width runs edge to edge under the header, with no white frame."}
             </p>
           </div>
 

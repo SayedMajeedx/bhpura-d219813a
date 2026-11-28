@@ -4,7 +4,15 @@ import { useBrandSettingsFormContext } from "@/features/settings/use-brand-setti
 import { useSettingsLevel } from "@/features/settings/settings-level";
 import { SETTINGS_REGISTRY, type SettingsTabId } from "@/features/settings/registry";
 import { getStorefrontUrl } from "@/lib/storefront-url";
-import { searchSettings } from "@/features/settings/lib/settings-search";
+import {
+  searchSettings,
+  settingHref,
+  settingPage,
+  settingPlace,
+} from "@/features/settings/lib/settings-search";
+import { useNavigate } from "@tanstack/react-router";
+import { useProfileOptional } from "@/lib/profile-context";
+import { mayOpenPage } from "@/lib/page-access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -59,11 +67,33 @@ export function SettingsHeader({ onTabChange }: SettingsHeaderProps) {
 
   // The same reading as the command palette's (searchSettings): every word, either language,
   // Arabic as people type it, never a setting the store's footer does not read.
-  const searchResults = useMemo(() => searchSettings(searchQuery, form.bs), [searchQuery, form.bs]);
+  // Settings another page owns (the dashboard's pause, the products' low stock) are found too,
+  // when this person may open that page.
+  const navigate = useNavigate();
+  const profile = useProfileOptional()?.profile;
+  const searchResults = useMemo(
+    () =>
+      searchSettings(searchQuery, form.bs, 8, {
+        // Unknown until the profile is read: the Settings page's own guard already let them in.
+        mayOpen: profile
+          ? (page) =>
+              mayOpenPage(page, {
+                role: profile.role,
+                status: profile.status,
+                permissions: profile.permissions ?? [],
+              })
+          : undefined,
+      }),
+    [searchQuery, form.bs, profile],
+  );
 
   const handleSelectSearchResult = (entry: (typeof SETTINGS_REGISTRY)[0]) => {
     setSearchQuery("");
     setSearchOpen(false);
+    if (settingPage(entry) !== "settings") {
+      if (brand?.slug) void navigate({ href: settingHref(entry, brand.slug) });
+      return;
+    }
     if (entry.level === "advanced" && !isAdvanced) {
       toggleLevel();
     }
@@ -196,22 +226,19 @@ export function SettingsHeader({ onTabChange }: SettingsHeaderProps) {
                 onClick={() => handleSelectSearchResult(entry)}
                 className="w-full flex items-center justify-between p-2 rounded-lg text-start hover:bg-muted text-xs transition-colors"
               >
-                <div>
-                  <span className="font-medium text-foreground">
+                <div className="min-w-0">
+                  <span className="block break-words font-medium text-foreground">
                     {isAr ? entry.label.ar : entry.label.en}
                   </span>
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
-                    <span className="capitalize">{entry.tab}</span>
-                    <span>›</span>
-                    <span className="capitalize">{entry.group}</span>
-                    {entry.level === "advanced" && (
-                      <span className="ms-1 px-1 rounded bg-warning/10 text-warning font-medium">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+                    <span>{settingPlace(entry, isAr ? "ar" : "en")}</span>
+                    {entry.level === "advanced" && settingPage(entry) === "settings" && (
+                      <span className="px-1 rounded bg-warning/10 text-warning font-medium">
                         {isAr ? "متقدم" : "Advanced"}
                       </span>
                     )}
                   </div>
                 </div>
-                <span className="text-xs font-mono text-muted-foreground">{entry.key}</span>
               </button>
             ))}
           </div>

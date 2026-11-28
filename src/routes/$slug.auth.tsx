@@ -299,7 +299,7 @@ function StorefrontAuth() {
               <p className="mt-1 text-xs sm:text-sm text-muted-foreground leading-relaxed">
                 {t(
                   "سجّل دخولك لمتابعة طلباتك، حفظ عناوينك، وتجربة تسوق أسرع وأسهل.",
-                  "Sign in to track your orders, manage your addresses, and enjoy seamless shopping.",
+                  "Sign in to track your orders, keep your addresses, and check out faster.",
                 )}
               </p>
             </div>

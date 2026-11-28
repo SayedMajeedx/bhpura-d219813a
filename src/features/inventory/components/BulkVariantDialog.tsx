@@ -184,7 +184,7 @@ export function BulkVariantDialog({
         message.includes("RATE_LIMITED")
           ? isAr
             ? "تم استخدام المحلل السريع بدون انتظار"
-            : "Quick analyzer used seamlessly"
+            : "Read at once, no waiting"
           : isAr
             ? "تعذر فهم الطلب بالكامل. يمكنك مراجعة الحقول وإكمالها يدوياً."
             : "Could not fully parse request. You can edit the fields manually.",

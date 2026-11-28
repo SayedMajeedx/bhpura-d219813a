@@ -24,6 +24,7 @@ import { useStoreCurrency } from "@/hooks/use-store-currency";
 import { useOrderNumberFormat } from "@/hooks/use-order-number";
 import { moneyFractionDigits } from "@/lib/format";
 import { cn, getFriendlyErrorMessage } from "@/lib/utils";
+import { reportEmptyText } from "@/components/reports/ReportEmpty";
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/reports/export")({
   component: ReportsExport,
@@ -103,11 +104,7 @@ function ReportsExport() {
       });
       // The full report has a summary worth reading even in a period with no sale.
       if (reportType !== "sales" && isEmptyExport(file))
-        throw new Error(
-          lang === "ar"
-            ? "لا توجد بيانات للتصدير في هذه الفترة."
-            : "No data is available for this period.",
-        );
+        throw new Error(reportEmptyText("export", lang === "ar" ? "ar" : "en"));
       const period = `${localDay(date.from)}-to-${localDay(date.to)}`;
       const fileName = workbookFileName(
         slug,

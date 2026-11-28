@@ -76,7 +76,7 @@ export function ImportCenterPage() {
               <p className="text-xs sm:text-sm text-muted-foreground">
                 {isAr
                   ? "انقل بيانات متجرك من أي منصة أخرى (Shopify، سلة، زد، WooCommerce) بدقة وأمان كامل"
-                  : "Effortlessly migrate products, customer contacts, and legacy orders into Boutq OS"}
+                  : "Bring your products, customers and past orders from another platform (Shopify, Salla, Zid, WooCommerce)"}
               </p>
             </div>
           </div>

@@ -142,7 +142,7 @@ export function OsMenuBar({
         >
           <Search className="h-3.5 w-3.5 text-muted-foreground" />
           <span className="hidden whitespace-nowrap lg:inline text-xs font-medium">
-            {lang === "ar" ? "البحث السريع..." : "Search OS..."}
+            {lang === "ar" ? "بحث..." : "Search..."}
           </span>
           <kbd className="pointer-events-none inline-flex h-5 select-none items-center gap-0.5 rounded border border-border bg-muted/80 px-1.5 font-mono text-xs font-semibold text-muted-foreground">
             {shortcutLabel}

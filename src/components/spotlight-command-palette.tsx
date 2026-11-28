@@ -152,9 +152,10 @@ export function SpotlightCommandPalette({
     }))
     .filter((item) => !query || matchesWords(item.label, query));
 
-  // A setting by its name, for a person who may open the settings: "logo", "الضريبة".
-  const mayOpenSettings = Boolean(activeSlug) && pages.some((p) => p.to.endsWith("/settings"));
-  const wantsSettings = open && mayOpenSettings && query.length >= 2;
+  // A setting by its name ("logo", "الضريبة", "pause orders"), each on a page this person may
+  // open: Settings, or the page that owns it (the dashboard's pause, the products' low stock).
+  const mayOpen = (page: string) => pages.some((p) => p.to.endsWith(`/${page}`));
+  const wantsSettings = open && Boolean(activeSlug) && query.length >= 2;
   const settingsSearch = useSettingsSearch(wantsSettings);
   const storeSettings = useQuery({
     ...businessSettingsQueries.detail(brand?.id ?? ""),
@@ -162,7 +163,7 @@ export function SpotlightCommandPalette({
   });
   const settingResults =
     settingsSearch && wantsSettings
-      ? settingsSearch.searchSettings(query, storeSettings.data, 6)
+      ? settingsSearch.searchSettings(query, storeSettings.data, 6, { mayOpen })
       : [];
 
   const actions: PaletteAction[] = [
@@ -335,7 +336,11 @@ export function SpotlightCommandPalette({
                   handleSelect(() => {
                     // A setting kept for the advanced view opens with that view on, or its
                     // group would not draw it.
-                    if (entry.level === "advanced") setStoredSettingsLevel("advanced");
+                    if (
+                      entry.level === "advanced" &&
+                      settingsSearch.settingPage(entry) === "settings"
+                    )
+                      setStoredSettingsLevel("advanced");
                     go(settingsSearch.settingHref(entry, activeSlug));
                   })
                 }

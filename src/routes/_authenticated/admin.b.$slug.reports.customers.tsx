@@ -20,6 +20,7 @@ import {
 import { AlertCircle, UserPlus, Users as UsersIcon } from "lucide-react";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
 import { reportingQueries } from "@/lib/data/reporting";
+import { ReportEmpty } from "@/components/reports/ReportEmpty";
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/reports/customers")({
   component: ReportsCustomers,
@@ -160,9 +161,12 @@ function ReportsCustomers() {
                       </PieChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="flex h-full items-center justify-center text-muted-foreground">
-                      {lang === "ar" ? "لا توجد طلبات في هذه الفترة" : "No orders in this period"}
-                    </div>
+                    <ReportEmpty
+                      kind="orders"
+                      lang={lang === "ar" ? "ar" : "en"}
+                      compact
+                      className="h-full"
+                    />
                   )}
                 </div>
               </CardContent>
@@ -228,11 +232,7 @@ function ReportsCustomers() {
                     </div>
                   </>
                 ) : (
-                  <div className="text-center p-8 border rounded-lg bg-muted/20">
-                    <p className="text-muted-foreground">
-                      {lang === "ar" ? "لا توجد بيانات للعملاء" : "No customer data available."}
-                    </p>
-                  </div>
+                  <ReportEmpty kind="customers" lang={lang === "ar" ? "ar" : "en"} slug={slug} />
                 )}
               </CardContent>
             </Card>

@@ -43,6 +43,7 @@ import {
 import { reportingQueries } from "@/lib/data/reporting";
 import { useBrand } from "@/lib/brand-context";
 import { useStoreCurrency } from "@/hooks/use-store-currency";
+import { ReportEmpty } from "@/components/reports/ReportEmpty";
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/reports/sales")({
   component: ReportsSales,
@@ -406,11 +407,12 @@ function ErrorState({ lang, onRetry }: { lang: string; onRetry: () => void }) {
 }
 function EmptyState({ lang, compact = false }: { lang: string; compact?: boolean }) {
   return (
-    <div
-      className={`grid place-items-center text-center text-sm text-muted-foreground ${compact ? "min-h-32" : "h-full"}`}
-    >
-      {lang === "ar" ? "لا توجد مبيعات في هذه الفترة" : "No sales in this period"}
-    </div>
+    <ReportEmpty
+      kind="sales"
+      lang={lang === "ar" ? "ar" : "en"}
+      compact
+      className={compact ? undefined : "h-full"}
+    />
   );
 }
 function ReportSkeleton() {

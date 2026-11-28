@@ -192,7 +192,7 @@ export function ProductImportSection({
             <CardDescription>
               {isAr
                 ? "ارفع ملف CSV من متجرك السابق وسيتم استيراد المنتجات، الأسعار، والمخزون مباشرة"
-                : "Upload a CSV export from your previous platform to populate inventory seamlessly"}
+                : "Upload a CSV from your previous store, and its products, prices and stock come in"}
             </CardDescription>
           </div>
           <Button
