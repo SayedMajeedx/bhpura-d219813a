@@ -112,6 +112,8 @@ async function mockAdmin(page: Page, returnRequests: string[]) {
     };
     try {
       window.localStorage.setItem("sb-uzspbrctbviihiqwgysn-auth-token", JSON.stringify(session));
+      // An existing store's staff: the guided setup a new store opens on was seen already.
+      window.localStorage.setItem("boutq_guided_setup_shown_test-brand", "true");
       // A user who chose "Keep me logged in". Without it the root layout
       // treats this fresh browser as a closed session and signs out at a
       // random point of the load (src/lib/session-persistence.ts), which made

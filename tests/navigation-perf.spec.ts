@@ -37,6 +37,8 @@ test.describe("P0 - Strict Navigation Performance & Transition Timings", () => {
       };
       try {
         window.localStorage.setItem("sb-uzspbrctbviihiqwgysn-auth-token", JSON.stringify(session));
+        // An existing store's staff: the guided setup a new store opens on was seen already.
+        window.localStorage.setItem("boutq_guided_setup_shown_test-brand", "true");
         // A signed-in person who kept their session ("Keep me logged in"): without it the
         // app signs a fresh browser out on load (src/lib/session-persistence.ts).
         window.localStorage.setItem("boutq.auth.rememberMe", "1");

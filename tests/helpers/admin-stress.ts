@@ -275,6 +275,8 @@ export async function signInWithStressData(
       };
       try {
         window.localStorage.setItem("sb-uzspbrctbviihiqwgysn-auth-token", JSON.stringify(session));
+        // An existing store's staff: the guided setup a new store opens on was seen already.
+        window.localStorage.setItem("boutq_guided_setup_shown_test-brand", "true");
         window.localStorage.setItem("lang", lang);
         // "Keep me signed in": without it the app signs a fresh browser session out.
         window.localStorage.setItem("boutq.auth.rememberMe", "1");
