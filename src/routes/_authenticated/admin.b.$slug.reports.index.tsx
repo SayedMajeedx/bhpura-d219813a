@@ -20,6 +20,7 @@ import { reportingQueries } from "@/lib/data/reporting";
 import { useBrand } from "@/lib/brand-context";
 import { useAdminStoreProfile } from "@/hooks/use-store-profile";
 import { useStoreCurrency } from "@/hooks/use-store-currency";
+import { PlainAnswer } from "@/components/reports/PlainAnswer";
 import { ReportEmpty } from "@/components/reports/ReportEmpty";
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/reports/")({
@@ -107,8 +108,8 @@ function ReportsOverview() {
           </h2>
           <p className="mx-auto mt-1 max-w-lg text-sm leading-6 text-muted-foreground">
             {lang === "ar"
-              ? "لم تتغير بياناتك. أعد المحاولة، وإذا استمرت المشكلة فتحقق من ترحيل دوال التقارير في قاعدة البيانات."
-              : "Your data is safe. Retry now; if this persists, the reporting database functions need to be synchronized."}
+              ? "بياناتك سليمة. أعد المحاولة، وإن تكرر ذلك فراسل Boutq من زر المساعدة."
+              : "Your data is safe. Try again, and if it keeps happening, message Boutq from Help."}
           </p>
           <Button
             variant="outline"
@@ -131,6 +132,14 @@ function ReportsOverview() {
               </span>
             </div>
           )}
+          <PlainAnswer
+            data={data}
+            brandId={brandId}
+            slug={slug}
+            lang={lang === "ar" ? "ar" : "en"}
+            currency={data.currency || storeCurrency}
+            stock={modules.stock}
+          />
           <OverviewSections
             data={data}
             previous={previousData}
