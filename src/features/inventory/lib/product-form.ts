@@ -103,7 +103,8 @@ export type ProductFormErrors = {
   package?: string;
   madeToOrderLimit?: string;
 };
-export type ProductDialogTab = "basic" | "media" | "customizer";
+/** The editor's two steps: the details with the photos, then what a customer is asked. */
+export type ProductDialogTab = "basic" | "customizer";
 
 /** Option axes four and five start open when the product already names them. */
 export function hasExtraAxisLabels(product: Product | null): boolean {

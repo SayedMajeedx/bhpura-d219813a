@@ -8,11 +8,9 @@ import { ServiceOptionsFields } from "@/features/inventory/components/ServiceOpt
 import { ServiceBookingFields } from "@/features/inventory/components/ServiceBookingFields";
 import type { ServicePricing } from "@/features/inventory/lib/service-pricing";
 import { ItemKindPicker } from "@/features/inventory/components/ItemKindPicker";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Sparkles } from "lucide-react";
-import { toast } from "sonner";
+import { FileText, Settings2, Sparkles } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { Switch } from "@/components/ui/switch";
 import { BilingualField } from "@/components/bilingual-field";
@@ -29,8 +27,15 @@ import { SaleModeSection } from "@/features/inventory/components/SaleModeSection
 import { currencyLabel } from "@/lib/currency-label";
 import { ProductCostField } from "@/features/inventory/components/ProductCostField";
 import { NewProductSizesField } from "@/features/inventory/components/NewProductSizesField";
-import { assignableCategories } from "@/lib/smart-categories";
-/** First step of the product editor: names, descriptions, category, price, cost and stock. */
+import { EditorFold } from "@/features/inventory/components/EditorFold";
+import { ProductCategoryField } from "@/features/inventory/components/ProductCategoryField";
+import { ProductMediaTab } from "@/features/inventory/components/ProductMediaTab";
+/**
+ * The product editor's first screen: what every product needs in view (its name, photos, price,
+ * sizes, how it is sold, its category, shown or hidden), and the rest in folds that open on
+ * demand (the ease-of-use review of 2026-11-28: the first tab held some fifteen sections, and
+ * the photos were a tab of their own).
+ */
 export function ProductBasicTab({
   t,
   isAr,
@@ -52,6 +57,7 @@ export function ProductBasicTab({
   onServicePricing,
   pricingError,
   currency = "BHD",
+  media,
 }: {
   t: ReturnType<typeof useT>;
   isAr: boolean;
@@ -74,6 +80,13 @@ export function ProductBasicTab({
   onServicePricing?: (pricing: ServicePricing) => void;
   pricingError?: string | null;
   currency?: string;
+  /** The photos and videos, drawn under the name. */
+  media: {
+    uploading: boolean;
+    handleFilePicked: (file: File) => Promise<void>;
+    removeMedia: (index: number) => void;
+    moveMedia: (index: number, direction: -1 | 1) => void;
+  };
 }) {
   const isService = form.item_kind === "service";
   return (
@@ -110,77 +123,7 @@ export function ProductBasicTab({
           {errors.name}
         </p>
       )}
-      <div>
-        <div className="flex items-center justify-between mb-1">
-          <Label className="text-xs font-bold text-muted-foreground">
-            {t("inventory.category")}
-          </Label>
-          {form.category ? (
-            <button
-              type="button"
-              onClick={() => setForm({ ...form, category: "" })}
-              className="text-xs text-destructive hover:underline font-medium"
-            >
-              {isAr ? "إلغاء تعيين القسم (بدون قسم)" : "Clear category (No category)"}
-            </button>
-          ) : null}
-        </div>
-        <div>
-          {(categoriesQ.data ?? []).length > 0 ? (
-            <select
-              className="w-full h-10 rounded-lg border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background outline-none"
-              value={(() => {
-                if (!form.category) return "";
-                const match = (categoriesQ.data ?? []).find(
-                  (c) =>
-                    c.slug?.toLowerCase() === form.category.toLowerCase() ||
-                    c.name_en?.toLowerCase() === form.category.toLowerCase() ||
-                    c.name_ar?.toLowerCase() === form.category.toLowerCase() ||
-                    c.id === form.category,
-                );
-                return match ? match.slug || match.name_en || "" : form.category;
-              })()}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-            >
-              <option value="">{isAr ? "بدون قسم" : "No category"}</option>
-              {assignableCategories(categoriesQ.data ?? [], form.category).map((c) => {
-                const val = c.slug || c.name_en || "";
-                const label = isAr ? c.name_ar || c.name_en : c.name_en;
-                return (
-                  <option key={c.id} value={val}>
-                    {label}
-                  </option>
-                );
-              })}
-              {form.category &&
-                !(categoriesQ.data ?? []).some(
-                  (c) =>
-                    c.slug?.toLowerCase() === form.category.toLowerCase() ||
-                    c.name_en?.toLowerCase() === form.category.toLowerCase() ||
-                    c.name_ar?.toLowerCase() === form.category.toLowerCase() ||
-                    c.id === form.category,
-                ) && (
-                  <option value={form.category}>
-                    {form.category} ({isAr ? "قسم حالي غير مسجل" : "Current unlisted category"})
-                  </option>
-                )}
-            </select>
-          ) : (
-            <Input
-              placeholder={t("inventory.categoryPh")}
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-            />
-          )}
-        </div>
-        {(categoriesQ.data ?? []).length === 0 && (
-          <p className="text-xs text-muted-foreground mt-1.5">
-            {isAr
-              ? "أنشئ أقسامًا من صفحة الأقسام لتظهر هنا كقائمة منسدلة."
-              : "Create categories in the Categories page to get a dropdown here."}
-          </p>
-        )}
-      </div>
+      <ProductMediaTab isAr={isAr} form={form} {...media} />
 
       {isService ? (
         servicePricing &&
@@ -228,16 +171,6 @@ export function ProductBasicTab({
           )}
         </div>
       )}
-      <ProductCostField
-        isAr={isAr}
-        isService={isService}
-        value={form.cost_price}
-        parts={form.cost_parts}
-        currency={currency}
-        error={errors.cost}
-        onChange={(cost) => setForm({ ...form, cost_price: cost })}
-        onPartsChange={(parts, cost) => setForm({ ...form, cost_parts: parts, cost_price: cost })}
-      />
       {!isService && (
         <SaleModeSection
           brandId={brandId}
@@ -248,9 +181,6 @@ export function ProductBasicTab({
           draftLimit={form.made_to_order_limit}
           onDraftLimit={(text) => setForm({ ...form, made_to_order_limit: text })}
         />
-      )}
-      {product && !isService && (
-        <ProductOffSaleField brandId={brandId} product={product} isAr={isAr} />
       )}
       {!product && !isService && (
         <NewProductSizesField
@@ -289,60 +219,13 @@ export function ProductBasicTab({
           </p>
         </div>
       )}
-      <div>
-        <Label className="text-xs font-bold text-muted-foreground">{t("inventory.imageUrl")}</Label>
-        <Input
-          className="mt-1 h-10.5 rounded-lg"
-          value={form.image_url}
-          onChange={(e) => setForm({ ...form, image_url: e.target.value })}
-        />
-      </div>
-      <div className="flex items-center justify-between pt-2">
-        <Label className="text-xs font-bold text-muted-foreground">
-          {isAr ? "الوصف والتفاصيل التسويقية" : "Product Description"}
-        </Label>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            const title = form.name_ar || form.name_en || "المنتج";
-            setForm((f) => ({
-              ...f,
-              description_ar: `${title} الفاخر والمميز بلمسة أنيقة وجودة عالية. تصنيع بإتقان يلائم كافة المناسبات ليعكس أناقتك الفريدة.`,
-              description_en: `Premium ${form.name_en || form.name_ar || "product"} crafted with exceptional quality and sophisticated design. Perfectly tailored for everyday elegance and special occasions.`,
-            }));
-            toast.success(
-              isAr
-                ? "تم تم توليد الوصف التسويقي الذكي بنجاح!"
-                : "AI product description generated successfully!",
-            );
-          }}
-          className="h-8 text-xs font-bold gap-1.5 border-primary/30 text-primary hover:bg-primary/10 rounded-lg"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-primary animate-pulse" />
-          {isAr ? "صياغة وصف ذكي" : "AI copywriter"}
-        </Button>
-      </div>
-      <BilingualField
-        multiline
-        labelAr="الوصف — عربي"
-        labelEn="Description — English"
-        valueAr={form.description_ar}
-        valueEn={form.description_en}
-        onChangeAr={(v) => setForm({ ...form, description_ar: v })}
-        onChangeEn={(v) => setForm({ ...form, description_en: v })}
+      <ProductCategoryField
+        t={t}
+        isAr={isAr}
+        categoriesQ={categoriesQ}
+        form={form}
+        setForm={setForm}
       />
-      {!isService && (
-        <ProductFactsFields
-          vertical={storeProfile?.vertical}
-          value={form.details}
-          onChange={(details) => setForm({ ...form, details })}
-          isAr={isAr}
-        />
-      )}
-
-      <ProductSeoFields product={product} form={form} setForm={setForm} isAr={isAr} />
 
       <div className="flex items-center justify-between rounded-xl border border-border-strong p-4 bg-secondary/10 transition hover:bg-secondary/20">
         <div>
@@ -359,7 +242,7 @@ export function ProductBasicTab({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span
-            className={`text-xs font-bold ${form.is_active ? "text-emerald-700 dark:text-emerald-500" : "text-muted-foreground"}`}
+            className={`text-xs font-bold ${form.is_active ? "text-success" : "text-muted-foreground"}`}
           >
             {form.is_active ? (isAr ? "مفعّل" : "Active") : isAr ? "مخفي" : "Hidden"}
           </span>
@@ -370,47 +253,129 @@ export function ProductBasicTab({
           />
         </div>
       </div>
-      {isService && (
-        <ServiceDetailsFields
-          location={form.service_location}
-          includes={form.service_includes}
-          onLocation={(location) => setForm({ ...form, service_location: location })}
-          onIncludes={(includes) => setForm({ ...form, service_includes: includes })}
-          isAr={isAr}
+
+      {/* The rest, on demand: what a shopper reads, then what only the store needs. */}
+      <EditorFold
+        icon={FileText}
+        title={isAr ? "الوصف والتفاصيل" : "Description and details"}
+        summary={
+          isService
+            ? isAr
+              ? "الوصف، المكان وما تشمله الخدمة"
+              : "Description, where it happens, what it includes"
+            : isAr
+              ? "الوصف وما يقرؤه العميل عن القطعة"
+              : "Description and what a shopper reads about the piece"
+        }
+      >
+        <BilingualField
+          multiline
+          labelAr="الوصف — عربي"
+          labelEn="Description — English"
+          valueAr={form.description_ar}
+          valueEn={form.description_en}
+          onChangeAr={(v) => setForm({ ...form, description_ar: v })}
+          onChangeEn={(v) => setForm({ ...form, description_en: v })}
         />
-      )}
+        {!isService && (
+          <ProductFactsFields
+            vertical={storeProfile?.vertical}
+            value={form.details}
+            onChange={(details) => setForm({ ...form, details })}
+            isAr={isAr}
+          />
+        )}
+
+        {isService && (
+          <ServiceDetailsFields
+            location={form.service_location}
+            includes={form.service_includes}
+            onLocation={(location) => setForm({ ...form, service_location: location })}
+            onIncludes={(includes) => setForm({ ...form, service_includes: includes })}
+            isAr={isAr}
+          />
+        )}
+      </EditorFold>
+
       {isService && (
-        <ServicePackageFields
-          productId={product?.id ?? null}
-          isPackage={form.is_package}
-          lines={form.package_items}
-          onPackage={(isPackage) => setForm({ ...form, is_package: isPackage })}
-          onLines={(package_items) => setForm({ ...form, package_items })}
-          pricing={servicePricing ?? null}
-          onPricing={onServicePricing}
+        <EditorFold
+          icon={Sparkles}
+          title={isAr ? "الباقات والإضافات وقواعد الحجز" : "Packages, add-ons and booking rules"}
+          summary={
+            isAr
+              ? "ما تجمعه الباقة، الإضافات، والسعة ووقت التجهيز"
+              : "What a package holds, add-ons, capacity and setup time"
+          }
+          attention={Boolean(errors.booking || errors.package)}
+        >
+          <ServicePackageFields
+            productId={product?.id ?? null}
+            isPackage={form.is_package}
+            lines={form.package_items}
+            onPackage={(isPackage) => setForm({ ...form, is_package: isPackage })}
+            onLines={(package_items) => setForm({ ...form, package_items })}
+            pricing={servicePricing ?? null}
+            onPricing={onServicePricing}
+            currency={currency}
+            isAr={isAr}
+            error={errors.package}
+          />
+          <ServiceOptionsFields
+            options={form.service_options}
+            onOptions={(service_options) => setForm({ ...form, service_options })}
+            extraHour={form.extra_hour_price}
+            onExtraHour={(extra_hour_price) => setForm({ ...form, extra_hour_price })}
+            isAr={isAr}
+          />
+          <ServiceBookingFields
+            value={form}
+            onChange={(patch) => setForm({ ...form, ...patch })}
+            isAr={isAr}
+            error={errors.booking}
+          />
+        </EditorFold>
+      )}
+
+      <EditorFold
+        icon={Settings2}
+        title={isAr ? "إعدادات أخرى" : "More settings"}
+        summary={
+          product && !isService
+            ? isAr
+              ? "التكلفة، إيقاف البيع مؤقتاً، الظهور في Google، رابط الصورة"
+              : "Cost, taking it off sale, the Google listing, a photo's address"
+            : isAr
+              ? "التكلفة، الظهور في Google، رابط الصورة"
+              : "Cost, the Google listing, a photo's address"
+        }
+        attention={Boolean(errors.cost)}
+      >
+        <ProductCostField
+          isAr={isAr}
+          isService={isService}
+          value={form.cost_price}
+          parts={form.cost_parts}
           currency={currency}
-          isAr={isAr}
-          error={errors.package}
+          error={errors.cost}
+          onChange={(cost) => setForm({ ...form, cost_price: cost })}
+          onPartsChange={(parts, cost) => setForm({ ...form, cost_parts: parts, cost_price: cost })}
         />
-      )}
-      {isService && (
-        <ServiceOptionsFields
-          options={form.service_options}
-          onOptions={(service_options) => setForm({ ...form, service_options })}
-          extraHour={form.extra_hour_price}
-          onExtraHour={(extra_hour_price) => setForm({ ...form, extra_hour_price })}
-          isAr={isAr}
-        />
-      )}
-      {isService && (
-        <ServiceBookingFields
-          value={form}
-          onChange={(patch) => setForm({ ...form, ...patch })}
-          isAr={isAr}
-          error={errors.booking}
-        />
-      )}
-      {/* Step 3 (Collapsible): Advanced Details & Specifications */}
+        {product && !isService && (
+          <ProductOffSaleField brandId={brandId} product={product} isAr={isAr} />
+        )}
+        <ProductSeoFields product={product} form={form} setForm={setForm} isAr={isAr} />
+        <div>
+          <Label htmlFor="product-image-url" className="text-xs font-bold text-muted-foreground">
+            {t("inventory.imageUrl")}
+          </Label>
+          <Input
+            id="product-image-url"
+            className="mt-1 h-10.5 rounded-lg"
+            value={form.image_url}
+            onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+          />
+        </div>
+      </EditorFold>
       <ProductAdvancedDetails
         isService={isService}
         isAr={isAr}
