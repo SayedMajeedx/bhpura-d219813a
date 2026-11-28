@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { reportingQueries } from "@/lib/data/reporting";
 import { useLowStockLevel } from "@/hooks/use-low-stock-level";
 import { ReportStockBadge } from "@/components/reports/ReportStockBadge";
+import { ReportEmpty } from "@/components/reports/ReportEmpty";
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/reports/products")({
   component: ReportsProducts,
@@ -306,13 +307,7 @@ function ReportsProducts() {
                 </div>
               </>
             ) : (
-              <div className="text-center p-12 border rounded-lg bg-muted/20">
-                <p className="text-muted-foreground">
-                  {lang === "ar"
-                    ? "لا توجد بيانات لهذه الفترة"
-                    : "No product sales data available for this period."}
-                </p>
-              </div>
+              <ReportEmpty kind="products" lang={lang === "ar" ? "ar" : "en"} slug={slug} />
             )}
           </CardContent>
         </Card>

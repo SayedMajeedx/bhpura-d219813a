@@ -52,13 +52,36 @@ function haystack(entry: SettingsFieldDef): string {
 /** What the store's settings say that changes which settings it has (its footer's layout). */
 export type SearchStore = { footer_layout?: string | null } | null | undefined;
 
+/**
+ * The admin page a setting is changed on: Settings, or the page that owns it (the dashboard's
+ * pause, the inventory's low-stock level, the discounts' offer rule, the reviews' reward, the
+ * pages' social links, the expenses' bill of materials). Settings search once left those out,
+ * so a merchant who looked for "pause orders" in Settings found nothing.
+ */
+export function settingPage(entry: SettingsFieldDef): string {
+  return entry.owner.startsWith("route:") ? entry.owner.slice("route:".length) : "settings";
+}
+
 /** The settings a search finds, best first: a name that starts with it before one that has it. */
-export function searchSettings(query: string, store: SearchStore, limit = 8): SettingsFieldDef[] {
+export function searchSettings(
+  query: string,
+  store: SearchStore,
+  limit = 8,
+  {
+    mayOpen = () => true,
+  }: {
+    /** Whether the reader may open an admin page (`mayOpenPage`): a setting elsewhere needs it. */
+    mayOpen?: (page: string) => boolean;
+  } = {},
+): SettingsFieldDef[] {
   const words = queryWords(query);
   if (!words.length || words.join("").length < 2) return [];
   const found: { entry: SettingsFieldDef; rank: number }[] = [];
   for (const entry of SETTINGS_REGISTRY) {
-    if (!entry.tab || entry.owner === "system") continue;
+    if (entry.owner === "system") continue;
+    const page = settingPage(entry);
+    if (page === "settings" && !entry.tab) continue;
+    if (!mayOpen(page)) continue;
     if (!isSettingApplicable(entry.scope, store ?? null)) continue;
     const text = haystack(entry);
     if (!words.every((word) => text.includes(word))) continue;
@@ -77,8 +100,20 @@ export function searchSettings(query: string, store: SearchStore, limit = 8): Se
     .map(({ entry }) => entry);
 }
 
+/** The pages that own a setting, as the menu names them. */
+const OWNER_PAGES: Record<string, { ar: string; en: string }> = {
+  dashboard: { ar: "لوحة التحكم", en: "Dashboard" },
+  inventory: { ar: "المنتجات", en: "Products" },
+  discounts: { ar: "الخصومات", en: "Discounts" },
+  reviews: { ar: "التقييمات", en: "Reviews" },
+  pages: { ar: "الصفحات والسياسات", en: "Pages & policies" },
+  expenses: { ar: "المصروفات", en: "Expenses" },
+};
+
 /** Where a setting lives, as the Settings page names it: "Storefront › Homepage Hero". */
 export function settingPlace(entry: SettingsFieldDef, lang: Lang): string {
+  const page = settingPage(entry);
+  if (page !== "settings") return OWNER_PAGES[page]?.[lang] ?? page;
   const tab = SETTINGS_TABS.find((t) => t.id === entry.tab);
   const group = entry.tab
     ? SETTINGS_GROUPS[entry.tab as SettingsTabId]?.find((g) => g.id === entry.group)
@@ -88,6 +123,8 @@ export function settingPlace(entry: SettingsFieldDef, lang: Lang): string {
 
 /** The Settings page opened at a setting's tab and group. */
 export function settingHref(entry: SettingsFieldDef, slug: string): string {
+  const page = settingPage(entry);
+  if (page !== "settings") return `/admin/b/${encodeURIComponent(slug)}/${page}`;
   const params = new URLSearchParams();
   if (entry.tab) params.set("tab", entry.tab);
   if (entry.group) params.set("group", entry.group);

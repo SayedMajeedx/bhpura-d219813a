@@ -30,6 +30,7 @@ import {
 import { accountingFigure } from "../lib/statement";
 import { downloadWorkbook, workbookFileName } from "../lib/workbook";
 import { arNoun } from "@/lib/arabic-count";
+import { ReportEmpty } from "@/components/reports/ReportEmpty";
 
 const SORT_WORDS: Record<MarginSort, { en: string; ar: string }> = {
   profit: { en: "Gross profit", ar: "مجمل الربح" },
@@ -266,8 +267,8 @@ export function MarginsPage({ slug }: { slug: string }) {
                   </tr>
                 ) : lines.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-3 py-10 text-center text-muted-foreground">
-                      {isAr ? "لا مبيعات في هذه الفترة." : "No sales in this period."}
+                    <td colSpan={7}>
+                      <ReportEmpty kind="sales" lang={isAr ? "ar" : "en"} compact />
                     </td>
                   </tr>
                 ) : (

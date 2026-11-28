@@ -105,6 +105,12 @@ const { Settings, Package } = await import("lucide-react");
 
 const PAGES = [
   {
+    to: "/admin/b/$slug/dashboard",
+    labelEn: "Dashboard",
+    labelAr: "لوحة التحكم",
+    icon: Package,
+  },
+  {
     to: "/admin/b/$slug/inventory",
     labelEn: "Products",
     labelAr: "المنتجات",
@@ -170,8 +176,17 @@ describe("the command palette", () => {
     expect(state.navigate).toHaveBeenCalledWith({ href: "/admin/b/pura/discounts?action=new" });
   });
 
+  it("finds a setting another page owns, and opens that page", async () => {
+    renderPalette();
+    type("pause orders");
+    fireEvent.click(await screen.findByText("Pause new orders"));
+    expect(state.navigate).toHaveBeenCalledWith({ href: "/admin/b/pura/dashboard" });
+    // Settings' advanced view is Settings' own: a setting on another page leaves it alone.
+    expect(window.localStorage.getItem("boutq_settings_level")).toBeNull();
+  });
+
   it("offers no setting to a person who may not open the settings", async () => {
-    renderPalette([PAGES[0]]);
+    renderPalette([PAGES[1]]);
     type("logo");
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByText("Store Logo")).toBeNull();

@@ -428,8 +428,8 @@ function OnboardPage() {
 
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
             {isAr
-              ? "المنصة المتكاملة لإدارة وتجارة البوتيكات. منصة متطورة تجمع بين المتجر الإلكتروني، وإدارة الطلبات، والمخزون في مكان واحد وبسهولة تامة."
-              : "The bespoke e-commerce platform for Gulf boutiques. Manage your elegant storefront, orders, and inventory effortlessly."}
+              ? "متجرك الإلكتروني وطلباتك ومخزونك في مكان واحد، لبوتيكات الخليج."
+              : "Your online store, orders and stock in one place, for Gulf boutiques."}
           </p>
         </div>
 

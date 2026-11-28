@@ -117,7 +117,7 @@ const STANDARD_POLICY_PAGES: PageSlot[] = [
     content_ar:
       "<p>أهلاً بكم في متجرنا. باستخدامك للموقع، فإنك توافق على الالتزام بجميع الشروط والأحكام والسياسات المنصوص عليها هنا.</p><p>نلتزم بحماية خصوصية بياناتك وتوفير تجربة تسوق آمنة وموثوقة لجميع عملائنا.</p>",
     content_en:
-      "<p>Welcome to our store. By using our website, you agree to comply with and be bound by all terms and conditions set forth herein.</p><p>We are dedicated to safeguarding your privacy and providing a seamless, secure shopping experience.</p>",
+      "<p>Welcome to our store. By using our website, you agree to comply with and be bound by all terms and conditions set forth herein.</p><p>We are dedicated to safeguarding your privacy and providing a safe, reliable shopping experience.</p>",
     image_url: null,
     menu_icon_url: null,
     image_position: "top",

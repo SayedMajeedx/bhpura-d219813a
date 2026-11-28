@@ -20,6 +20,7 @@ import { reportingQueries } from "@/lib/data/reporting";
 import { useBrand } from "@/lib/brand-context";
 import { useAdminStoreProfile } from "@/hooks/use-store-profile";
 import { useStoreCurrency } from "@/hooks/use-store-currency";
+import { ReportEmpty } from "@/components/reports/ReportEmpty";
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/reports/")({
   component: ReportsOverview,
@@ -139,9 +140,7 @@ function ReportsOverview() {
           />
         </>
       ) : (
-        <div className="rounded-2xl border bg-white p-14 text-center text-sm text-muted-foreground">
-          {lang === "ar" ? "لا توجد بيانات في هذه الفترة" : "No data for this period"}
-        </div>
+        <ReportEmpty kind="sales" lang={lang === "ar" ? "ar" : "en"} slug={slug} />
       )}
     </div>
   );
