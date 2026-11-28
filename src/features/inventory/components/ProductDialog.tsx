@@ -18,7 +18,10 @@ import {
   AppDialogFooter,
   AppDialogHeader,
 } from "@/components/ui/app-dialog";
-import { FileText, Image as ImageIcon, Sliders } from "lucide-react";
+import { FileText, Sliders } from "lucide-react";
+import { SegmentTab } from "@/components/ui/segment-tab";
+import { TabsPill } from "@/components/motion/TabsPill";
+import { SEGMENT_TRACK } from "@/components/ui/segmented";
 import { useT, useI18n } from "@/lib/i18n";
 import { useBrand } from "@/lib/brand-context";
 import { ImageCropperDialog } from "@/components/image-cropper-dialog";
@@ -37,7 +40,6 @@ import { useSaveProduct } from "@/features/inventory/hooks/use-save-product";
 import { useServicePricing } from "@/features/inventory/hooks/use-service-pricing";
 import { useProductDialogData } from "@/features/inventory/hooks/use-product-dialog-data";
 import { ProductBasicTab } from "@/features/inventory/components/ProductBasicTab";
-import { ProductMediaTab } from "@/features/inventory/components/ProductMediaTab";
 import { ProductCustomizerTab } from "@/features/inventory/components/ProductCustomizerTab";
 
 export function ProductDialog({
@@ -172,53 +174,29 @@ export function ProductDialog({
       <AppDialogBody
         className="space-y-5"
         toolbar={
-          <div className="flex items-center gap-2 bg-muted/60 p-1 rounded-xl overflow-x-auto scrollbar-none overscroll-x-contain">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                setActiveDialogTab("basic");
-              }}
+          // The details (with the photos) and what a customer is asked: two steps, not three.
+          <div
+            role="group"
+            aria-label={isAr ? "أقسام المحرر" : "Editor sections"}
+            className={`${SEGMENT_TRACK} w-full`}
+          >
+            <TabsPill />
+            <SegmentTab
+              active={activeDialogTab === "basic"}
               aria-pressed={activeDialogTab === "basic"}
-              className={`flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2.5 sm:flex-1 rounded-lg text-xs font-bold transition duration-200 touch-manipulation ${
-                activeDialogTab === "basic"
-                  ? "bg-background text-primary shadow-sm scale-[0.98]"
-                  : "text-muted-foreground hover:bg-background/40 hover:text-foreground"
-              }`}
+              onClick={() => setActiveDialogTab("basic")}
+              className="flex-1"
             >
-              <FileText className="h-4 w-4" />
-              <span>{isAr ? "التفاصيل الأساسية" : "Basic Details"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                setActiveDialogTab("media");
-              }}
-              aria-pressed={activeDialogTab === "media"}
-              className={`flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2.5 sm:flex-1 rounded-lg text-xs font-bold transition duration-200 touch-manipulation ${
-                activeDialogTab === "media"
-                  ? "bg-background text-primary shadow-sm scale-[0.98]"
-                  : "text-muted-foreground hover:bg-background/40 hover:text-foreground"
-              }`}
-            >
-              <ImageIcon className="h-4 w-4" />
-              <span>{isAr ? "معرض الصور" : "Media Gallery"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                setActiveDialogTab("customizer");
-              }}
+              <FileText className="h-4 w-4" aria-hidden />
+              <span>{isAr ? "التفاصيل والصور" : "Details and photos"}</span>
+            </SegmentTab>
+            <SegmentTab
+              active={activeDialogTab === "customizer"}
               aria-pressed={activeDialogTab === "customizer"}
-              className={`flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2.5 sm:flex-1 rounded-lg text-xs font-bold transition duration-200 touch-manipulation ${
-                activeDialogTab === "customizer"
-                  ? "bg-background text-primary shadow-sm scale-[0.98]"
-                  : "text-muted-foreground hover:bg-background/40 hover:text-foreground"
-              }`}
+              onClick={() => setActiveDialogTab("customizer")}
+              className="flex-1"
             >
-              <Sliders className="h-4 w-4" />
+              <Sliders className="h-4 w-4" aria-hidden />
               <span>
                 {isService
                   ? isAr
@@ -228,7 +206,7 @@ export function ProductDialog({
                     ? "محرك التخصيص"
                     : "Customization"}
               </span>
-            </button>
+            </SegmentTab>
           </div>
         }
       >
@@ -257,17 +235,7 @@ export function ProductDialog({
             }}
             pricingError={isService ? errors.price : null}
             currency={servicePricing.currency}
-          />
-        )}
-
-        {activeDialogTab === "media" && (
-          <ProductMediaTab
-            isAr={isAr}
-            form={form}
-            uploading={uploading}
-            handleFilePicked={handleFilePicked}
-            removeMedia={removeMedia}
-            moveMedia={moveMedia}
+            media={{ uploading, handleFilePicked, removeMedia, moveMedia }}
           />
         )}
 
@@ -291,8 +259,7 @@ export function ProductDialog({
               className="h-10 px-4 rounded-xl font-bold touch-manipulation"
               onClick={(e) => {
                 e.preventDefault();
-                if (activeDialogTab === "media") setActiveDialogTab("basic");
-                else if (activeDialogTab === "customizer") setActiveDialogTab("media");
+                setActiveDialogTab("basic");
               }}
             >
               {isAr ? "السابق" : "Back"}
@@ -305,8 +272,7 @@ export function ProductDialog({
               className="h-10 px-4 rounded-xl font-bold touch-manipulation"
               onClick={(e) => {
                 e.preventDefault();
-                if (activeDialogTab === "basic") setActiveDialogTab("media");
-                else if (activeDialogTab === "media") setActiveDialogTab("customizer");
+                setActiveDialogTab("customizer");
               }}
             >
               {isAr ? "التالي" : "Next"}

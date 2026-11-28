@@ -5,7 +5,7 @@ import { OptimizedVideo, ResponsiveImage } from "@/components/responsive-media";
 
 import type { ProductForm } from "@/features/inventory/lib/product-form";
 
-/** Second step of the product editor: the image and video gallery. */
+/** The product's photos and videos, under its name in the editor: the first is its card's. */
 export function ProductMediaTab({
   isAr,
   form,
@@ -25,12 +25,12 @@ export function ProductMediaTab({
     <div className="space-y-4 animate-in fade-in duration-200">
       <div className="p-4 rounded-xl border border-border bg-secondary/10">
         <Label className="text-sm font-bold text-foreground">
-          {isAr ? "وسائط المنتج (صور / فيديو)" : "Product media (images / videos)"}
+          {isAr ? "الصور والفيديو" : "Photos and videos"}
         </Label>
         <p className="text-xs text-muted-foreground mt-1 mb-4">
           {isAr
-            ? "ارفع صوراً ومقاطع فيديو عالية الجودة لعرض منتجك بأفضل شكل. يدعم صيغ الصور والفيديو الشائعة."
-            : "Upload rich, high-resolution visual assets to show off your products in premium style."}
+            ? "الصورة الأولى هي ما يظهر على بطاقة المنتج. رتّبها بالأسهم."
+            : "The first one is what shows on the product's card. Reorder them with the arrows."}
         </p>
         {/* Columns follow the room the editor has (not the screen's width): a card never gets
             narrower than its action row needs. */}
@@ -123,7 +123,11 @@ export function ProductMediaTab({
               </div>
             </div>
           ))}
-          <label className="relative aspect-[3/4] rounded-xl border-2 border-dashed border-border hover:border-primary/60 bg-muted/20 hover:bg-primary/5 flex flex-col items-center justify-center gap-2 p-4 text-center cursor-pointer transition shadow-sm touch-manipulation group">
+          {/* With no photo yet it is a short strip, so the price is still in view on a phone; beside
+              photos it takes their shape. */}
+          <label
+            className={`relative ${form.media.length === 0 ? "col-span-full min-h-28" : "aspect-[3/4]"} rounded-xl border-2 border-dashed border-border hover:border-primary/60 bg-muted/20 hover:bg-primary/5 flex flex-col items-center justify-center gap-2 p-4 text-center cursor-pointer transition shadow-sm touch-manipulation group`}
+          >
             {uploading ? (
               <>
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
