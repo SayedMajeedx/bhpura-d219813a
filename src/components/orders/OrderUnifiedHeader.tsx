@@ -34,13 +34,14 @@ import { useAddons } from "@/components/addons/AddonsProvider";
 import { productionStagesFrom } from "@/lib/addons/addon-registry";
 import {
   PAYMENT_BADGE_CLASSES,
-  formatPaymentBadgeDetail,
+  PAYMENT_BADGE_LABEL,
   type PaymentBadge,
 } from "@/lib/payment-status";
 import { cn } from "@/lib/utils";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { useOrderNumber } from "@/hooks/use-order-number";
 import { AppConfirm } from "@/components/ui/app-confirm";
+import { orderMoneyLine } from "@/features/orders/lib/order-money-line";
 
 interface OrderUnifiedHeaderProps {
   lang: "en" | "ar";
@@ -135,6 +136,18 @@ export const OrderUnifiedHeader: React.FC<OrderUnifiedHeaderProps> = ({
       )
     : null;
 
+  // The order's money at its top: total, paid, still to pay (the pill beside it says the state).
+  // An order is in its own currency (the column is never empty), as the page reads it.
+  const currency = order?.currency || "BHD";
+  const moneyLine = orderMoneyLine(
+    {
+      total: Number(totals?.total ?? order?.total ?? 0),
+      paid: Number(totals?.advancePaid ?? order?.advance_paid ?? 0),
+    },
+    lang,
+    (amount) => formatMoney(amount, currency, lang),
+  );
+
   const orderType = detectOrderType(items, order?.order_type);
   const orderTypeLabel = getOrderTypeLabel(orderType, lang, vocabulary);
 
@@ -197,6 +210,29 @@ export const OrderUnifiedHeader: React.FC<OrderUnifiedHeaderProps> = ({
                 {formatDate(order.created_at ?? order.order_date, isAr ? "ar-BH" : "en-BH")}
               </p>
             )}
+            {!isCreationMode && (
+              <p
+                className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs font-semibold"
+                data-testid="order-money-line"
+              >
+                {moneyLine.map((part, index) => (
+                  <span
+                    key={part.id}
+                    className={cn(
+                      "font-mono",
+                      part.id === "due" ? "text-warning" : "text-foreground",
+                    )}
+                  >
+                    {index > 0 && (
+                      <span aria-hidden className="me-2 text-muted-foreground">
+                        ·
+                      </span>
+                    )}
+                    {part.text}
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
 
           {/* Micro-Pills Status Group */}
@@ -212,15 +248,8 @@ export const OrderUnifiedHeader: React.FC<OrderUnifiedHeaderProps> = ({
                   PAYMENT_BADGE_CLASSES[paymentBadge],
                 )}
               >
-                <span>
-                  {formatPaymentBadgeDetail(
-                    paymentBadge,
-                    Number(totals?.total ?? order?.total ?? order?.total_amount ?? 0),
-                    Number(totals?.advancePaid ?? order?.advance_paid ?? 0),
-                    order?.currency || "BHD",
-                    lang,
-                  )}
-                </span>
+                {/* The state; the amounts are the money line under the number. */}
+                <span>{PAYMENT_BADGE_LABEL[paymentBadge]?.[lang] ?? paymentBadge}</span>
                 <ChevronDown className="h-3 w-3 opacity-70 shrink-0" />
               </button>
 
