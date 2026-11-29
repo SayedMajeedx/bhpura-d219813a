@@ -242,6 +242,8 @@ const user = {
 export type StressTweaks = {
   order?: (order: Record<string, unknown>) => Record<string, unknown>;
   settings?: (settings: Record<string, unknown>) => Record<string, unknown>;
+  /** The signed-in member's profile row (a staff role and its permissions, for a staff home). */
+  profile?: (profile: Record<string, unknown>) => Record<string, unknown>;
 };
 
 /**
@@ -315,19 +317,18 @@ export async function signInWithStressData(
     }
     if (url.includes("/brands")) return answer([brand]);
     if (url.includes("/profiles")) {
-      return answer([
-        {
-          id: user.id,
-          status: "active",
-          role: "super_admin",
-          brand_id: BRAND,
-          email: user.email,
-          full_name: LONG_PERSON,
-          created_at: "2026-07-20T12:00:00Z",
-          updated_at: "2026-07-20T12:00:00Z",
-          brand,
-        },
-      ]);
+      const own = {
+        id: user.id,
+        status: "active",
+        role: "super_admin",
+        brand_id: BRAND,
+        email: user.email,
+        full_name: LONG_PERSON,
+        created_at: "2026-07-20T12:00:00Z",
+        updated_at: "2026-07-20T12:00:00Z",
+        brand,
+      };
+      return answer([tweaks.profile ? tweaks.profile(own) : own]);
     }
     if (url.includes("/business_settings")) {
       const settings = {

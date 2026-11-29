@@ -48,11 +48,25 @@ import { TodayStrip } from "@/features/dashboard/components/TodayStrip";
 import { AttentionList } from "@/features/dashboard/components/AttentionList";
 import { OutreachDashboardLine } from "@/features/outreach/components/OutreachDashboardLine";
 import { SupplierOrdersDashboardLine } from "@/features/supplier-orders/components/SupplierOrdersDashboardLine";
+import { StaffHome } from "@/features/dashboard/components/StaffHome";
+import { homeMode } from "@/features/dashboard/lib/home-mode";
+import { RoutePendingSkeleton } from "@/components/os/route-pending-skeleton";
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/dashboard")({
   validateSearch: (search: Record<string, unknown>) => periodSearch(readPeriod(search.days)),
-  component: Dashboard,
+  component: DashboardHome,
 });
+
+/**
+ * One home address, whose content follows the person (`homeMode`): the owner's dashboard for
+ * admins and staff who see the finances, "Today's work" for everyone else. Chosen before either
+ * reads anything, so staff never ask for the owner's figures.
+ */
+function DashboardHome() {
+  const { profile, isAdmin, isLoading } = useProfile();
+  if (isLoading && !profile) return <RoutePendingSkeleton />;
+  return isAdmin || homeMode(profile) === "owner" ? <Dashboard /> : <StaffHome />;
+}
 
 /**
  * The store's dashboard, read top to bottom: today (orders, net sales, what is still to collect),
