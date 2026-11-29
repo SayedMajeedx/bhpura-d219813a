@@ -30,6 +30,7 @@ import {
   Scissors,
   ClipboardCheck,
   Store,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { isServicesProfile, type StoreModules } from "@/lib/store-profile";
@@ -339,6 +340,17 @@ const ITEMS: ItemDef[] = [
 
   // Marketing: what brings in sales.
   {
+    id: "offers",
+    page: "offers",
+    labelEn: "Offers & rewards",
+    labelAr: "العروض والمكافآت",
+    descriptionEn: "Everything a shopper gets today, and how it combines",
+    descriptionAr: "كل ما يحصل عليه العميل اليوم، وكيف يجتمع",
+    icon: Sparkles,
+    permission: "manage_settings",
+    workspace: "marketing",
+  },
+  {
     id: "discounts",
     page: "discounts",
     labelEn: "Discounts",
@@ -575,6 +587,7 @@ export function getAdminNavItems({
       if (
         item.id === "abandoned-carts" ||
         item.id === "loyalty" ||
+        item.id === "offers" ||
         item.id === "discounts" ||
         item.id === "gift-cards"
       ) {
