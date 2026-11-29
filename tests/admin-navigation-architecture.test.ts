@@ -71,7 +71,7 @@ describe("the menu's workspaces", () => {
       // A gift card is sold; a supplier's order is money owed.
       products: ["inventory", "categories", "size-guides", "incubators", "gift-cards"],
       customers: ["customers", "reviews", "loyalty", "signups"],
-      marketing: ["discounts", "campaigns", "content-studio"],
+      marketing: ["offers", "discounts", "campaigns", "content-studio"],
       money: ["reports", "expenses", "supplier-orders"],
       store: ["settings", "team"],
     });
@@ -173,6 +173,7 @@ describe("what a store does not use", () => {
     expect(catalogIds).not.toContain("abandoned-carts");
     expect(catalogIds).not.toContain("loyalty");
     expect(catalogIds).not.toContain("discounts");
+    expect(catalogIds).not.toContain("offers");
     expect(catalogIds).not.toContain("gift-cards");
     for (const id of ["orders", "returns", "inventory", "settings", "dashboard"]) {
       expect(catalogIds).toContain(id);

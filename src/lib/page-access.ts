@@ -46,6 +46,8 @@ export const PAGE_ACCESS: Record<string, PageRule> = {
   "supplier-orders": { permission: "view_financials" },
   "stock-counts": { permission: "manage_inventory" },
 
+  // What a shopper gets today: it reads the discounts, loyalty and gift cards it explains.
+  offers: { permission: "manage_settings" },
   discounts: { permission: "manage_settings" },
   loyalty: { permission: "manage_settings" },
   // Issuing, voiding and taking a card as payment are order work (the database asks the same).

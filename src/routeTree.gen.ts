@@ -88,6 +88,7 @@ import { Route as AuthenticatedAdminBSlugIncubatorsRouteImport } from './routes/
 import { Route as AuthenticatedAdminBSlugIntegrationsRouteImport } from './routes/_authenticated/admin.b.$slug.integrations'
 import { Route as AuthenticatedAdminBSlugInventoryRouteImport } from './routes/_authenticated/admin.b.$slug.inventory'
 import { Route as AuthenticatedAdminBSlugLoyaltyRouteImport } from './routes/_authenticated/admin.b.$slug.loyalty'
+import { Route as AuthenticatedAdminBSlugOffersRouteImport } from './routes/_authenticated/admin.b.$slug.offers'
 import { Route as AuthenticatedAdminBSlugOutreachRouteImport } from './routes/_authenticated/admin.b.$slug.outreach'
 import { Route as AuthenticatedAdminBSlugPagesRouteImport } from './routes/_authenticated/admin.b.$slug.pages'
 import { Route as AuthenticatedAdminBSlugReportsRouteImport } from './routes/_authenticated/admin.b.$slug.reports'
@@ -553,6 +554,12 @@ const AuthenticatedAdminBSlugLoyaltyRoute =
     path: '/loyalty',
     getParentRoute: () => AuthenticatedAdminBSlugRouteRoute,
   } as any)
+const AuthenticatedAdminBSlugOffersRoute =
+  AuthenticatedAdminBSlugOffersRouteImport.update({
+    id: '/offers',
+    path: '/offers',
+    getParentRoute: () => AuthenticatedAdminBSlugRouteRoute,
+  } as any)
 const AuthenticatedAdminBSlugOutreachRoute =
   AuthenticatedAdminBSlugOutreachRouteImport.update({
     id: '/outreach',
@@ -813,6 +820,7 @@ export interface FileRoutesByFullPath {
   '/admin/b/$slug/integrations': typeof AuthenticatedAdminBSlugIntegrationsRoute
   '/admin/b/$slug/inventory': typeof AuthenticatedAdminBSlugInventoryRoute
   '/admin/b/$slug/loyalty': typeof AuthenticatedAdminBSlugLoyaltyRoute
+  '/admin/b/$slug/offers': typeof AuthenticatedAdminBSlugOffersRoute
   '/admin/b/$slug/outreach': typeof AuthenticatedAdminBSlugOutreachRoute
   '/admin/b/$slug/pages': typeof AuthenticatedAdminBSlugPagesRoute
   '/admin/b/$slug/reports': typeof AuthenticatedAdminBSlugReportsRouteWithChildren
@@ -921,6 +929,7 @@ export interface FileRoutesByTo {
   '/admin/b/$slug/integrations': typeof AuthenticatedAdminBSlugIntegrationsRoute
   '/admin/b/$slug/inventory': typeof AuthenticatedAdminBSlugInventoryRoute
   '/admin/b/$slug/loyalty': typeof AuthenticatedAdminBSlugLoyaltyRoute
+  '/admin/b/$slug/offers': typeof AuthenticatedAdminBSlugOffersRoute
   '/admin/b/$slug/outreach': typeof AuthenticatedAdminBSlugOutreachRoute
   '/admin/b/$slug/pages': typeof AuthenticatedAdminBSlugPagesRoute
   '/admin/b/$slug/reviews': typeof AuthenticatedAdminBSlugReviewsRoute
@@ -1032,6 +1041,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/b/$slug/integrations': typeof AuthenticatedAdminBSlugIntegrationsRoute
   '/_authenticated/admin/b/$slug/inventory': typeof AuthenticatedAdminBSlugInventoryRoute
   '/_authenticated/admin/b/$slug/loyalty': typeof AuthenticatedAdminBSlugLoyaltyRoute
+  '/_authenticated/admin/b/$slug/offers': typeof AuthenticatedAdminBSlugOffersRoute
   '/_authenticated/admin/b/$slug/outreach': typeof AuthenticatedAdminBSlugOutreachRoute
   '/_authenticated/admin/b/$slug/pages': typeof AuthenticatedAdminBSlugPagesRoute
   '/_authenticated/admin/b/$slug/reports': typeof AuthenticatedAdminBSlugReportsRouteWithChildren
@@ -1144,6 +1154,7 @@ export interface FileRouteTypes {
     | '/admin/b/$slug/integrations'
     | '/admin/b/$slug/inventory'
     | '/admin/b/$slug/loyalty'
+    | '/admin/b/$slug/offers'
     | '/admin/b/$slug/outreach'
     | '/admin/b/$slug/pages'
     | '/admin/b/$slug/reports'
@@ -1252,6 +1263,7 @@ export interface FileRouteTypes {
     | '/admin/b/$slug/integrations'
     | '/admin/b/$slug/inventory'
     | '/admin/b/$slug/loyalty'
+    | '/admin/b/$slug/offers'
     | '/admin/b/$slug/outreach'
     | '/admin/b/$slug/pages'
     | '/admin/b/$slug/reviews'
@@ -1362,6 +1374,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/b/$slug/integrations'
     | '/_authenticated/admin/b/$slug/inventory'
     | '/_authenticated/admin/b/$slug/loyalty'
+    | '/_authenticated/admin/b/$slug/offers'
     | '/_authenticated/admin/b/$slug/outreach'
     | '/_authenticated/admin/b/$slug/pages'
     | '/_authenticated/admin/b/$slug/reports'
@@ -1979,6 +1992,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminBSlugLoyaltyRouteImport
       parentRoute: typeof AuthenticatedAdminBSlugRouteRoute
     }
+    '/_authenticated/admin/b/$slug/offers': {
+      id: '/_authenticated/admin/b/$slug/offers'
+      path: '/offers'
+      fullPath: '/admin/b/$slug/offers'
+      preLoaderRoute: typeof AuthenticatedAdminBSlugOffersRouteImport
+      parentRoute: typeof AuthenticatedAdminBSlugRouteRoute
+    }
     '/_authenticated/admin/b/$slug/outreach': {
       id: '/_authenticated/admin/b/$slug/outreach'
       path: '/outreach'
@@ -2329,6 +2349,7 @@ interface AuthenticatedAdminBSlugRouteRouteChildren {
   AuthenticatedAdminBSlugIntegrationsRoute: typeof AuthenticatedAdminBSlugIntegrationsRoute
   AuthenticatedAdminBSlugInventoryRoute: typeof AuthenticatedAdminBSlugInventoryRoute
   AuthenticatedAdminBSlugLoyaltyRoute: typeof AuthenticatedAdminBSlugLoyaltyRoute
+  AuthenticatedAdminBSlugOffersRoute: typeof AuthenticatedAdminBSlugOffersRoute
   AuthenticatedAdminBSlugOutreachRoute: typeof AuthenticatedAdminBSlugOutreachRoute
   AuthenticatedAdminBSlugPagesRoute: typeof AuthenticatedAdminBSlugPagesRoute
   AuthenticatedAdminBSlugReportsRoute: typeof AuthenticatedAdminBSlugReportsRouteWithChildren
@@ -2380,6 +2401,7 @@ const AuthenticatedAdminBSlugRouteRouteChildren: AuthenticatedAdminBSlugRouteRou
     AuthenticatedAdminBSlugInventoryRoute:
       AuthenticatedAdminBSlugInventoryRoute,
     AuthenticatedAdminBSlugLoyaltyRoute: AuthenticatedAdminBSlugLoyaltyRoute,
+    AuthenticatedAdminBSlugOffersRoute: AuthenticatedAdminBSlugOffersRoute,
     AuthenticatedAdminBSlugOutreachRoute: AuthenticatedAdminBSlugOutreachRoute,
     AuthenticatedAdminBSlugPagesRoute: AuthenticatedAdminBSlugPagesRoute,
     AuthenticatedAdminBSlugReportsRoute:
