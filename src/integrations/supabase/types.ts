@@ -4436,6 +4436,44 @@ export type Database = {
           },
         ];
       };
+      incubator_code_models: {
+        Row: {
+          brand_id: string;
+          color_key: string;
+          created_at: string;
+          id: string;
+          incubator_id: string;
+          product_id: string;
+          serial: number;
+        };
+        Insert: {
+          brand_id: string;
+          color_key?: string;
+          created_at?: string;
+          id?: string;
+          incubator_id: string;
+          product_id: string;
+          serial: number;
+        };
+        Update: {
+          brand_id?: string;
+          color_key?: string;
+          created_at?: string;
+          id?: string;
+          incubator_id?: string;
+          product_id?: string;
+          serial?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "incubator_code_models_incubator_id_fkey";
+            columns: ["incubator_id"];
+            isOneToOne: false;
+            referencedRelation: "incubators";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       incubator_inventory: {
         Row: {
           brand_id: string;
@@ -4912,6 +4950,7 @@ export type Database = {
       incubators: {
         Row: {
           brand_id: string;
+          code_prefix: string | null;
           commission_type: string;
           commission_value: number;
           contact_name: string | null;
@@ -4933,11 +4972,13 @@ export type Database = {
           pickup_notes_ar: string | null;
           pickup_notes_en: string | null;
           settlement_day: number | null;
+          sheet_category: string | null;
           transfer_days: number | null;
           updated_at: string;
         };
         Insert: {
           brand_id: string;
+          code_prefix?: string | null;
           commission_type?: string;
           commission_value?: number;
           contact_name?: string | null;
@@ -4959,11 +5000,13 @@ export type Database = {
           pickup_notes_ar?: string | null;
           pickup_notes_en?: string | null;
           settlement_day?: number | null;
+          sheet_category?: string | null;
           transfer_days?: number | null;
           updated_at?: string;
         };
         Update: {
           brand_id?: string;
+          code_prefix?: string | null;
           commission_type?: string;
           commission_value?: number;
           contact_name?: string | null;
@@ -4985,6 +5028,7 @@ export type Database = {
           pickup_notes_ar?: string | null;
           pickup_notes_en?: string | null;
           settlement_day?: number | null;
+          sheet_category?: string | null;
           transfer_days?: number | null;
           updated_at?: string;
         };
@@ -12100,6 +12144,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      incubator_code_color_key: { Args: { p_color: string }; Returns: string };
+      incubator_code_model_serial: {
+        Args: { p_color: string; p_incubator_id: string; p_product_id: string };
+        Returns: number;
+      };
+      incubator_code_size: { Args: { p_size: string }; Returns: string };
+      incubator_code_sort_name: { Args: { p_name: string }; Returns: string };
+      incubator_piece_code: {
+        Args: { p_incubator_id: string; p_variant_id: string };
+        Returns: string;
+      };
       incubator_summaries: {
         Args: { p_brand_id: string; p_today?: string; p_tz?: string };
         Returns: {
@@ -12645,7 +12700,7 @@ export type Database = {
       };
       record_checkout_step: {
         Args: {
-          p_problem: string | null;
+          p_problem: string;
           p_session: string;
           p_slug: string;
           p_step: number;

@@ -33,7 +33,24 @@ export function incubatorDetails(values: Values) {
     pickup_notes_ar: optional(values.pickup_notes_ar),
     pickup_notes_en: optional(values.pickup_notes_en),
     transfer_days: text(values.transfer_days) ? number(values.transfer_days) : null,
+    // The partner's own numbering: the database codes its pieces from this prefix.
+    code_prefix: codePrefix(values.code_prefix),
+    sheet_category: optional(values.sheet_category),
   };
+}
+
+/** A code prefix as the database keeps it: capitals and digits, no spaces; none when empty. */
+export function codePrefix(value: FormDataEntryValue | undefined): string | null {
+  return text(value).replace(/\s+/g, "").toUpperCase() || null;
+}
+
+/**
+ * The code a numbering partner gives a piece, as the database writes it
+ * (`incubator_piece_code`): the prefix, the model's number in three digits and the size in two,
+ * "PL" + 1 + "56" → "PL00156". For the form's example.
+ */
+export function numberedCodeExample(prefix: string, model: number, size: string): string {
+  return `${prefix}${String(model).padStart(3, "0")}${size.padStart(2, "0")}`;
 }
 
 export function itemTerms(values: Values, item: Pick<StockItem, "id">) {
@@ -87,6 +104,16 @@ export function incubatorDetailsProblem(
     return lang === "ar"
       ? "مدة جلب القطعة عدد أيام من 0 إلى 60"
       : "The days to bring a piece are a number from 0 to 60";
+  }
+  if (details.code_prefix && !/^[A-Z0-9]{1,6}$/.test(details.code_prefix)) {
+    return lang === "ar"
+      ? "بداية الكود حروف إنجليزية أو أرقام، من 1 إلى 6"
+      : "The code prefix is 1 to 6 English letters or digits";
+  }
+  if ((details.sheet_category ?? "").length > 60) {
+    return lang === "ar"
+      ? "خانة الفئة في ملفهم لا تتجاوز 60 حرفًا"
+      : "The category in their sheet is at most 60 characters";
   }
   const day = details.settlement_day;
   if (day !== null && (!Number.isInteger(day) || day < 1 || day > 31)) {

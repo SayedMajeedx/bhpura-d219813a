@@ -33,6 +33,7 @@ import { toast } from "sonner";
 import { catalogKeys } from "@/lib/data/catalog";
 import { useStoreCurrency } from "@/hooks/use-store-currency";
 import { useMoneyLabel } from "@/hooks/use-store-currency";
+import { NumberedCodesNote } from "@/features/incubators/components/PartnerCodeFields";
 import { countOf, arNounOblique } from "@/lib/arabic-count";
 
 export type { BatchTransferProduct, BatchTransferVariant };
@@ -292,6 +293,9 @@ export function BatchIncubatorTransferModal({
 
   const lang2 = isAr ? "ar" : "en";
   const shownPicks = shownRows.map(transferPick);
+  // A partner that numbers its codes gets them from the database: none is shown or typed here.
+  const codeShown = (row: ReturnType<typeof transferPick>) =>
+    selectedIncubator?.code_prefix ? { ...row, code: undefined } : row;
   const storeName =
     (isAr ? brand.name_ar : null) || brand.name_en || (isAr ? "المحل" : "The store");
 
@@ -322,11 +326,11 @@ export function BatchIncubatorTransferModal({
               : "These products have no sizes."
             : null
       }
-      rows={rows.map(transferPick)}
-      listed={shownPicks}
+      rows={rows.map(transferPick).map(codeShown)}
+      listed={shownPicks.map(codeShown)}
       onChoose={(ids, on) => tick([...ids], on)}
       onEdit={(id, patch) => updateRowByVariantId(id, fromPickPatch(patch))}
-      fields={{ price: true, code: true }}
+      fields={{ price: true, code: !selectedIncubator?.code_prefix }}
       priceLabel={isAr ? `السعر عندهم (${money})` : `Price there (${money})`}
       top={
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -354,6 +358,7 @@ export function BatchIncubatorTransferModal({
                 ))}
               </select>
             )}
+            <NumberedCodesNote isAr={isAr} partner={selectedIncubator} />
           </div>
           <div className="space-y-1.5">
             <p className="text-sm font-medium">{isAr ? "اختيار سريع" : "Quick choices"}</p>

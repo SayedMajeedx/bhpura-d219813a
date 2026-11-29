@@ -28,9 +28,22 @@ export type Incubator = {
   pickup_notes_en?: string | null;
   /** Days to bring a piece from this partner to the store's branch. */
   transfer_days?: number | null;
+  /**
+   * Set, the partner numbers its codes: the database codes every piece it holds as this prefix,
+   * the model (3 digits) and the size (2 digits), as PL00156 (migration 20270101100000).
+   */
+  code_prefix?: string | null;
+  /** What the Category column of the partner's own import sheet says (none: the store's name). */
+  sheet_category?: string | null;
 };
 
-type ProductName = { id?: string; name: string; name_ar: string | null; image_url?: string | null };
+type ProductName = {
+  id?: string;
+  name: string;
+  name_ar: string | null;
+  name_en?: string | null;
+  image_url?: string | null;
+};
 
 /** One piece (a variant) a partner holds. */
 export type StockItem = {

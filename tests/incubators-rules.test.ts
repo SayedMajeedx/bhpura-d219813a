@@ -273,6 +273,9 @@ describe("the forms", () => {
       pickup_notes_ar: null,
       pickup_notes_en: null,
       transfer_days: null,
+      // A partner keeps the codes it is given until the store sets its own numbering.
+      code_prefix: null,
+      sheet_category: null,
     });
   });
 
