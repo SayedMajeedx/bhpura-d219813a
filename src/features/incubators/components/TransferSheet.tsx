@@ -34,7 +34,19 @@ import { AppDialog, AppDialogBody, AppDialogHeader } from "@/components/ui/app-d
  */
 
 function sheetContextFor(page: IncubatorsPageState) {
-  const { incubators, isAr, lang, storeName, money, currency, locale } = page;
+  const { incubators, isAr, lang, storeName, money, currency, locale, allStock } = page;
+  // A partner that numbers its codes was recoded after some batches were sent: its sheets name
+  // each piece by the code it has there today, the one its own system knows.
+  const codesNow = (partnerId: string | null) => {
+    const partner = incubators.find((row) => row.id === partnerId);
+    if (!partner?.code_prefix) return undefined;
+    const codes = new Map(
+      allStock
+        .filter((item) => item.incubator_id === partnerId && item.external_code)
+        .map((item) => [item.variant_id, item.external_code]),
+    );
+    return (variantId: string) => codes.get(variantId);
+  };
   const nameOf = (id: string | null) =>
     id ? (incubators.find((partner) => partner.id === id)?.name ?? "") : isAr ? "المحل" : "Store";
   return (transfer: TransferRow): SheetContext => ({
@@ -52,6 +64,9 @@ function sheetContextFor(page: IncubatorsPageState) {
     }),
     money: (amount: number) => money(amount),
     digits: moneyFractionDigits(currency),
+    codeNow: codesNow(
+      transfer.kind === "return" ? transfer.from_incubator_id : transfer.to_incubator_id,
+    ),
   });
 }
 
@@ -117,13 +132,15 @@ export function TransferSheetButtons({
     void download(
       [
         partnerImportSheet(
-          sheetLines(transfer, context.money, context.lang, context.digits).map((line) => ({
-            nameAr: line.nameAr,
-            nameEn: line.nameEn,
-            quantity: line.quantity,
-            price: line.price,
-            code: line.code,
-          })),
+          sheetLines(transfer, context.money, context.lang, context.digits, context.codeNow).map(
+            (line) => ({
+              nameAr: line.nameAr,
+              nameEn: line.nameEn,
+              quantity: line.quantity,
+              price: line.price,
+              code: line.code,
+            }),
+          ),
           { category: importCategory(page, theirSheet), digits: context.digits },
         ),
       ],
