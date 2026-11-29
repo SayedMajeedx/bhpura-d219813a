@@ -9,6 +9,7 @@ import { pieceName } from "@/features/incubators/lib/partner-stock";
 import type { Incubator, IncubatorDialog } from "@/features/incubators/types";
 import { useLastWhileClosing } from "@/hooks/use-last-while-closing";
 import { AppConfirm } from "@/components/ui/app-confirm";
+import { PartnerCodeFields } from "@/features/incubators/components/PartnerCodeFields";
 import {
   AppDialog,
   AppDialogBody,
@@ -79,7 +80,16 @@ export function IncubatorFormDialog({ page }: { page: IncubatorsPageState }) {
                 name="external_code"
                 defaultValue={activeItem.external_code || ""}
                 autoComplete="off"
+                readOnly={Boolean(current?.code_prefix)}
+                dir="ltr"
               />
+              {current?.code_prefix && (
+                <p className="-mt-2 text-xs text-muted-foreground">
+                  {isAr
+                    ? "يرقّم النظام أكواد هذا الشريك، فلا يُكتب الكود هنا."
+                    : "This partner's codes are numbered for you, so none is typed here."}
+                </p>
+              )}
               <Field
                 label={isAr ? "سعر البيع المتفق" : "Consignment price"}
                 name="price"
@@ -247,6 +257,7 @@ function IncubatorFields({ isAr, editing }: { isAr: boolean; editing: Incubator 
         textarea
       />
       <PickupFields isAr={isAr} editing={editing} />
+      <PartnerCodeFields isAr={isAr} editing={editing} />
     </>
   );
 }

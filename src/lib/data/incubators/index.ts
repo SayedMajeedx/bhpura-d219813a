@@ -57,7 +57,9 @@ export async function fetchIncubators(brandId: string) {
 export async function fetchActiveIncubators(brandId: string) {
   const { data, error } = await supabase
     .from("incubators")
-    .select("id, name, commission_type, commission_value, currency, settlement_day, is_active")
+    .select(
+      "id, name, commission_type, commission_value, currency, settlement_day, is_active, code_prefix",
+    )
     .eq("brand_id", brandId)
     .eq("is_active", true)
     .order("created_at", { ascending: true });
@@ -71,7 +73,7 @@ export async function fetchIncubatorInventory(brandId: string) {
     supabase
       .from("incubator_inventory")
       .select(
-        "*, product_variants(id,sku,barcode,size,color,stock_main,stock_incubator,selling_price,products(id,name,name_ar,image_url))",
+        "*, product_variants(id,sku,barcode,size,color,stock_main,stock_incubator,selling_price,products(id,name,name_ar,name_en,image_url))",
         { count: "exact" },
       )
       .eq("brand_id", brandId)

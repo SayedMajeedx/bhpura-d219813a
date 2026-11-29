@@ -10,6 +10,12 @@ import type { IncubatorsPageState } from "@/features/incubators/hooks/use-incuba
 import { transferLabel } from "@/features/incubators/lib/move-pieces";
 import { partnerStockSheet } from "@/features/incubators/lib/stock-sheet";
 import {
+  importFileName,
+  partnerImportSheet,
+  type ImportLine,
+} from "@/features/incubators/lib/partner-import-sheet";
+import type { Incubator, StockItem } from "@/features/incubators/types";
+import {
   sheetLines,
   sheetTotals,
   transferFileName,
@@ -49,6 +55,43 @@ function sheetContextFor(page: IncubatorsPageState) {
   });
 }
 
+/** The category the partner's own sheet says: theirs, else the store's name in English. */
+function importCategory(page: IncubatorsPageState, partner: Incubator) {
+  return partner.sheet_category?.trim() || page.brand.name_en || page.storeName || "";
+}
+
+/** What a partner holds today as its own import sheet's lines, by its code. */
+function heldImportLines(held: readonly StockItem[]): ImportLine[] {
+  return held
+    .filter((item) => Number(item.quantity) > 0)
+    .map((item) => {
+      const product = item.product_variants?.products;
+      return {
+        nameAr: product?.name_ar || product?.name || "",
+        nameEn: product?.name_en || product?.name || "",
+        quantity: Number(item.quantity),
+        price: Number(item.consignment_price ?? 0),
+        code: item.external_code ?? "",
+      };
+    })
+    .sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true }));
+}
+
+/** Downloads one sheet, saying so when it cannot. */
+async function download(
+  sheet: Parameters<typeof downloadWorkbook>[0],
+  file: string,
+  isAr: boolean,
+) {
+  try {
+    await downloadWorkbook(sheet, file);
+  } catch {
+    toast.error(
+      isAr ? "تعذّر تنزيل الملف. حاول مرة أخرى." : "The file could not be downloaded. Try again.",
+    );
+  }
+}
+
 /** The three ways a batch reaches its partner. */
 export function TransferSheetButtons({
   page,
@@ -65,7 +108,28 @@ export function TransferSheetButtons({
   const context = contextOf(transfer);
   const partnerId =
     transfer.kind === "return" ? transfer.from_incubator_id : transfer.to_incubator_id;
-  const phone = incubators.find((partner) => partner.id === partnerId)?.phone ?? null;
+  const partner = incubators.find((row) => row.id === partnerId) ?? null;
+  const phone = partner?.phone ?? null;
+  // A partner with its own numbering has its own import sheet too (RA Boutique's five columns).
+  const theirSheet = partner?.code_prefix && transfer.kind !== "return" ? partner : null;
+  const importSheet = () =>
+    theirSheet &&
+    void download(
+      [
+        partnerImportSheet(
+          sheetLines(transfer, context.money, context.lang, context.digits).map((line) => ({
+            nameAr: line.nameAr,
+            nameEn: line.nameEn,
+            quantity: line.quantity,
+            price: line.price,
+            code: line.code,
+          })),
+          { category: importCategory(page, theirSheet), digits: context.digits },
+        ),
+      ],
+      importFileName(brand.slug, theirSheet.name, transferLabel(transfer.number)),
+      isAr,
+    );
   const whatsApp = buildWhatsAppLink(phone, transferMessage(transfer, context));
 
   const excel = async () => {
@@ -105,6 +169,12 @@ export function TransferSheetButtons({
         <FileSpreadsheet className="me-1.5 h-4 w-4" aria-hidden />
         Excel
       </Button>
+      {theirSheet && (
+        <Button size={size} variant="outline" onClick={importSheet}>
+          <FileSpreadsheet className="me-1.5 h-4 w-4" aria-hidden />
+          {isAr ? "ملف الشريك" : "Their sheet"}
+        </Button>
+      )}
       <Button size={size} variant="outline" onClick={print}>
         <Printer className="me-1.5 h-4 w-4" aria-hidden />
         {isAr ? "ورقة التسليم" : "Delivery note"}
@@ -238,10 +308,33 @@ export function IncubatorTransfersTab({ page }: { page: IncubatorsPageState }) {
             ? "كل دفعة أُرسلت أو رجعت أو نُقلت لها رقم وملف."
             : "Every batch sent, returned or moved has a number and a file."}
         </p>
-        <Button size="sm" variant="outline" onClick={() => void stockExcel()}>
-          <FileSpreadsheet className="me-1.5 h-4 w-4" aria-hidden />
-          {isAr ? "Excel البضاعة الحالية" : "Current stock Excel"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {current?.code_prefix && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void download(
+                  [
+                    partnerImportSheet(heldImportLines(held), {
+                      category: importCategory(page, current),
+                      digits: moneyFractionDigits(page.currency),
+                    }),
+                  ],
+                  importFileName(brand.slug, current.name, "stock"),
+                  isAr,
+                )
+              }
+            >
+              <FileSpreadsheet className="me-1.5 h-4 w-4" aria-hidden />
+              {isAr ? "البضاعة في ملف الشريك" : "Stock in their sheet"}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" onClick={() => void stockExcel()}>
+            <FileSpreadsheet className="me-1.5 h-4 w-4" aria-hidden />
+            {isAr ? "Excel البضاعة الحالية" : "Current stock Excel"}
+          </Button>
+        </div>
       </div>
       {transfersLoading ? (
         <p className="text-sm text-muted-foreground">{isAr ? "جارٍ التحميل…" : "Loading…"}</p>

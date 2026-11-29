@@ -4913,6 +4913,7 @@ export type Database = {
         Row: {
           brand_id: string;
           commission_type: string;
+          code_prefix: string | null;
           commission_value: number;
           contact_name: string | null;
           created_at: string;
@@ -4933,12 +4934,14 @@ export type Database = {
           pickup_notes_ar: string | null;
           pickup_notes_en: string | null;
           settlement_day: number | null;
+          sheet_category: string | null;
           transfer_days: number | null;
           updated_at: string;
         };
         Insert: {
           brand_id: string;
           commission_type?: string;
+          code_prefix?: string | null;
           commission_value?: number;
           contact_name?: string | null;
           created_at?: string;
@@ -4959,12 +4962,14 @@ export type Database = {
           pickup_notes_ar?: string | null;
           pickup_notes_en?: string | null;
           settlement_day?: number | null;
+          sheet_category?: string | null;
           transfer_days?: number | null;
           updated_at?: string;
         };
         Update: {
           brand_id?: string;
           commission_type?: string;
+          code_prefix?: string | null;
           commission_value?: number;
           contact_name?: string | null;
           created_at?: string;
@@ -4985,6 +4990,7 @@ export type Database = {
           pickup_notes_ar?: string | null;
           pickup_notes_en?: string | null;
           settlement_day?: number | null;
+          sheet_category?: string | null;
           transfer_days?: number | null;
           updated_at?: string;
         };

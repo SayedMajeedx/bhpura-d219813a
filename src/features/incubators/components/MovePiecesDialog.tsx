@@ -11,6 +11,7 @@ import {
   moveTargets,
   type MoveRow,
 } from "@/features/incubators/lib/move-pieces";
+import { NumberedCodesNote } from "@/features/incubators/components/PartnerCodeFields";
 import { choosePicks, type PickRow } from "@/features/incubators/lib/stock-move";
 
 const SELECT_CLASS =
@@ -76,12 +77,15 @@ function MoveTask({ page, open }: { page: IncubatorsPageState; open: boolean }) 
               : "This partner holds no pieces to move."
             : null
       }
-      rows={rows}
+      rows={
+        // A partner that numbers its codes gets them from the database: none is shown here.
+        target?.code_prefix ? rows.map((row) => ({ ...row, code: undefined })) : rows
+      }
       onChoose={(ids, chosen) => setRows((list) => choosePicks(list, new Set(ids), chosen))}
       onEdit={(id, patch) =>
         setRows((list) => list.map((row) => (row.variantId === id ? { ...row, ...patch } : row)))
       }
-      fields={{ price: true, code: true }}
+      fields={{ price: true, code: !target?.code_prefix }}
       top={
         <div>
           <Label htmlFor="move-target">{isAr ? "إلى المحل الشريك" : "To the partner shop"}</Label>
@@ -106,6 +110,7 @@ function MoveTask({ page, open }: { page: IncubatorsPageState; open: boolean }) 
                 : `${Number(target.commission_value)}%`}
             </p>
           )}
+          <NumberedCodesNote isAr={isAr} partner={target} />
         </div>
       }
       problem={moveProblem(rows, targetId, lang)}
