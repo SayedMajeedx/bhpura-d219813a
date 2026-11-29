@@ -73,6 +73,12 @@ export function sheetLines(
   money: (amount: number) => string,
   lang: Lang,
   digits = 3,
+  /**
+   * The piece's code at the partner today, when it is to be read instead of the one kept with
+   * the batch: a partner that numbers its codes (`incubators.code_prefix`) was recoded, and its
+   * system knows each piece by its new code only.
+   */
+  codeNow?: (variantId: string) => string | null | undefined,
 ): SheetLine[] {
   return (transfer.incubator_transfer_items ?? []).map((item) => {
     const price = num(item.price);
@@ -80,7 +86,11 @@ export function sheetLines(
     const fixed = item.commission_type === "fixed";
     const commissionPerPiece = fixed ? value : (price * value) / 100;
     return {
-      code: item.external_code?.trim() || item.previous_code?.trim() || "",
+      code:
+        codeNow?.(item.variant_id)?.trim() ||
+        item.external_code?.trim() ||
+        item.previous_code?.trim() ||
+        "",
       sku: item.sku?.trim() || "",
       barcode: item.barcode?.trim() || "",
       nameAr: item.product_name_ar?.trim() || item.product_name?.trim() || "",
@@ -121,6 +131,8 @@ export type SheetContext = {
   date: string;
   money: (amount: number) => string;
   digits: number;
+  /** Each piece's code at the partner today, for a partner that numbers its codes (`sheetLines`). */
+  codeNow?: (variantId: string) => string | null | undefined;
 };
 
 const WORDS = {
@@ -188,7 +200,7 @@ const WORDS = {
 export function transferSheet(transfer: TransferRow, context: SheetContext): XSheet {
   const w = WORDS[context.lang];
   const money = moneyFormat(context.digits);
-  const lines = sheetLines(transfer, context.money, context.lang, context.digits);
+  const lines = sheetLines(transfer, context.money, context.lang, context.digits, context.codeNow);
   const totals = sheetTotals(lines);
   const text = (value: string, extra: Partial<NonNullable<XCell>> = {}): XCell =>
     value ? { value, ...extra } : null;
@@ -277,7 +289,7 @@ export function transferHtml(transfer: TransferRow, context: SheetContext): stri
   const w = WORDS[context.lang];
   const e = escapeHtml;
   const isRTL = context.lang === "ar";
-  const lines = sheetLines(transfer, context.money, context.lang, context.digits);
+  const lines = sheetLines(transfer, context.money, context.lang, context.digits, context.codeNow);
   const totals = sheetTotals(lines);
   const name = (line: SheetLine) =>
     isRTL ? line.nameAr || line.nameEn : line.nameEn || line.nameAr;
@@ -344,7 +356,7 @@ export function transferHtml(transfer: TransferRow, context: SheetContext): stri
 
 /** The short message a person sends with the file: the batch, its pieces and its value. */
 export function transferMessage(transfer: TransferRow, context: SheetContext): string {
-  const lines = sheetLines(transfer, context.money, context.lang, context.digits);
+  const lines = sheetLines(transfer, context.money, context.lang, context.digits, context.codeNow);
   const totals = sheetTotals(lines);
   const label = transferLabel(transfer.number);
   return context.lang === "ar"

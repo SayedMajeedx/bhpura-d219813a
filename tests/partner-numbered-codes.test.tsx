@@ -12,6 +12,7 @@ vi.mock("@/integrations/supabase/client", () => client);
 
 const forms = await import("../src/features/incubators/lib/forms");
 const sheet = await import("../src/features/incubators/lib/partner-import-sheet");
+const transferSheets = await import("../src/features/incubators/lib/transfer-sheet");
 const { PartnerCodeFields, NumberedCodesNote } =
   await import("../src/features/incubators/components/PartnerCodeFields");
 
@@ -76,6 +77,65 @@ describe("the partner's own import sheet", () => {
       "pura-ra-boutique-TR-0003.xlsx",
     );
     expect(sheet.importItemName("Same", "Same")).toBe("Same");
+  });
+});
+
+describe("a batch sent before the partner was numbered", () => {
+  // RA Boutique's TR-0001 was sent with our codes; the prefix was set afterwards (2026-11-29),
+  // and both the delivery note and their sheet still said 4046.
+  const transfer = {
+    id: "t1",
+    number: 1,
+    kind: "send" as const,
+    from_incubator_id: null,
+    to_incubator_id: "ra",
+    pieces: 1,
+    notes: null,
+    created_at: "2026-11-29T08:00:00Z",
+    incubator_transfer_items: [
+      {
+        id: "i1",
+        variant_id: "v-athar-56",
+        quantity: 1,
+        external_code: "4045",
+        price: 35,
+        commission_type: "percentage",
+        commission_value: 20,
+        previous_code: null,
+        product_name: "عباية | أثر",
+        product_name_ar: "عباية | أثر",
+        product_name_en: "Abaya | Athar",
+        size: "56",
+        color: null,
+        sku: "4045",
+        barcode: null,
+      },
+    ],
+  };
+  const money = (n: number) => n.toFixed(3);
+
+  it("names each piece by its code at the partner today", () => {
+    const now = (id: string) => (id === "v-athar-56" ? "PL00156" : undefined);
+    expect(transferSheets.sheetLines(transfer, money, "ar", 3, now)[0].code).toBe("PL00156");
+    const context = {
+      lang: "en" as const,
+      store: "Pura Line",
+      from: "Store",
+      to: "RA Boutique",
+      partner: "RA Boutique",
+      date: "29 Nov 2026",
+      money,
+      digits: 3,
+      codeNow: now,
+    };
+    expect(transferSheets.transferHtml(transfer, context)).toContain("PL00156");
+  });
+
+  it("keeps the batch's own code for a partner that does not number its codes", () => {
+    expect(transferSheets.sheetLines(transfer, money, "en")[0].code).toBe("4045");
+    expect(transferSheets.sheetLines(transfer, money, "en", 3, () => undefined)[0].code).toBe(
+      "4045",
+    );
   });
 });
 
