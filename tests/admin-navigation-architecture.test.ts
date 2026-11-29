@@ -39,12 +39,15 @@ const every = getAdminNavItems(owner);
 const ids = (items: { id: string }[]) => items.map((item) => item.id);
 
 describe("the menu's workspaces", () => {
-  it("are six, named as a boutique owner names them, in order", () => {
+  // Customers (who buys) and Marketing (what brings sales) were one workspace of nine pages until
+  // the ease-of-use review of 2026-11-28, as Shopify, Salla and Zid keep them apart.
+  it("are seven, named as a boutique owner names them, in order", () => {
     expect(ADMIN_WORKSPACES.map((w) => w.labelEn)).toEqual([
       "Home",
       "Orders",
       "Products",
-      "Customers & marketing",
+      "Customers",
+      "Marketing",
       "Money",
       "Store",
     ]);
@@ -65,25 +68,19 @@ describe("the menu's workspaces", () => {
     expect(view).toEqual({
       home: ["dashboard", "outreach"],
       orders: ["orders", "bookings", "returns", "abandoned-carts"],
-      products: ["inventory", "categories", "supplier-orders", "incubators", "size-guides"],
-      customers: [
-        "customers",
-        "discounts",
-        "campaigns",
-        "loyalty",
-        "gift-cards",
-        "reviews",
-        "signups",
-        "content-studio",
-      ],
-      money: ["reports", "expenses"],
+      // A gift card is sold; a supplier's order is money owed.
+      products: ["inventory", "categories", "size-guides", "incubators", "gift-cards"],
+      customers: ["customers", "reviews", "loyalty", "signups"],
+      marketing: ["discounts", "campaigns", "content-studio"],
+      money: ["reports", "expenses", "supplier-orders"],
       store: ["settings", "team"],
     });
     expect(more).toEqual({
       home: [],
       orders: [],
       products: ["stock-counts"],
-      customers: ["giveaways"],
+      customers: [],
+      marketing: ["giveaways"],
       money: [],
       store: ["pages", "communications", "integrations", "addons", "import", "export"],
     });
@@ -104,7 +101,13 @@ describe("the menu's workspaces", () => {
       isAdmin: false,
       hasPermission: (permission) => permission === "manage_orders",
     });
-    expect(adminNavGroups(packer).map((g) => g.id)).toEqual(["home", "orders", "customers"]);
+    // Gift cards (Products) and campaigns (Marketing) are order work.
+    expect(adminNavGroups(packer).map((g) => g.id)).toEqual([
+      "home",
+      "orders",
+      "products",
+      "marketing",
+    ]);
   });
 });
 
@@ -125,12 +128,13 @@ describe("knowing where the reader is", () => {
         .map((tab) => tab.workspace.id);
     // The old dock's lists missed these.
     expect(dock("/admin/b/pura/bookings")).toEqual(["orders"]);
-    expect(dock("/admin/b/pura/supplier-orders")).toEqual(["products"]);
+    expect(dock("/admin/b/pura/gift-cards")).toEqual(["products"]);
     expect(dock("/admin/b/pura/outreach")).toEqual(["home"]);
     expect(dock("/admin/b/pura/signups")).toEqual(["customers"]);
-    expect(dock("/admin/b/pura/giveaways")).toEqual(["customers"]);
-    // Money and Store live in the menu sheet.
+    // Marketing, Money and Store live in the menu sheet.
+    expect(dock("/admin/b/pura/giveaways")).toEqual([]);
     expect(dock("/admin/b/pura/reports")).toEqual([]);
+    expect(dock("/admin/b/pura/supplier-orders")).toEqual([]);
     expect(dockWorkspaces(every, "/").map((tab) => [tab.workspace.id, tab.first.id])).toEqual([
       ["home", "dashboard"],
       ["orders", "orders"],
@@ -148,7 +152,7 @@ describe("knowing where the reader is", () => {
     const tabs = dockWorkspaces(marketer, "/admin/b/pura/dashboard");
     expect(tabs.map((tab) => [tab.workspace.id, tab.first.id])).toEqual([
       ["home", "dashboard"],
-      ["customers", "discounts"],
+      ["customers", "loyalty"],
     ]);
   });
 

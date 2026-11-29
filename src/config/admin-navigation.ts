@@ -38,15 +38,18 @@ import { isServicesProfile, type StoreModules } from "@/lib/store-profile";
  * The store admin's menu: one definition read by the sidebar, the phone's dock and menu sheet, the
  * workspace tabs, the tools directory and the command palette, so they cannot disagree.
  *
- * Six workspaces, named as a boutique owner names them (as Shopify and Salla do): Home, Orders,
- * Products, Customers & marketing, Money, and Store at the end. Each page is in exactly one, in the
+ * Seven workspaces, named as a boutique owner names them (as Shopify, Salla and Zid do): Home,
+ * Orders, Products, Customers, Marketing, Money, and Store at the end. Customers (who buys) and
+ * Marketing (what brings sales) were one workspace of nine pages until the ease-of-use review
+ * of 2026-11-28; gift cards are sold (Products) and supplier orders are money owed (Money). Each page is in exactly one, in the
  * order it is used, the daily ones first. A page used now and then (`rare`) folds under "More
  * tools" in its workspace; it is never hidden, only folded. Who may open a page is `PAGE_ACCESS`
  * (`src/lib/page-access.ts`); an item carries the same rule, and `tests/page-access.test.ts` keeps
  * the two equal.
  */
 
-export type AdminWorkspaceId = "home" | "orders" | "products" | "customers" | "money" | "store";
+export type AdminWorkspaceId =
+  "home" | "orders" | "products" | "customers" | "marketing" | "money" | "store";
 
 export interface AdminWorkspaceGroup {
   id: AdminWorkspaceId;
@@ -84,11 +87,19 @@ export const ADMIN_WORKSPACES: AdminWorkspaceGroup[] = [
   },
   {
     id: "customers",
-    labelEn: "Customers & marketing",
-    labelAr: "العملاء والتسويق",
+    labelEn: "Customers",
+    labelAr: "العملاء",
     shortLabelEn: "Customers",
     shortLabelAr: "العملاء",
     icon: Users,
+  },
+  {
+    id: "marketing",
+    labelEn: "Marketing",
+    labelAr: "التسويق",
+    shortLabelEn: "Marketing",
+    shortLabelAr: "التسويق",
+    icon: Megaphone,
   },
   {
     id: "money",
@@ -210,7 +221,7 @@ const ITEMS: ItemDef[] = [
     workspace: "orders",
   },
 
-  // Products: what the store sells and how it comes in.
+  // Products: what the store sells, where its pieces are, and the cards it sells.
   {
     id: "inventory",
     page: "inventory",
@@ -234,15 +245,36 @@ const ITEMS: ItemDef[] = [
     workspace: "products",
   },
   {
-    id: "supplier-orders",
-    page: "supplier-orders",
-    labelEn: "Supplier orders",
-    labelAr: "طلبيات الموردين",
-    descriptionEn:
-      "Orders from your suppliers: what arrived, what each piece cost, what is still owed",
-    descriptionAr: "طلبيات الموردين: ما وصل منها، وتكلفة كل قطعة، وما بقي عليك",
-    icon: Scissors,
-    permission: "view_financials",
+    id: "size-guides",
+    page: "size-guides",
+    labelEn: "Size guides",
+    labelAr: "أدلة المقاسات",
+    descriptionEn: "Size charts, how-to-measure guides, and the size finder",
+    descriptionAr: "جداول المقاسات، وإرشادات أخذ القياس، ومساعد اختيار المقاس",
+    icon: Ruler,
+    permission: "manage_inventory",
+    workspace: "products",
+  },
+  {
+    id: "incubators",
+    page: "incubators",
+    labelEn: "Partner shops",
+    labelAr: "محلات الشركاء",
+    descriptionEn: "Pieces at partner shops on consignment, their sales, and settlements",
+    descriptionAr: "القطع لدى محلات الشركاء بالأمانة، ومبيعاتهم، والتسويات",
+    icon: Building2,
+    permission: "manage_inventory",
+    workspace: "products",
+  },
+  {
+    id: "gift-cards",
+    page: "gift-cards",
+    labelEn: "Gift cards",
+    labelAr: "بطاقات الهدايا",
+    descriptionEn: "Cards customers give, what each still holds, and taking one as payment",
+    descriptionAr: "بطاقات يهديها العملاء، وما تبقى في كل منها، والدفع بها",
+    icon: Gift,
+    permission: "manage_orders",
     workspace: "products",
   },
   {
@@ -258,30 +290,8 @@ const ITEMS: ItemDef[] = [
     workspace: "products",
     rare: true,
   },
-  {
-    id: "incubators",
-    page: "incubators",
-    labelEn: "Partner shops",
-    labelAr: "محلات الشركاء",
-    descriptionEn: "Pieces at partner shops on consignment, their sales, and settlements",
-    descriptionAr: "القطع لدى محلات الشركاء بالأمانة، ومبيعاتهم، والتسويات",
-    icon: Building2,
-    permission: "manage_inventory",
-    workspace: "products",
-  },
-  {
-    id: "size-guides",
-    page: "size-guides",
-    labelEn: "Size guides",
-    labelAr: "أدلة المقاسات",
-    descriptionEn: "Size charts, how-to-measure guides, and the size finder",
-    descriptionAr: "جداول المقاسات، وإرشادات أخذ القياس، ومساعد اختيار المقاس",
-    icon: Ruler,
-    permission: "manage_inventory",
-    workspace: "products",
-  },
 
-  // Customers & marketing: the people who buy, and what brings them back.
+  // Customers: the people who buy, what they say, and what keeps them.
   {
     id: "customers",
     page: "customers",
@@ -291,50 +301,6 @@ const ITEMS: ItemDef[] = [
     descriptionAr: "العملاء، ومشترياتهم، وعناوينهم، وموافقتهم على الرسائل",
     icon: Users,
     permission: "manage_customers",
-    workspace: "customers",
-  },
-  {
-    id: "discounts",
-    page: "discounts",
-    labelEn: "Discounts",
-    labelAr: "الخصومات",
-    descriptionEn: "Discount codes, percentage or fixed discounts, and free delivery offers",
-    descriptionAr: "أكواد الخصم، والخصم بنسبة أو بمبلغ، وعروض التوصيل المجاني",
-    icon: BadgePercent,
-    permission: "manage_settings",
-    workspace: "customers",
-  },
-  {
-    id: "campaigns",
-    page: "campaigns",
-    labelEn: "WhatsApp campaigns",
-    labelAr: "حملات الواتساب",
-    descriptionEn: "A WhatsApp message to a group of customers, sent by you one chat at a time",
-    descriptionAr: "رسالة واتساب لمجموعة من العملاء، ترسلها أنت محادثة بعد أخرى",
-    icon: Megaphone,
-    permission: "manage_orders",
-    workspace: "customers",
-  },
-  {
-    id: "loyalty",
-    page: "loyalty",
-    labelEn: "Loyalty",
-    labelAr: "برنامج الولاء",
-    descriptionEn: "Points for every order, tiers, and what members have to spend",
-    descriptionAr: "نقاط مع كل طلب، والمستويات، ورصيد الأعضاء",
-    icon: Award,
-    permission: "manage_settings",
-    workspace: "customers",
-  },
-  {
-    id: "gift-cards",
-    page: "gift-cards",
-    labelEn: "Gift cards",
-    labelAr: "بطاقات الهدايا",
-    descriptionEn: "Cards customers give, what each still holds, and taking one as payment",
-    descriptionAr: "بطاقات يهديها العملاء، وما تبقى في كل منها، والدفع بها",
-    icon: Gift,
-    permission: "manage_orders",
     workspace: "customers",
   },
   {
@@ -349,6 +315,17 @@ const ITEMS: ItemDef[] = [
     workspace: "customers",
   },
   {
+    id: "loyalty",
+    page: "loyalty",
+    labelEn: "Loyalty",
+    labelAr: "برنامج الولاء",
+    descriptionEn: "Points for every order, tiers, and what members have to spend",
+    descriptionAr: "نقاط مع كل طلب، والمستويات، ورصيد الأعضاء",
+    icon: Award,
+    permission: "manage_settings",
+    workspace: "customers",
+  },
+  {
     id: "signups",
     page: "signups",
     labelEn: "Sign-ups & waiting list",
@@ -359,6 +336,30 @@ const ITEMS: ItemDef[] = [
     permission: "manage_customers",
     workspace: "customers",
   },
+
+  // Marketing: what brings in sales.
+  {
+    id: "discounts",
+    page: "discounts",
+    labelEn: "Discounts",
+    labelAr: "الخصومات",
+    descriptionEn: "Discount codes, percentage or fixed discounts, and free delivery offers",
+    descriptionAr: "أكواد الخصم، والخصم بنسبة أو بمبلغ، وعروض التوصيل المجاني",
+    icon: BadgePercent,
+    permission: "manage_settings",
+    workspace: "marketing",
+  },
+  {
+    id: "campaigns",
+    page: "campaigns",
+    labelEn: "WhatsApp campaigns",
+    labelAr: "حملات الواتساب",
+    descriptionEn: "A WhatsApp message to a group of customers, sent by you one chat at a time",
+    descriptionAr: "رسالة واتساب لمجموعة من العملاء، ترسلها أنت محادثة بعد أخرى",
+    icon: Megaphone,
+    permission: "manage_orders",
+    workspace: "marketing",
+  },
   {
     id: "content-studio",
     page: "content-studio",
@@ -368,7 +369,7 @@ const ITEMS: ItemDef[] = [
     descriptionAr: "ستوريات ومنشورات من صور منتجاتك، جاهزة للنشر",
     icon: Palette,
     permission: "manage_inventory",
-    workspace: "customers",
+    workspace: "marketing",
   },
   {
     id: "giveaways",
@@ -379,11 +380,11 @@ const ITEMS: ItemDef[] = [
     descriptionAr: "اسحب تعليقات بوست على انستغرام واختر الفائزين حسب شروطك",
     icon: Gift,
     permission: "manage_settings",
-    workspace: "customers",
+    workspace: "marketing",
     rare: true,
   },
 
-  // Money: what the store made and spent.
+  // Money: what the store made and spent, and what it owes its suppliers.
   {
     id: "reports",
     page: "reports",
@@ -403,6 +404,18 @@ const ITEMS: ItemDef[] = [
     descriptionEn: "Running costs, the cash box and bank, suppliers, and profit and loss",
     descriptionAr: "المصاريف التشغيلية، الصندوق والبنك، الموردون، والأرباح والخسائر",
     icon: Wallet,
+    permission: "view_financials",
+    workspace: "money",
+  },
+  {
+    id: "supplier-orders",
+    page: "supplier-orders",
+    labelEn: "Supplier orders",
+    labelAr: "طلبيات الموردين",
+    descriptionEn:
+      "Orders from your suppliers: what arrived, what each piece cost, what is still owed",
+    descriptionAr: "طلبيات الموردين: ما وصل منها، وتكلفة كل قطعة، وما بقي عليك",
+    icon: Scissors,
     permission: "view_financials",
     workspace: "money",
   },
@@ -651,7 +664,7 @@ export const DOCK_WORKSPACES: readonly AdminWorkspaceId[] = [
 
 /**
  * The phone's dock: each daily workspace the person has a page in, opening its first page, and
- * lit while any of its pages is open. Money and Store are in the menu sheet ("More").
+ * lit while any of its pages is open. Marketing, Money and Store are in the menu sheet ("More").
  */
 export function dockWorkspaces(
   navItems: readonly AdminNavItemConfig[],
