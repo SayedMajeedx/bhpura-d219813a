@@ -31,7 +31,9 @@ export async function recordCheckoutStep(
     p_slug: slug,
     p_session: session,
     p_step: part,
-    p_problem: problem,
+    // The function has no default for it, and keeps only a code: an empty string clears it as
+    // none would (`record_checkout_step`, migration 20261207100000).
+    p_problem: problem ?? "",
   });
   if (error) throw error;
 }
