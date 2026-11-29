@@ -19,6 +19,7 @@ import { SUPER_ADMIN_EMAIL } from "@/lib/profile-context";
 
 import { AVAILABLE_PERMISSIONS } from "@/features/team/lib/team-shared";
 import type { TeamPageState } from "@/features/team/hooks/use-team-page";
+import { MemberHomeLine } from "@/features/team/components/MemberHomeLine";
 
 /** The staff, or the empty state: a card per member with what they may do and the actions on them. */
 export function TeamList({ page }: { page: TeamPageState }) {
@@ -161,6 +162,8 @@ export function TeamList({ page }: { page: TeamPageState }) {
                     </a>
                   )}
                 </div>
+
+                <MemberHomeLine member={member} isAr={isAr} />
 
                 {member.role === "staff" && (
                   <div className="flex flex-wrap gap-1 mt-1">
@@ -356,6 +359,8 @@ export function TeamList({ page }: { page: TeamPageState }) {
                               </>
                             )}
                           </span>
+
+                          <MemberHomeLine member={member} isAr={isAr} />
 
                           {member.role === "staff" && (
                             <div className="flex flex-wrap gap-1 max-w-[260px]">
