@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 // A partner shop's own numbering (the owner's request of 2026-11-29): RA Boutique's system reads
-// its own five columns and asks every piece as PL00156. The database numbers the codes
+// its own five columns and asks every piece as PL001-56. The database numbers the codes
 // (tests/partner-numbered-codes-migration.test.ts); these are the form and the sheet.
 
 const client = { supabase: { from: vi.fn(), rpc: vi.fn() } };
@@ -38,16 +38,16 @@ describe("the partner's code prefix", () => {
   });
 
   it("writes a code as the database does", () => {
-    expect(forms.numberedCodeExample("PL", 1, "56")).toBe("PL00156");
-    expect(forms.numberedCodeExample("PL", 17, "8")).toBe("PL01708");
+    expect(forms.numberedCodeExample("PL", 1, "56")).toBe("PL001-56");
+    expect(forms.numberedCodeExample("PL", 17, "8")).toBe("PL017-08");
   });
 });
 
 describe("the partner's own import sheet", () => {
   const lines = [
-    { nameAr: "عباية | أثر", nameEn: "Abaya | Athar", quantity: 1, price: 35, code: "PL00156" },
-    { nameAr: "فستان | طيف", nameEn: "", quantity: 2, price: 8, code: "PL01554" },
-    { nameAr: "عباية | وتر", nameEn: "Abaya | Wtar", quantity: 0, price: 33, code: "PL01154" },
+    { nameAr: "عباية | أثر", nameEn: "Abaya | Athar", quantity: 1, price: 35, code: "PL001-56" },
+    { nameAr: "فستان | طيف", nameEn: "", quantity: 2, price: 8, code: "PL015-54" },
+    { nameAr: "عباية | وتر", nameEn: "Abaya | Wtar", quantity: 0, price: 33, code: "PL011-54" },
   ];
 
   it("has their five columns and nothing above them", () => {
@@ -65,7 +65,7 @@ describe("the partner's own import sheet", () => {
       1,
       "Pura line",
       35,
-      "PL00156",
+      "PL001-56",
     ]);
     expect(xs.rows[2][0]?.value).toBe("فستان | طيف");
     expect(xs.rows[1][4]).toMatchObject({ text: true });
@@ -115,8 +115,8 @@ describe("a batch sent before the partner was numbered", () => {
   const money = (n: number) => n.toFixed(3);
 
   it("names each piece by its code at the partner today", () => {
-    const now = (id: string) => (id === "v-athar-56" ? "PL00156" : undefined);
-    expect(transferSheets.sheetLines(transfer, money, "ar", 3, now)[0].code).toBe("PL00156");
+    const now = (id: string) => (id === "v-athar-56" ? "PL001-56" : undefined);
+    expect(transferSheets.sheetLines(transfer, money, "ar", 3, now)[0].code).toBe("PL001-56");
     const context = {
       lang: "en" as const,
       store: "Pura Line",
@@ -128,7 +128,7 @@ describe("a batch sent before the partner was numbered", () => {
       digits: 3,
       codeNow: now,
     };
-    expect(transferSheets.transferHtml(transfer, context)).toContain("PL00156");
+    expect(transferSheets.transferHtml(transfer, context)).toContain("PL001-56");
   });
 
   it("keeps the batch's own code for a partner that does not number its codes", () => {
@@ -151,15 +151,15 @@ describe("the partner form", () => {
     render(<PartnerCodeFields isAr={false} editing={ra} />);
     expect(screen.queryByText(/every piece this partner holds is recoded/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Code prefix"), { target: { value: "pl" } });
-    expect(screen.getByText("PL00156")).toBeTruthy();
+    expect(screen.getByText("PL001-56")).toBeTruthy();
     expect(screen.getByText(/every piece this partner holds is recoded/)).toBeTruthy();
     expect(screen.getByLabelText("Category in their sheet")).toBeTruthy();
   });
 
   it("says under a send that this partner's codes are numbered", () => {
     const { rerender } = render(<NumberedCodesNote isAr partner={{ code_prefix: "PL" }} />);
-    expect(screen.getByText("PL00156")).toBeTruthy();
+    expect(screen.getByText("PL001-56")).toBeTruthy();
     rerender(<NumberedCodesNote isAr partner={{ code_prefix: null }} />);
-    expect(screen.queryByText("PL00156")).toBeNull();
+    expect(screen.queryByText("PL001-56")).toBeNull();
   });
 });

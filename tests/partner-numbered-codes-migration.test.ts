@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import migration from "../supabase/migrations/20270101100000_partner_numbered_codes.sql?raw";
+import dashMigration from "../supabase/migrations/20270102100000_partner_code_dash.sql?raw";
 
 // A partner shop's own numbering (migration 20270101100000, the owner's request of 2026-11-29):
 // RA Boutique's system asks every piece as PL00156, three digits for the model and two for the
@@ -221,5 +222,52 @@ describe("a size in two digits", () => {
     expect(await size(" m ")).toBe("03");
     expect(await size("XXL")).toBe("06");
     expect(await size("140")).toBeNull();
+  });
+});
+
+// RA Boutique's word of 2026-11-30 (migration 20270102100000): its system asks a piece as
+// PL001-56, with a dash before the size. Applied over the pieces coded above.
+describe("a dash before the size", () => {
+  let before: Map<string, string>;
+  beforeAll(async () => {
+    const { rows } = await db.query<{ variant_id: string; external_code: string }>(
+      `SELECT variant_id, external_code FROM public.incubator_inventory WHERE incubator_id = $1`,
+      [ra],
+    );
+    before = new Map(rows.map((r) => [r.variant_id, r.external_code]));
+    await db.exec(dashMigration);
+  });
+
+  it("writes every piece a numbering partner holds again, with its model and size kept", async () => {
+    expect(await codeOf(ra, "4046")).toBe("PL001-53");
+    expect(await codeOf(ra, "4045")).toBe("PL001-56");
+    expect(await codeOf(ra, "4060")).toBe("PL016-54");
+    const { rows } = await db.query<{ variant_id: string; external_code: string }>(
+      `SELECT variant_id, external_code FROM public.incubator_inventory WHERE incubator_id = $1`,
+      [ra],
+    );
+    expect(rows).toHaveLength(before.size);
+    for (const row of rows) {
+      expect(row.external_code).toMatch(/^PL\d{3}-\d{2}$/);
+      const old = before.get(row.variant_id)!;
+      expect(row.external_code).toBe(`${old.slice(0, 5)}-${old.slice(5)}`);
+    }
+  });
+
+  it("codes a piece that arrives after it in the new shape, whatever a screen sends", async () => {
+    await variant("عباية | أثر", "57", null, "4049");
+    await send(ra, "4049", "PL00157");
+    expect(await codeOf(ra, "4049")).toBe("PL001-57");
+  });
+
+  it("leaves a partner that keeps its own codes as it was", async () => {
+    expect(await codeOf(lulwa, "4046")).toBe("LULWA-1");
+  });
+
+  it("stays the server's alone", async () => {
+    const { rows } = await db.query<{ ok: boolean }>(
+      `SELECT has_function_privilege('authenticated', 'public.incubator_piece_code(uuid, uuid)', 'EXECUTE') AS ok`,
+    );
+    expect(rows[0].ok).toBe(false);
   });
 });

@@ -7,7 +7,7 @@ import type { Incubator } from "@/features/incubators/types";
 
 /**
  * How this partner codes the pieces it holds (migration 20270101100000): the codes it is given,
- * or its own numbering, a prefix with the model's number and the size (RA Boutique's PL00156).
+ * or its own numbering, a prefix with the model's number and the size (RA Boutique's PL001-56).
  * Our own code stays on each size; this is only the partner's. Setting a prefix recodes every
  * piece the partner holds, by the models' names, so the form says so.
  */
@@ -24,8 +24,8 @@ export function PartnerCodeFields({ isAr, editing }: { isAr: boolean; editing: I
       </legend>
       <p className="text-xs leading-5 text-muted-foreground">
         {isAr
-          ? "اتركه فارغًا ليبقى كود الشريك كما تكتبه. إذا كتبت بداية، يرقّم النظام كل قطعة عنده: البداية، ثم رقم الموديل (3 أرقام، لكل منتج بكل لون رقمه)، ثم المقاس (رقمين). كودنا يبقى كما هو."
-          : "Leave it empty to keep the partner's code as you type it. With a prefix, every piece there is numbered: the prefix, the model's number (3 digits, one per product in each colour), then the size (2 digits). Our own code stays as it is."}
+          ? "اتركه فارغًا ليبقى كود الشريك كما تكتبه. إذا كتبت بداية، يرقّم النظام كل قطعة عنده: البداية، ثم رقم الموديل (3 أرقام، لكل منتج بكل لون رقمه)، ثم شَرطة والمقاس (رقمين). كودنا يبقى كما هو."
+          : "Leave it empty to keep the partner's code as you type it. With a prefix, every piece there is numbered: the prefix, the model's number (3 digits, one per product in each colour), then a dash and the size (2 digits). Our own code stays as it is."}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="min-w-0">
