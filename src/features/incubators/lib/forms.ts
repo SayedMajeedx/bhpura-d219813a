@@ -46,11 +46,11 @@ export function codePrefix(value: FormDataEntryValue | undefined): string | null
 
 /**
  * The code a numbering partner gives a piece, as the database writes it
- * (`incubator_piece_code`): the prefix, the model's number in three digits and the size in two,
- * "PL" + 1 + "56" → "PL00156". For the form's example.
+ * (`incubator_piece_code`): the prefix, the model's number in three digits, a dash and the size
+ * in two, "PL" + 1 + "56" → "PL001-56". For the form's example.
  */
 export function numberedCodeExample(prefix: string, model: number, size: string): string {
-  return `${prefix}${String(model).padStart(3, "0")}${size.padStart(2, "0")}`;
+  return `${prefix}${String(model).padStart(3, "0")}-${size.padStart(2, "0")}`;
 }
 
 export function itemTerms(values: Values, item: Pick<StockItem, "id">) {

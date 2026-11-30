@@ -30,7 +30,8 @@ export type Incubator = {
   transfer_days?: number | null;
   /**
    * Set, the partner numbers its codes: the database codes every piece it holds as this prefix,
-   * the model (3 digits) and the size (2 digits), as PL00156 (migration 20270101100000).
+   * the model (3 digits), a dash and the size (2 digits), as PL001-56 (migrations 20270101100000
+   * and 20270102100000).
    */
   code_prefix?: string | null;
   /** What the Category column of the partner's own import sheet says (none: the store's name). */
