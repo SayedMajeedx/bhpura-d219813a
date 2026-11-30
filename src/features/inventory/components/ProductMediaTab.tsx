@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Plus, Trash2, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
@@ -10,17 +11,23 @@ export function ProductMediaTab({
   isAr,
   form,
   uploading,
-  handleFilePicked,
+  photoProgress = null,
+  handleFilesPicked,
   removeMedia,
   moveMedia,
 }: {
   isAr: boolean;
   form: ProductForm;
   uploading: boolean;
-  handleFilePicked: (file: File) => Promise<void>;
+  /** A batch of photos going up: how many of how many. */
+  photoProgress?: { done: number; total: number } | null;
+  /** Every file picked or dropped at once, in order. */
+  handleFilesPicked: (files: File[]) => Promise<void>;
   removeMedia: (index: number) => void;
   moveMedia: (index: number, direction: -1 | 1) => void;
 }) {
+  // A laptop can drop photos and videos straight on the add box.
+  const [dragging, setDragging] = useState(false);
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
       <div className="p-4 rounded-xl border border-border bg-secondary/10">
@@ -29,8 +36,8 @@ export function ProductMediaTab({
         </Label>
         <p className="text-xs text-muted-foreground mt-1 mb-4">
           {isAr
-            ? "الصورة الأولى هي ما يظهر على بطاقة المنتج. رتّبها بالأسهم."
-            : "The first one is what shows on the product's card. Reorder them with the arrows."}
+            ? "اختر عدة صور وفيديوهات معًا. الصورة الأولى هي ما يظهر على بطاقة المنتج، ورتّبها بالأسهم."
+            : "Pick several photos and videos at once. The first one is what shows on the product's card; reorder them with the arrows."}
         </p>
         {/* Columns follow the room the editor has (not the screen's width): a card never gets
             narrower than its action row needs. */}
@@ -126,13 +133,31 @@ export function ProductMediaTab({
           {/* With no photo yet it is a short strip, so the price is still in view on a phone; beside
               photos it takes their shape. */}
           <label
-            className={`relative ${form.media.length === 0 ? "col-span-full min-h-28" : "aspect-[3/4]"} rounded-xl border-2 border-dashed border-border hover:border-primary/60 bg-muted/20 hover:bg-primary/5 flex flex-col items-center justify-center gap-2 p-4 text-center cursor-pointer transition shadow-sm touch-manipulation group`}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              const files = Array.from(e.dataTransfer.files ?? []);
+              if (files.length > 0) void handleFilesPicked(files);
+            }}
+            className={`relative ${form.media.length === 0 ? "col-span-full min-h-28" : "aspect-[3/4]"} rounded-xl border-2 border-dashed ${dragging ? "border-primary bg-primary/5" : "border-border bg-muted/20"} hover:border-primary/60 hover:bg-primary/5 flex flex-col items-center justify-center gap-2 p-4 text-center cursor-pointer transition shadow-sm touch-manipulation group`}
           >
             {uploading ? (
               <>
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <span className="text-xs font-medium text-muted-foreground">
-                  {isAr ? "جاري الرفع..." : "Uploading..."}
+                <span className="text-xs font-medium text-muted-foreground" aria-live="polite">
+                  {photoProgress
+                    ? isAr
+                      ? `جاري الرفع… ${photoProgress.done} من ${photoProgress.total}`
+                      : `Uploading… ${photoProgress.done} of ${photoProgress.total}`
+                    : isAr
+                      ? "جاري الرفع..."
+                      : "Uploading..."}
                 </span>
               </>
             ) : (
@@ -145,7 +170,9 @@ export function ProductMediaTab({
                     {isAr ? "إضافة وسائط" : "Add media"}
                   </span>
                   <span className="text-xs text-muted-foreground block">
-                    {isAr ? "صور أو مقاطع فيديو" : "Images or Videos"}
+                    {isAr
+                      ? "صور وفيديوهات، أكثر من ملف مرة واحدة"
+                      : "Photos and videos, several at once"}
                   </span>
                 </div>
               </>
@@ -153,11 +180,13 @@ export function ProductMediaTab({
             <input
               type="file"
               accept="image/*,video/*"
+              multiple
+              aria-label={isAr ? "إضافة صور وفيديوهات" : "Add photos and videos"}
               className="hidden"
               onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleFilePicked(file);
+                const files = Array.from(e.target.files ?? []);
                 e.target.value = "";
+                if (files.length > 0) void handleFilesPicked(files);
               }}
             />
           </label>

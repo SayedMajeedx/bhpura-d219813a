@@ -4,6 +4,13 @@ import { deletePublicMediaUrl, uploadPublicMedia } from "@/lib/r2-upload";
 import { clearVariantPictures } from "@/lib/data/catalog";
 import { VIDEO_PRESETS, type OptimizedVideoResult } from "@/lib/video-optimizer";
 import type { ProductForm } from "@/features/inventory/lib/product-form";
+import {
+  inOrder,
+  planMediaPick,
+  skippedFiles,
+  PHOTO_UPLOADS_AT_ONCE,
+} from "@/features/inventory/lib/media-pick";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import { getFriendlyErrorMessage } from "@/lib/utils";
 
 /**
@@ -17,10 +24,24 @@ export function useProductMedia(
   setForm: Dispatch<SetStateAction<ProductForm>>,
   isAr: boolean,
 ) {
-  const [uploading, setUploading] = useState(false);
+  // How many uploads are going on (a batch of photos and a video can go up together).
+  const [uploadsGoing, setUploadsGoing] = useState(0);
+  const uploading = uploadsGoing > 0;
+  const setUploading = (going: boolean) =>
+    setUploadsGoing((n) => Math.max(0, n + (going ? 1 : -1)));
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
-  const [pendingVideo, setPendingVideo] = useState<File | null>(null);
+  // Videos picked together wait here and go through the optimizer one after another.
+  const [videoQueue, setVideoQueue] = useState<File[]>([]);
+  const pendingVideo = videoQueue[0] ?? null;
+  /**
+   * The video in the optimizer is done with (added or cancelled): the next one opens. Only that
+   * video leaves the queue, so the dialog saying "closed" after its own confirm skips nothing.
+   */
+  const nextVideo = (done: File | null = pendingVideo) =>
+    setVideoQueue((queue) => (done && queue[0] === done ? queue.slice(1) : queue));
+  // A batch of photos going up: how many of how many.
+  const [photoProgress, setPhotoProgress] = useState<{ done: number; total: number } | null>(null);
   const uncommittedUploads = useRef(new Set<string>());
   const removedCommittedMedia = useRef(new Set<string>());
 
@@ -52,18 +73,77 @@ export function useProductMedia(
     }
   };
 
-  const handleFilePicked = async (file: File) => {
-    if (file.type.startsWith("video") || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) {
-      setPendingVideo(file);
-      return;
+  /** Photos of a batch go up as they are, side by side, and join the gallery in the order picked. */
+  const uploadPhotos = async (photos: File[]) => {
+    setUploading(true);
+    setPhotoProgress({ done: 0, total: photos.length });
+    let firstError: unknown = null;
+    const urls = await inOrder(photos, PHOTO_UPLOADS_AT_ONCE, async (photo) => {
+      try {
+        const url = await uploadPublicMedia(brandId, photo, "product");
+        uncommittedUploads.current.add(url);
+        return url;
+      } catch (e) {
+        firstError ??= e;
+        throw e;
+      } finally {
+        setPhotoProgress((p) => (p ? { ...p, done: p.done + 1 } : p));
+      }
+    });
+    const added = urls.filter((url): url is string => Boolean(url));
+    if (added.length > 0) {
+      setForm((f) => ({
+        ...f,
+        media: [...f.media, ...added.map((url) => ({ type: "image" as const, url }))],
+      }));
     }
-    setPendingImageFile(file);
-    const reader = new FileReader();
-    reader.onload = () => setCropSrc(String(reader.result));
-    reader.readAsDataURL(file);
+    const lang = isAr ? "ar" : "en";
+    const failed = photos.length - added.length;
+    if (failed > 0) {
+      toast.error(
+        isAr
+          ? `تعذّر رفع ${arNounOblique(failed, "image")}: ${getFriendlyErrorMessage(firstError, "فشل الرفع")}`
+          : `${countOf(failed, "image", lang)} could not be uploaded: ${getFriendlyErrorMessage(firstError, "Upload failed")}`,
+      );
+    }
+    if (added.length > 0) {
+      toast.success(
+        isAr
+          ? `تم رفع ${arNounOblique(added.length, "image")}`
+          : `Uploaded ${countOf(added.length, "image", lang)}`,
+      );
+    }
+    setPhotoProgress(null);
+    setUploading(false);
+  };
+
+  /**
+   * The files picked or dropped on the gallery. One photo alone is framed first; several files are
+   * a batch (photos uploaded as they are, videos through the optimizer one after another).
+   */
+  const handleFilesPicked = async (files: File[]) => {
+    const skipped = skippedFiles(files);
+    if (skipped > 0) {
+      toast.error(
+        isAr
+          ? `تم تجاهل ${arNounOblique(skipped, "file")}: ليست صورة أو فيديو`
+          : `${countOf(skipped, "file", "en")} skipped: not a photo or a video`,
+      );
+    }
+    const plan = planMediaPick(files);
+    if (plan.videos.length > 0) setVideoQueue((queue) => [...queue, ...plan.videos]);
+    if (plan.frame) {
+      const file = plan.frame;
+      setPendingImageFile(file);
+      const reader = new FileReader();
+      reader.onload = () => setCropSrc(String(reader.result));
+      reader.readAsDataURL(file);
+    }
+    if (plan.photos.length > 0) await uploadPhotos(plan.photos);
   };
 
   const handleConfirmProductVideo = async (result: OptimizedVideoResult) => {
+    const video = pendingVideo;
     try {
       setUploading(true);
       const [videoUrl, posterUrl] = await Promise.all([
@@ -101,7 +181,7 @@ export function useProductMedia(
       toast.error(getFriendlyErrorMessage(e, "Upload failed"));
     } finally {
       setUploading(false);
-      setPendingVideo(null);
+      nextVideo(video);
     }
   };
 
@@ -158,12 +238,14 @@ export function useProductMedia(
 
   return {
     uploading,
+    photoProgress,
     cropSrc,
     setCropSrc,
     pendingVideo,
-    setPendingVideo,
+    videosWaiting: Math.max(0, videoQueue.length - 1),
+    nextVideo,
     setPendingImageFile,
-    handleFilePicked,
+    handleFilesPicked,
     handleConfirmProductVideo,
     handleCropConfirmed,
     handleSkipCrop,
