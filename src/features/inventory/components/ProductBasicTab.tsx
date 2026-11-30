@@ -83,7 +83,8 @@ export function ProductBasicTab({
   /** The photos and videos, drawn under the name. */
   media: {
     uploading: boolean;
-    handleFilePicked: (file: File) => Promise<void>;
+    photoProgress: { done: number; total: number } | null;
+    handleFilesPicked: (files: File[]) => Promise<void>;
     removeMedia: (index: number) => void;
     moveMedia: (index: number, direction: -1 | 1) => void;
   };

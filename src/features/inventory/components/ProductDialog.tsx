@@ -66,12 +66,14 @@ export function ProductDialog({
   const [errors, setErrors] = useState<ProductFormErrors>({});
   const {
     uploading,
+    photoProgress,
     cropSrc,
     setCropSrc,
     pendingVideo,
-    setPendingVideo,
+    videosWaiting,
+    nextVideo,
     setPendingImageFile,
-    handleFilePicked,
+    handleFilesPicked,
     handleConfirmProductVideo,
     handleCropConfirmed,
     handleSkipCrop,
@@ -235,7 +237,7 @@ export function ProductDialog({
             }}
             pricingError={isService ? errors.price : null}
             currency={servicePricing.currency}
-            media={{ uploading, handleFilePicked, removeMedia, moveMedia }}
+            media={{ uploading, photoProgress, handleFilesPicked, removeMedia, moveMedia }}
           />
         )}
 
@@ -309,11 +311,18 @@ export function ProductDialog({
         open={Boolean(pendingVideo)}
         file={pendingVideo}
         brandId={brand.id}
+        title={
+          videosWaiting > 0
+            ? isAr
+              ? `تجهيز الفيديو · باقي بعده: ${videosWaiting}`
+              : `Optimize video · ${videosWaiting} more after this one`
+            : undefined
+        }
         onOpenChange={(open) => {
-          if (!open) setPendingVideo(null);
+          if (!open) nextVideo();
         }}
         onConfirm={handleConfirmProductVideo}
-        onCancel={() => setPendingVideo(null)}
+        onCancel={() => nextVideo()}
       />
     </AppDialog>
   );

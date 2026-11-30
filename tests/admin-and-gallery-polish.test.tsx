@@ -131,7 +131,7 @@ describe("the product editor's media cards", () => {
           } as never
         }
         uploading={false}
-        handleFilePicked={async () => undefined}
+        handleFilesPicked={async () => undefined}
         removeMedia={vi.fn()}
         moveMedia={move}
       />,

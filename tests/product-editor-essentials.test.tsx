@@ -61,7 +61,8 @@ function show(errors: ProductFormErrors = {}) {
           setShowExtraAxes={vi.fn()}
           media={{
             uploading: false,
-            handleFilePicked: async () => undefined,
+            handleFilesPicked: async () => undefined,
+            photoProgress: null,
             removeMedia: vi.fn(),
             moveMedia: vi.fn(),
           }}
