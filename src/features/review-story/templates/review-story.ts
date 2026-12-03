@@ -1,367 +1,315 @@
 import { drawCover, mediaSize, withAlpha } from "@/features/content-studio/engine/draw";
 import { preparedLogo } from "@/features/content-studio/engine/brand-mark";
 import type { StudioTemplate } from "@/features/content-studio/engine/scene";
-import { wrapText } from "@/features/content-studio/engine/text-layout";
+import { textDirection } from "@/features/content-studio/engine/text-layout";
 import { ease, mix, presence, progress, stagger } from "@/features/content-studio/engine/timeline";
 import {
   STORY_HEIGHT,
   STORY_WIDTH,
+  storyPalette,
   type ReviewScene,
-  type StoryLook,
+  type StoryPalette,
 } from "@/features/review-story/lib/review-story";
+import {
+  BODY_FONT,
+  CENTER_X,
+  CHIP_H,
+  LOGO_BOX,
+  QUOTE_FONT_AR,
+  QUOTE_FONT_EN,
+  STORY_FACES,
+  layoutStory,
+  type MeasureIn,
+  type StoryLayout,
+} from "@/features/review-story/templates/story-layout";
+import {
+  diamond,
+  goldFrame,
+  star,
+  storyGround,
+  tick,
+  trimmedLogo,
+} from "@/features/review-story/templates/story-parts";
 
 const DURATION = 8;
-const FONT = "'Tajawal', 'Cairo', Arial, sans-serif";
+const STAR_GAP = 22;
 
-/** The framed product media, in story pixels. */
-const FRAME = { x: (STORY_WIDTH - 660) / 2, y: 240, w: 660, h: 1140, r: 42 } as const;
-/** The review card's width and the widest a comment line may run. */
-const CARD_W = 780;
-const COMMENT_W = 684;
-const PAD_X = 48;
-const LINE_H = 46;
-
-function rounded(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
+/** Loads the story's faces before the first frame (a canvas does not wait for web fonts). */
+export async function loadReviewStoryFonts(
+  fonts: FontFaceSet | undefined = globalThis.document?.fonts,
 ) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
+  if (!fonts) return;
+  await Promise.all(STORY_FACES.map((face) => fonts.load(face).catch(() => [])));
 }
 
-function sparkle(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number) {
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - size);
-  ctx.quadraticCurveTo(cx, cy, cx + size, cy);
-  ctx.quadraticCurveTo(cx, cy, cx, cy + size);
-  ctx.quadraticCurveTo(cx, cy, cx - size, cy);
-  ctx.quadraticCurveTo(cx, cy, cx, cy - size);
-  ctx.closePath();
-  ctx.fill();
+/** One line of text, centred, in its own direction. */
+function centred(ctx: CanvasRenderingContext2D, text: string, x: number, y: number) {
+  ctx.direction = textDirection(text);
+  ctx.textAlign = "center";
+  ctx.fillText(text, x, y);
 }
 
-/** Up to six lines of the comment, the last ending in "…" when it runs on. */
-function commentLines(ctx: CanvasRenderingContext2D, text: string): string[] {
-  const measure = (line: string) => ctx.measureText(line).width;
-  const lines = wrapText(text, COMMENT_W, measure);
-  if (lines.length <= 6) return lines;
-  const kept = lines.slice(0, 6);
-  let last = kept[5];
-  while (last && measure(`${last}…`) > COMMENT_W) last = last.slice(0, -1).trim();
-  kept[5] = `${last}…`;
-  return kept;
+/** When each part arrives, from how much there is to show. */
+function timings(scene: ReviewScene, layout: StoryLayout) {
+  const stars = 1.1;
+  const quote = scene.rating > 0 ? stars + 5 * 0.14 + 0.15 : 1.1;
+  const name = quote + (layout.quote?.lines.length ?? 0) * 0.16 + 0.25;
+  return { stars, quote, name, details: name + 0.2, chips: name + 0.4, foot: name + 0.75 };
 }
 
-const backgrounds = new Map<string, HTMLCanvasElement>();
-
-/**
- * The story's still layer (its ground, the frame's shadow and the empty
- * frame's placeholder), painted once per look and stamped on every frame:
- * gradients and shadows are slow to paint.
- */
-function background(look: StoryLook, hasMedia: boolean, lang: "ar" | "en") {
-  const key = `${look}:${hasMedia}:${lang}`;
-  const cached = backgrounds.get(key);
-  if (cached) return cached;
-  const canvas = document.createElement("canvas");
-  canvas.width = STORY_WIDTH;
-  canvas.height = STORY_HEIGHT;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  const dark = look === "midnight";
-  const stops =
-    look === "classic"
-      ? ["#ece3d8", "#dfd4c7", "#cfc0b0"]
-      : look === "editorial"
-        ? ["#ffffff", "#faf8f5", "#f0ede8"]
-        : ["#1c1010", "#120a0a", "#0a0505"];
-  const ground = ctx.createLinearGradient(0, 0, 0, STORY_HEIGHT);
-  ground.addColorStop(0, stops[0]);
-  ground.addColorStop(look === "midnight" ? 0.6 : 0.45, stops[1]);
-  ground.addColorStop(1, stops[2]);
-  ctx.fillStyle = ground;
-  ctx.fillRect(0, 0, STORY_WIDTH, STORY_HEIGHT);
-  if (look !== "editorial") {
-    const glow = ctx.createRadialGradient(
-      540,
-      dark ? 700 : 750,
-      dark ? 80 : 60,
-      540,
-      750,
-      dark ? 800 : 750,
-    );
-    glow.addColorStop(0, dark ? "rgba(239, 217, 200, 0.08)" : "rgba(255, 255, 255, 0.28)");
-    glow.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, STORY_WIDTH, STORY_HEIGHT);
+function drawLogo(ctx: CanvasRenderingContext2D, scene: ReviewScene, palette: StoryPalette) {
+  ctx.fillStyle = palette.ink;
+  ctx.textBaseline = "middle";
+  const centre = LOGO_BOX.top + LOGO_BOX.h / 2;
+  if (scene.logo) {
+    const mark = trimmedLogo(scene.logo);
+    const { w: lw, h: lh } = mediaSize(mark);
+    if (lw && lh) {
+      const fit = Math.min(LOGO_BOX.w / lw, LOGO_BOX.h / lh);
+      const w = lw * fit;
+      const h = lh * fit;
+      const k = scene.width / STORY_WIDTH;
+      const logo = preparedLogo(mark, palette.ink, Math.round(w * k), Math.round(h * k));
+      ctx.drawImage(logo, CENTER_X - w / 2, centre - h / 2, w, h);
+      return;
+    }
   }
-  ctx.save();
-  ctx.shadowColor = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(60, 45, 38, 0.16)";
-  ctx.shadowBlur = 42;
-  ctx.shadowOffsetY = 16;
-  ctx.fillStyle = dark ? "#241616" : "#fdfbf9";
-  rounded(ctx, FRAME.x, FRAME.y, FRAME.w, FRAME.h, FRAME.r);
-  ctx.fill();
-  ctx.restore();
-  if (!hasMedia) {
+  const name = scene.brandName.trim();
+  ctx.font = `400 46px ${textDirection(name) === "rtl" ? QUOTE_FONT_AR : QUOTE_FONT_EN}`;
+  centred(ctx, name, CENTER_X, centre);
+}
+
+function drawStars(
+  ctx: CanvasRenderingContext2D,
+  t: number,
+  scene: ReviewScene,
+  layout: StoryLayout,
+  palette: StoryPalette,
+  start: number,
+) {
+  const r = layout.starR;
+  if (!r) return;
+  const step = r * 2 + STAR_GAP;
+  const first = CENTER_X + (scene.lang === "ar" ? 2 : -2) * step;
+  for (let index = 0; index < 5; index++) {
+    const pop = progress(t, stagger(start, index, 0.14), 0.45, ease.outBack);
+    if (pop <= 0) continue;
+    // From the reading's start: the right in Arabic.
+    const x = first + (scene.lang === "ar" ? -index : index) * step;
     ctx.save();
-    rounded(ctx, FRAME.x, FRAME.y, FRAME.w, FRAME.h, FRAME.r);
-    ctx.clip();
-    const fill = ctx.createLinearGradient(FRAME.x, FRAME.y, FRAME.x + FRAME.w, FRAME.y + FRAME.h);
-    fill.addColorStop(0, dark ? "#2c1a1a" : "#e7dfd5");
-    fill.addColorStop(1, dark ? "#190e0e" : "#d9cebf");
-    ctx.fillStyle = fill;
-    ctx.fillRect(FRAME.x, FRAME.y, FRAME.w, FRAME.h);
-    ctx.fillStyle = dark ? "rgba(255, 255, 255, 0.4)" : "rgba(80, 60, 50, 0.45)";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `600 32px ${FONT}`;
-    ctx.fillText(lang === "ar" ? "صورة المنتج" : "Product photo", 540, FRAME.y + FRAME.h / 2 - 20);
-    ctx.font = `400 24px ${FONT}`;
-    ctx.fillText(
-      lang === "ar" ? "(يمكن رفع صورة من القائمة)" : "(Upload photo from controls)",
-      540,
-      FRAME.y + FRAME.h / 2 + 25,
-    );
+    ctx.globalAlpha *= Math.min(1, pop);
+    ctx.translate(x, layout.starsY);
+    ctx.scale(mix(0.4, 1, pop), mix(0.4, 1, pop));
+    star(ctx, 0, 0, r, palette.metal, index < scene.rating);
     ctx.restore();
   }
-  if (backgrounds.size > 12) backgrounds.clear();
-  backgrounds.set(key, canvas);
-  return canvas;
+}
+
+function drawName(
+  ctx: CanvasRenderingContext2D,
+  scene: ReviewScene,
+  layout: StoryLayout,
+  palette: StoryPalette,
+) {
+  ctx.font = `500 34px ${BODY_FONT}`;
+  const nameW = ctx.measureText(scene.byline).width;
+  if (!scene.customer) {
+    ctx.fillStyle = palette.ink;
+    centred(ctx, scene.byline, CENTER_X, layout.nameY);
+    return;
+  }
+  // Her initial in a gold ring, then her name: the ring at the reading's start.
+  const ring = 30;
+  const gap = 18;
+  const rowW = ring * 2 + gap + nameW;
+  const rtl = scene.lang === "ar";
+  const ringX = rtl ? CENTER_X + rowW / 2 - ring : CENTER_X - rowW / 2 + ring;
+  ctx.strokeStyle = palette.metal;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(ringX, layout.nameY, ring, 0, Math.PI * 2);
+  ctx.stroke();
+  const initial = Array.from(scene.customer)[0] ?? "";
+  ctx.fillStyle = palette.ink;
+  ctx.font = `400 32px ${textDirection(initial) === "rtl" ? QUOTE_FONT_AR : QUOTE_FONT_EN}`;
+  centred(ctx, initial, ringX, layout.nameY + 2);
+  ctx.font = `500 34px ${BODY_FONT}`;
+  ctx.direction = textDirection(scene.byline);
+  ctx.textAlign = rtl ? "right" : "left";
+  const nameX = rtl ? ringX - ring - gap : ringX + ring + gap;
+  ctx.fillText(scene.byline, nameX, layout.nameY);
+}
+
+function drawChips(
+  ctx: CanvasRenderingContext2D,
+  t: number,
+  scene: ReviewScene,
+  layout: StoryLayout,
+  palette: StoryPalette,
+  start: number,
+) {
+  if (layout.chipsY === null) return;
+  ctx.font = `500 22px ${BODY_FONT}`;
+  const chips = scene.highlights.map((label) => ({
+    label,
+    w: 20 + 18 + 10 + ctx.measureText(label).width + 22,
+  }));
+  while (chips.length > 1 && chips.reduce((sum, c) => sum + c.w + 12, -12) > 920) chips.pop();
+  const total = chips.reduce((sum, c) => sum + c.w + 12, -12);
+  const rtl = scene.lang === "ar";
+  let edge = rtl ? CENTER_X + total / 2 : CENTER_X - total / 2;
+  chips.forEach(({ label, w }, index) => {
+    const x = rtl ? edge - w : edge;
+    edge = rtl ? edge - w - 12 : edge + w + 12;
+    const p = presence(t, { start: stagger(start, index, 0.1), end: DURATION, enter: 0.5 });
+    if (p <= 0) return;
+    const y = layout.chipsY! - CHIP_H / 2;
+    ctx.save();
+    ctx.globalAlpha *= p;
+    ctx.fillStyle = withAlpha(palette.metal, palette.dark ? 0.16 : 0.12);
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, CHIP_H, CHIP_H / 2);
+    ctx.fill();
+    ctx.strokeStyle = palette.metal;
+    const tickX = rtl ? x + w - 20 - 9 : x + 20 + 9;
+    tick(ctx, tickX, layout.chipsY!, 16);
+    ctx.fillStyle = palette.ink;
+    ctx.direction = textDirection(label);
+    ctx.textAlign = rtl ? "right" : "left";
+    ctx.fillText(label, rtl ? tickX - 9 - 10 : tickX + 9 + 10, layout.chipsY! + 1);
+    ctx.restore();
+  });
+}
+
+function drawFoot(
+  ctx: CanvasRenderingContext2D,
+  scene: ReviewScene,
+  layout: StoryLayout,
+  palette: StoryPalette,
+) {
+  if (layout.ruleY !== null) {
+    ctx.fillStyle = palette.metal;
+    ctx.fillRect(CENTER_X - 96, layout.ruleY - 0.75, 74, 1.5);
+    ctx.fillRect(CENTER_X + 22, layout.ruleY - 0.75, 74, 1.5);
+    diamond(ctx, CENTER_X, layout.ruleY, 6);
+  }
+  ctx.fillStyle = palette.muted;
+  if (scene.storeLine && layout.storeY !== null) {
+    ctx.font = `400 27px ${BODY_FONT}`;
+    centred(ctx, scene.storeLine, CENTER_X, layout.storeY);
+  }
+  if (scene.contact && layout.contactY !== null) {
+    ctx.font = `500 25px ${BODY_FONT}`;
+    centred(ctx, scene.contact, CENTER_X, layout.contactY);
+  }
 }
 
 function render(ctx: CanvasRenderingContext2D, t: number, scene: ReviewScene) {
-  const { look, lang, primary } = scene;
-  const isAr = lang === "ar";
-  const dark = look === "midnight";
-  const whole = presence(t, { start: 0, end: DURATION, enter: 0.4 });
+  const palette = storyPalette(scene.look, scene.primary);
+  const measureIn: MeasureIn = (font) => (text) => {
+    ctx.font = font;
+    return ctx.measureText(text).width;
+  };
+  const size = scene.media ? mediaSize(scene.media) : { w: 0, h: 0 };
+  const layout = layoutStory(scene, measureIn, size.h ? size.w / size.h : 0.8);
+  const at = timings(scene, layout);
+  const whole = presence(t, { start: 0, end: DURATION, enter: 0.5 });
+  const shown = (start: number) =>
+    presence(t, { start, end: DURATION, enter: 0.6 }) * Math.min(1, whole * 2);
 
   ctx.save();
   // Everything is laid out in story pixels, then scaled to the output.
   ctx.scale(scene.width / STORY_WIDTH, scene.height / STORY_HEIGHT);
-  ctx.fillStyle = dark ? "#120a0a" : "#f0ede8";
+  ctx.fillStyle = palette.ground[0];
   ctx.fillRect(0, 0, STORY_WIDTH, STORY_HEIGHT);
-  ctx.globalAlpha = whole;
-  const still = background(look, Boolean(scene.media), lang);
-  if (still) ctx.drawImage(still, 0, 0, STORY_WIDTH, STORY_HEIGHT);
-
-  // The brand: its logo in the brand colour (as uploaded on the dark look), or its name.
-  ctx.textAlign = "center";
+  const ground = storyGround(palette);
+  if (ground) ctx.drawImage(ground, 0, 0, STORY_WIDTH, STORY_HEIGHT);
   ctx.textBaseline = "middle";
-  if (scene.logo) {
-    const { w: lw, h: lh } = mediaSize(scene.logo);
-    if (lw && lh) {
-      const fit = Math.min(390 / lw, 175 / lh);
-      const w = lw * fit;
-      const h = lh * fit;
-      const k = scene.width / STORY_WIDTH;
-      const logo = preparedLogo(
-        scene.logo,
-        dark ? null : primary,
-        Math.round(w * k),
-        Math.round(h * k),
-      );
-      ctx.drawImage(logo, (STORY_WIDTH - w) / 2, 90 + (175 - h) / 2, w, h);
-    }
-  } else {
-    ctx.fillStyle = dark ? "#fffaf5" : primary;
-    ctx.font = `700 38px ${FONT}`;
-    ctx.fillText(scene.brandName, 540, 130);
-  }
 
-  // The product media in its frame, settling slowly.
-  if (scene.media) {
+  ctx.save();
+  ctx.globalAlpha = shown(0.1);
+  drawLogo(ctx, scene, palette);
+  ctx.restore();
+
+  // The piece, whole, settling slowly into its frame.
+  if (layout.photo && scene.media) {
+    const box = layout.photo;
+    const arrive = progress(t, 0.25, 0.9, ease.outCubic) * whole;
     ctx.save();
-    rounded(ctx, FRAME.x, FRAME.y, FRAME.w, FRAME.h, FRAME.r);
+    ctx.globalAlpha = arrive;
+    ctx.translate(0, (1 - arrive) * 28);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.x, box.y, box.w, box.h);
     ctx.clip();
-    const zoom = mix(1.08, 1, progress(t, 0, DURATION, ease.outCubic));
-    drawCover(ctx, scene.media, { x: FRAME.x, y: FRAME.y, w: FRAME.w, h: FRAME.h }, { zoom });
+    const zoom = mix(1.06, 1, progress(t, 0, DURATION, ease.outCubic));
+    drawCover(ctx, scene.media, box, { zoom });
     ctx.restore();
-  }
-  ctx.strokeStyle = dark ? "rgba(255, 255, 255, 0.9)" : "#ffffff";
-  ctx.lineWidth = 12;
-  rounded(ctx, FRAME.x, FRAME.y, FRAME.w, FRAME.h, FRAME.r);
-  ctx.stroke();
-
-  // Sparkles, twinkling.
-  ctx.fillStyle = dark ? "rgba(245, 225, 210, 0.9)" : "rgba(255, 255, 255, 0.95)";
-  (
-    [
-      [880, 460, 32],
-      [190, 1310, 26],
-      [890, 1180, 18],
-    ] as const
-  ).forEach(([x, y, size], index) => {
-    const on = progress(t, stagger(1, index, 0.2), 0.5, ease.outBack);
-    if (on <= 0) return;
-    ctx.save();
-    ctx.globalAlpha = whole * (0.7 + 0.3 * Math.sin(t * 2.4 + index * 2));
-    sparkle(ctx, x, y, size * on);
-    ctx.restore();
-  });
-
-  // The review card rises into place.
-  ctx.font = `500 30px ${FONT}`;
-  const lines = commentLines(ctx, scene.comment);
-  const cardH = Math.max(
-    320,
-    Math.min(560, 160 + lines.length * LINE_H + (scene.highlights.length > 0 ? 52 : 0)),
-  );
-  const cardX = (STORY_WIDTH - CARD_W) / 2;
-  const arrive = presence(t, { start: 0.5, end: DURATION, enter: 0.8 });
-  const cardY = Math.round(850 - cardH / 2) + (1 - arrive) * 60;
-  if (arrive > 0) {
-    ctx.save();
-    ctx.globalAlpha = whole * arrive;
-    ctx.shadowColor = dark ? "rgba(0, 0, 0, 0.45)" : "rgba(50, 35, 25, 0.16)";
-    ctx.shadowBlur = 38;
-    ctx.shadowOffsetY = 14;
-    ctx.fillStyle = dark ? "rgba(28, 16, 16, 0.88)" : "rgba(255, 255, 255, 0.88)";
-    rounded(ctx, cardX, cardY, CARD_W, cardH, 36);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.strokeStyle = dark ? "rgba(255, 255, 255, 0.22)" : "rgba(255, 255, 255, 0.85)";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    goldFrame(ctx, box, palette.metal, shown(0.6));
     ctx.restore();
   }
 
-  const startX = isAr ? cardX + CARD_W - PAD_X : cardX + PAD_X;
-  const endX = isAr ? cardX + PAD_X : cardX + CARD_W - PAD_X;
-  const reveal = (start: number) => presence(t, { start, end: DURATION, enter: 0.5 }) * whole;
-
-  // The name and the date.
-  const header = reveal(0.9);
-  if (header > 0) {
-    ctx.save();
-    ctx.globalAlpha = header;
-    ctx.direction = isAr ? "rtl" : "ltr";
-    ctx.textAlign = isAr ? "right" : "left";
-    ctx.fillStyle = dark ? "#fffaf5" : "#231815";
-    ctx.font = `700 36px ${FONT}`;
-    ctx.fillText(scene.customer, startX, cardY + 48);
-    if (scene.date) {
-      ctx.textAlign = isAr ? "left" : "right";
-      ctx.fillStyle = dark ? "rgba(255, 250, 245, 0.65)" : "#7a6b65";
-      ctx.font = `500 24px ${FONT}`;
-      ctx.fillText(scene.date, endX, cardY + 48);
-    }
-    ctx.restore();
-  }
-
-  // The stars, one after another.
   ctx.save();
-  ctx.direction = "ltr";
-  ctx.fillStyle = dark ? "#efd9c8" : "#32231f";
-  ctx.font = `700 34px Arial, sans-serif`;
-  const starW = ctx.measureText("★").width || 34;
-  for (let index = 0; index < scene.rating; index++) {
-    const pop = progress(t, stagger(1.1, index, 0.12), 0.45, ease.outBack);
-    if (pop <= 0) continue;
-    const x = isAr ? startX - (index + 0.5) * starW : startX + (index + 0.5) * starW;
-    ctx.globalAlpha = whole * Math.min(1, pop);
-    ctx.save();
-    ctx.translate(x, cardY + 98);
-    ctx.scale(pop, pop);
-    ctx.textAlign = "center";
-    ctx.fillText("★", 0, 0);
-    ctx.restore();
-  }
+  ctx.globalAlpha = whole;
+  drawStars(ctx, t, scene, layout, palette, at.stars);
   ctx.restore();
 
-  // The comment, line by line.
-  ctx.save();
-  ctx.direction = isAr ? "rtl" : "ltr";
-  ctx.textAlign = isAr ? "right" : "left";
-  ctx.fillStyle = dark ? "#f4ede6" : "#2b211e";
-  ctx.font = `500 30px ${FONT}`;
-  lines.forEach((line, index) => {
-    const p = reveal(stagger(1.5, index, 0.1));
-    if (p <= 0) return;
-    ctx.globalAlpha = p;
-    ctx.fillText(line, startX, cardY + 155 + index * LINE_H + (1 - p) * 14);
-  });
-  ctx.restore();
-
-  // The highlights, as tags along the card's foot.
-  if (scene.highlights.length > 0) {
+  // Her words, line by line.
+  if (layout.quote) {
+    const quote = layout.quote;
     ctx.save();
-    ctx.font = `600 22px ${FONT}`;
-    ctx.direction = isAr ? "rtl" : "ltr";
-    const tagY = cardY + cardH - 40;
-    let x = startX;
-    scene.highlights.forEach((label, index) => {
-      const w = ctx.measureText(label).width + 32;
-      const boxX = isAr ? x - w : x;
-      x = isAr ? x - w - 12 : x + w + 12;
-      const p = reveal(stagger(2.2, index, 0.12));
+    ctx.font = quote.font;
+    ctx.fillStyle = palette.ink;
+    quote.lines.forEach((line, index) => {
+      const p = shown(stagger(at.quote, index, 0.16));
       if (p <= 0) return;
       ctx.globalAlpha = p;
-      ctx.fillStyle = dark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.05)";
-      rounded(ctx, boxX, tagY - 19, w, 38, 19);
-      ctx.fill();
-      ctx.fillStyle = dark ? "#f0e6dd" : "#4a3c37";
+      ctx.direction = quote.dir;
       ctx.textAlign = "center";
-      ctx.fillText(label, boxX + w / 2, tagY);
+      ctx.fillText(line, CENTER_X, quote.top + index * quote.lineH + (1 - p) * 16);
     });
     ctx.restore();
   }
 
-  // The line under the story, the store's contacts and the verified badge.
   ctx.save();
-  ctx.textAlign = "center";
-  const tagline = reveal(2.4);
-  if (tagline > 0) {
-    ctx.globalAlpha = tagline;
-    ctx.direction = isAr ? "rtl" : "ltr";
-    ctx.font = `500 24px ${FONT}`;
-    ctx.fillStyle = dark ? "rgba(255, 250, 245, 0.72)" : "#756660";
-    ctx.fillText(
-      isAr ? "آراء حقيقية، وتجارب نعتز بها" : "Real words. Genuine experiences.",
-      540,
-      1565,
-    );
+  ctx.globalAlpha = shown(at.name);
+  drawName(ctx, scene, layout, palette);
+  ctx.restore();
+
+  if (layout.details.lines.length) {
+    ctx.save();
+    ctx.globalAlpha = shown(at.details);
+    ctx.fillStyle = palette.muted;
+    ctx.font = `400 26px ${BODY_FONT}`;
+    layout.details.lines.forEach((line, index) => {
+      centred(ctx, line, CENTER_X, layout.details.top + index * 40);
+    });
+    ctx.restore();
   }
-  const contact = reveal(2.6);
-  if (scene.contact && contact > 0) {
-    ctx.globalAlpha = contact;
-    ctx.font = `700 26px ${FONT}`;
-    const pillW = Math.min(STORY_WIDTH - 120, ctx.measureText(scene.contact).width + 64);
-    rounded(ctx, 540 - pillW / 2, 1625, pillW, 58, 29);
-    ctx.fillStyle = dark ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.75)";
-    ctx.fill();
-    ctx.strokeStyle = dark ? "rgba(255, 255, 255, 0.22)" : "rgba(255, 255, 255, 0.9)";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.fillStyle = dark ? "#fffaf5" : primary;
-    ctx.fillText(scene.contact, 540, 1654);
-  }
-  const badge = reveal(2.8);
-  if (badge > 0) {
-    ctx.globalAlpha = badge;
-    rounded(ctx, 414, 1740, 252, 54, 27);
-    ctx.fillStyle = dark ? "rgba(255, 255, 255, 0.1)" : withAlpha(primary, 0.07);
-    ctx.fill();
-    ctx.fillStyle = dark ? "#fffaf5" : primary;
-    ctx.font = `600 22px ${FONT}`;
-    ctx.fillText(isAr ? "✓  تقييم موثّق" : "✓  VERIFIED REVIEW", 540, 1768);
-  }
+
+  ctx.save();
+  ctx.globalAlpha = whole;
+  drawChips(ctx, t, scene, layout, palette, at.chips);
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalAlpha = shown(at.foot);
+  drawFoot(ctx, scene, layout, palette);
   ctx.restore();
   ctx.restore();
 }
 
 /**
- * The customer review story: the product framed, and a frosted card where
- * the stars pop in one by one and the customer's words follow.
+ * The customer review story: the piece whole in a fine gold frame, the stars
+ * filling one by one, her own words large as a quote, signed with her first
+ * name, and under it what makes it believable: the piece, how long after it
+ * arrived she wrote it, the day, and where it stands among the store's reviews.
  */
 export const reviewStory: StudioTemplate<ReviewScene> = {
   id: "review-story",
   name: { en: "Review story", ar: "ستوري التقييم" },
   goal: { en: "Customer review", ar: "تقييم عميل" },
   duration: DURATION,
+  posterTime: 6.5,
   render,
 };

@@ -11,22 +11,33 @@ import {
 import { loadStudioFonts } from "@/features/content-studio/engine/fonts";
 import { openVideoFrames, type VideoFrames } from "@/features/content-studio/engine/video-frames";
 import { useLoadedImage } from "@/features/content-studio/hooks/use-template-scene";
-import { reviewStory } from "@/features/review-story/templates/review-story";
+import { loadReviewStoryFonts, reviewStory } from "@/features/review-story/templates/review-story";
 import {
   STORY_HEIGHT,
   STORY_WIDTH,
-  formatOrderDate,
   reviewStoryFields,
   safeColor,
   type ProductMediaItem,
   type ReviewScene,
+  type StoreReviews,
   type StoryLook,
+  type StoryShows,
 } from "@/features/review-story/lib/review-story";
+import { onlyShortens } from "@/features/review-story/lib/story-facts";
+
+const SHOW_ALL: StoryShows = {
+  name: true,
+  piece: true,
+  when: true,
+  highlights: true,
+  store: true,
+  contact: true,
+};
 
 /**
- * The review story's choices (look, media, words, what to show) and its
- * exports: an MP4 rendered frame by frame (with the product video's own
- * frames when the media is a video) and a still PNG.
+ * The review story's choices (look, media, what to show, a shortening of her
+ * words) and its exports: an MP4 rendered frame by frame (with the product
+ * video's own frames when the media is a video) and a still PNG.
  */
 export function useReviewStory({
   open,
@@ -35,7 +46,9 @@ export function useReviewStory({
   brandColor,
   logoUrl,
   isAr,
-  orderDate,
+  receivedAt,
+  orderPiece,
+  storeReviews,
   productImages,
   productMedia,
   brandPhone,
@@ -47,19 +60,20 @@ export function useReviewStory({
   brandColor?: string | null;
   logoUrl?: string | null;
   isAr: boolean;
-  orderDate?: string | null;
+  /** When the order reached the customer (delivered, else completed). */
+  receivedAt?: string | null;
+  /** The order's one piece, when it has only one. */
+  orderPiece?: string | null;
+  /** The store's reviews as a whole: how many, and their average. */
+  storeReviews?: StoreReviews | null;
   productImages: string[];
   productMedia: ProductMediaItem[];
   brandPhone?: string | null;
   brandInstagram?: string | null;
 }) {
-  const [look, setLook] = useState<StoryLook>("classic");
+  const [look, setLook] = useState<StoryLook>("paper");
   const [comment, setComment] = useState("");
-  const [showName, setShowName] = useState(true);
-  const [showHighlights, setShowHighlights] = useState(true);
-  const [showDate, setShowDate] = useState(true);
-  const [orderDateInput, setOrderDateInput] = useState("");
-  const [showBrandContact, setShowBrandContact] = useState(true);
+  const [shows, setShows] = useState<StoryShows>(SHOW_ALL);
   const [customBrandPhone, setCustomBrandPhone] = useState("");
   const [customBrandInstagram, setCustomBrandInstagram] = useState("");
   const [selectedMedia, setSelectedMedia] = useState<ProductMediaItem | null>(null);
@@ -80,20 +94,17 @@ export function useReviewStory({
   useEffect(() => {
     if (!review || !open) return;
     setComment(review.comment ?? "");
-    setLook("classic");
-    setShowName(true);
-    setShowHighlights(true);
-    setShowDate(true);
-    setShowBrandContact(true);
+    setLook("paper");
+    setShows(SHOW_ALL);
     setCustomBrandPhone(brandPhone ?? "");
     setCustomBrandInstagram(brandInstagram ?? "");
-    setOrderDateInput(formatOrderDate(orderDate || review.reviewed_at, isAr));
     setSelectedMedia(availableMedia[0] ?? null);
-  }, [review, open, brandPhone, brandInstagram, orderDate, availableMedia, isAr]);
+  }, [review, open, brandPhone, brandInstagram, availableMedia]);
 
   useEffect(() => {
     if (!open) return;
     let alive = true;
+    void loadReviewStoryFonts();
     void canExportMp4(STORY_WIDTH, STORY_HEIGHT).then((supported) => {
       if (alive) setMp4Supported(supported);
     });
@@ -105,6 +116,25 @@ export function useReviewStory({
   const logo = useLoadedImage(logoUrl);
   const isVideo = selectedMedia?.type === "video";
   const photo = useLoadedImage(selectedMedia && !isVideo ? selectedMedia.url : null);
+  // The piece the chosen photo shows; an uploaded photo is named only when the order has one piece.
+  const piece = selectedMedia?.piece ?? orderPiece ?? null;
+  /** Whether what is in the box only shortens her words (else the story keeps them whole). */
+  const commentIsHers = onlyShortens(review?.comment ?? "", comment);
+  // Every fact as the story would say it, for the switches to show what each one adds.
+  const allFacts = review
+    ? reviewStoryFields({
+        review,
+        comment,
+        isAr,
+        brandName,
+        show: SHOW_ALL,
+        piece,
+        receivedAt: receivedAt ?? null,
+        storeReviews: storeReviews ?? null,
+        brandPhone: customBrandPhone,
+        brandInstagram: customBrandInstagram,
+      })
+    : null;
 
   const buildScene = useCallback(
     (width: number, height: number, media?: Drawable | null): ReviewScene => ({
@@ -121,15 +151,24 @@ export function useReviewStory({
             review,
             comment,
             isAr,
-            showName,
-            showHighlights,
-            showDate,
-            orderDateText: orderDateInput,
-            showBrandContact,
+            brandName,
+            show: shows,
+            piece,
+            receivedAt: receivedAt ?? null,
+            storeReviews: storeReviews ?? null,
             brandPhone: customBrandPhone,
             brandInstagram: customBrandInstagram,
           })
-        : { customer: "", rating: 5, comment: "", highlights: [], date: null, contact: null }),
+        : {
+            customer: null,
+            byline: "",
+            rating: 0,
+            comment: "",
+            highlights: [],
+            details: [],
+            storeLine: null,
+            contact: null,
+          }),
     }),
     [
       photo,
@@ -140,11 +179,10 @@ export function useReviewStory({
       logo,
       review,
       comment,
-      showName,
-      showHighlights,
-      showDate,
-      orderDateInput,
-      showBrandContact,
+      shows,
+      piece,
+      receivedAt,
+      storeReviews,
       customBrandPhone,
       customBrandInstagram,
     ],
@@ -178,10 +216,10 @@ export function useReviewStory({
     setExportProgress(0);
     let frames: VideoFrames | null = null;
     try {
-      await loadStudioFonts();
+      await Promise.all([loadStudioFonts(), loadReviewStoryFonts()]);
       if (isVideo && selectedMedia) {
-        // Decoded at the frame's own size: the video only fills the product frame.
-        frames = await openVideoFrames(selectedMedia.url, { width: 660, height: 1140 });
+        // Decoded at about the frame's largest size: the video only fills the product frame.
+        frames = await openVideoFrames(selectedMedia.url, { width: 820, height: 1100 });
       }
       const blob = await exportTemplateMp4({
         template: reviewStory,
@@ -214,7 +252,7 @@ export function useReviewStory({
     if (!review) return;
     setExporting(true);
     try {
-      await loadStudioFonts();
+      await Promise.all([loadStudioFonts(), loadReviewStoryFonts()]);
       const blob = await exportTemplatePng({
         template: reviewStory,
         scene: buildScene(STORY_WIDTH, STORY_HEIGHT),
@@ -257,16 +295,13 @@ export function useReviewStory({
     primary,
     comment,
     setComment,
-    showName,
-    setShowName,
-    showHighlights,
-    setShowHighlights,
-    showDate,
-    setShowDate,
-    orderDateInput,
-    setOrderDateInput,
-    showBrandContact,
-    setShowBrandContact,
+    commentIsHers,
+    restoreComment: () => setComment(review?.comment ?? ""),
+    shows,
+    setShown: (key: keyof StoryShows, on: boolean) =>
+      setShows((current) => ({ ...current, [key]: on })),
+    piece,
+    allFacts,
     customBrandPhone,
     setCustomBrandPhone,
     customBrandInstagram,
