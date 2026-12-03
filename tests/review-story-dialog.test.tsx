@@ -63,7 +63,9 @@ const open = () =>
       brandName="Pura"
       isAr={false}
       brandInstagram="@pura.bh"
-      productImages={["https://cdn.example/p1.jpg"]}
+      receivedAt="2026-09-19T10:00:00Z"
+      storeReviews={{ total: 11, average: 4.8 }}
+      productMedia={[{ url: "https://cdn.example/p1.jpg", type: "image", piece: "Abaya Ghusn" }]}
     />,
   );
 
@@ -84,12 +86,14 @@ describe("the review story dialog", () => {
     expect(scene).toMatchObject({
       width: 1080,
       height: 1920,
-      look: "classic",
+      look: "paper",
       customer: "Fatima",
       rating: 4,
       comment: "Beautiful abaya, fast delivery",
       highlights: ["Product quality"],
-      contact: "Instagram: @pura.bh",
+      details: ["Abaya Ghusn", "1 day after it arrived", "20 September 2026"],
+      storeLine: "One of 11 reviews at \u2068Pura\u2069 · 4.8 out of 5 on average",
+      contact: "Instagram \u2068@pura.bh\u2069",
     });
     expect(JSON.stringify(scene)).not.toMatch(/Al-Mansoor|1042|97339001122|THANKU10/);
     expect(exporting.deliverCreativeFile).toHaveBeenCalledWith(
@@ -115,17 +119,16 @@ describe("the review story dialog", () => {
 
   it("downloads the merchant's choices as a still: the look, a hidden name, no highlights", async () => {
     open();
-    fireEvent.click(screen.getByRole("button", { name: /Midnight Dark/ }));
-    const switches = screen.getAllByRole("switch");
-    // Order: date, contacts, first name, highlights.
-    fireEvent.click(switches[2]);
-    fireEvent.click(switches[3]);
+    fireEvent.click(screen.getByRole("button", { name: /Night, in your colour/ }));
+    fireEvent.click(screen.getByRole("switch", { name: "First name" }));
+    fireEvent.click(screen.getByRole("switch", { name: "What the customer ticked" }));
     fireEvent.click(screen.getByRole("button", { name: "Or download static story (PNG)" }));
     await waitFor(() => expect(exporting.exportTemplatePng).toHaveBeenCalledTimes(1));
     const [{ scene }] = exporting.exportTemplatePng.mock.lastCall as unknown as [Exported];
     expect(scene).toMatchObject({
-      look: "midnight",
-      customer: "Verified customer",
+      look: "night",
+      customer: null,
+      byline: "A Pura customer",
       highlights: [],
     });
     await waitFor(() =>
@@ -136,5 +139,25 @@ describe("the review story dialog", () => {
         "Pura",
       ),
     );
+  });
+
+  it("lets the merchant shorten the customer's words, never change them", async () => {
+    open();
+    const box = screen.getByRole("textbox", { name: "The customer's words, as written" });
+    fireEvent.change(box, { target: { value: "Beautiful abaya…" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "Best shop in Bahrain" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("These are not the customer's words");
+    fireEvent.click(screen.getByRole("button", { name: "Or download static story (PNG)" }));
+    await waitFor(() => expect(exporting.exportTemplatePng).toHaveBeenCalledTimes(1));
+    const [{ scene }] = exporting.exportTemplatePng.mock.lastCall as unknown as [Exported];
+    expect(scene.comment).toBe("Beautiful abaya, fast delivery");
+    fireEvent.click(screen.getByRole("button", { name: "Restore their words" }));
+    expect(box).toHaveValue("Beautiful abaya, fast delivery");
+  });
+
+  it("reminds the merchant to ask before posting on Instagram", () => {
+    open();
+    expect(screen.getByText(/Ask the customer before posting on Instagram/)).toBeInTheDocument();
   });
 });

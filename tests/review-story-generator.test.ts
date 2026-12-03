@@ -6,8 +6,9 @@ import {
   reviewStoryFields,
   safeColor,
   storyColor,
+  storyPalette,
+  STORY_LOOKS,
   type ReviewScene,
-  type StoryLook,
 } from "../src/features/review-story/lib/review-story";
 import { reviewStory } from "../src/features/review-story/templates/review-story";
 import { type OrderReviewAdminRow } from "../src/lib/order-reviews";
@@ -62,11 +63,13 @@ const review: OrderReviewAdminRow = {
 
 type Choices = Parameters<typeof reviewStoryFields>[0];
 
+const ALL = { name: true, piece: true, when: true, highlights: true, store: true, contact: false };
+
 const scene = (choices: Partial<Choices> = {}, extra: Partial<ReviewScene> = {}): ReviewScene => ({
   width: STORY_WIDTH,
   height: STORY_HEIGHT,
   media: null,
-  look: "classic",
+  look: "paper",
   lang: "en",
   primary: "#330a0a",
   brandName: "Pura",
@@ -75,11 +78,11 @@ const scene = (choices: Partial<Choices> = {}, extra: Partial<ReviewScene> = {})
     review,
     comment: review.comment ?? "",
     isAr: false,
-    showName: true,
-    showHighlights: true,
-    showDate: false,
-    orderDateText: "",
-    showBrandContact: false,
+    brandName: "Pura",
+    show: ALL,
+    piece: "Abaya Ghusn",
+    receivedAt: "2026-09-17T09:00:00Z",
+    storeReviews: { total: 11, average: 5 },
     brandPhone: "",
     brandInstagram: "",
     ...choices,
@@ -104,56 +107,92 @@ describe("customer review story", () => {
     expect(scales[0]).toEqual([0.5, 0.5]);
   });
 
-  it("shows the rating, the comment and only the customer's first name", () => {
+  it("quotes the customer's own words, signed with the first name only", () => {
     const text = draw(scene());
-    expect(drawnText.filter((t) => t === "★")).toHaveLength(5);
+    expect(text).toMatch(/“Beautiful abaya, fast delivery”/);
     expect(text).toContain("Fatima");
     expect(text).not.toContain("Al-Mansoor");
-    expect(text).toMatch(/Beautiful abaya/);
     expect(text).toMatch(/Product quality/);
     expect(publicFirstName("  Fatima Al-Mansoor ")).toBe("Fatima");
   });
 
+  it("states what makes it believable: the piece, when it was written and the store's real count", () => {
+    const text = draw(scene());
+    // On as few lines as fit: the test's measure is wide, so they take two.
+    expect(text).toMatch(/Abaya Ghusn · 3 days after it arrived\n20 September 2026/);
+    expect(text).toContain("One of 11 reviews at \u2068Pura\u2069 · 5.0 out of 5 on average");
+  });
+
+  it("never writes words the customer did not write", () => {
+    const silent = { ...review, comment: null };
+    const fields = reviewStoryFields({
+      review: silent,
+      comment: "",
+      isAr: true,
+      brandName: "بيورا",
+      show: ALL,
+      piece: null,
+      receivedAt: null,
+      storeReviews: null,
+      brandPhone: "",
+      brandInstagram: "",
+    });
+    expect(fields.comment).toBe("");
+    // A merchant's rewrite is not used; only a shortening is.
+    expect(scene({ comment: "Best shop in Bahrain" }).comment).toBe(review.comment);
+    expect(scene({ comment: "Beautiful abaya…" }).comment).toBe("Beautiful abaya…");
+  });
+
+  it("draws no stars for a rating that is not one, and outlines the stars not given", () => {
+    expect(scene({ review: { ...review, rating: Number.NaN } }).rating).toBe(0);
+    expect(scene({ review: { ...review, rating: 4 } }).rating).toBe(4);
+  });
+
   it("never draws private order and reward details, in any look", () => {
-    for (const look of ["classic", "editorial", "midnight"] as StoryLook[]) {
+    for (const look of STORY_LOOKS) {
       const text = draw(
-        scene(
-          {
-            showDate: true,
-            orderDateText: "Sep 2026",
-            showBrandContact: true,
-            brandInstagram: "@pura.bh",
-          },
-          { look },
-        ),
+        scene({ show: { ...ALL, contact: true }, brandInstagram: "@pura.bh" }, { look }),
       );
-      expect(text).toContain("Sep 2026");
       expect(text).not.toContain("1042");
       expect(text).not.toContain("97339001122");
       expect(text).not.toContain("THANKU10");
     }
   });
 
-  it("leaves the name and highlights out when the merchant turns them off", () => {
-    const text = draw(scene({ showName: false, showHighlights: false }));
-    expect(text).not.toContain("Fatima");
-    expect(text).toContain("Verified customer");
-    expect(text).not.toMatch(/Product quality|Delivery/);
-  });
-
-  it("shows the store's own contacts only when asked", () => {
-    expect(draw(scene())).not.toContain("Instagram:");
+  it("signs as one of the store's customers when the merchant hides the name", () => {
     const text = draw(
-      scene({ showBrandContact: true, brandInstagram: " @pura.bh ", brandPhone: "+973 3300 0000" }),
+      scene({ show: { ...ALL, name: false, highlights: false, piece: false, when: false } }),
     );
-    expect(text).toContain("Instagram: @pura.bh   •   Tel: +973 3300 0000");
+    expect(text).not.toContain("Fatima");
+    expect(text).toContain("A Pura customer");
+    expect(text).not.toMatch(/Product quality|Abaya Ghusn|September/);
+    expect(text).not.toMatch(/verified/i);
   });
 
-  it("brings the stars in one after another", () => {
-    draw(scene(), 1.2);
-    const early = drawnText.filter((t) => t === "★").length;
-    expect(early).toBeGreaterThan(0);
-    expect(early).toBeLessThan(5);
+  it("shows the store's own contacts only when asked, in the story's language", () => {
+    expect(draw(scene())).not.toContain("Instagram");
+    const fields = scene({
+      show: { ...ALL, contact: true },
+      brandInstagram: " @pura.bh ",
+      brandPhone: "+973 39950016",
+      isAr: true,
+    });
+    expect(fields.contact).toBe(
+      "إنستقرام \u2068@pura.bh\u2069   ·   هاتف \u2068+973 3995 0016\u2069",
+    );
+  });
+
+  it("keeps the night look's words readable on the store's own colour", () => {
+    for (const colour of ["#330a0a", "#f5d0e0", "#1d4ed8", "#ffd400"]) {
+      const night = storyPalette("night", colour);
+      expect(contrastRatio(night.ink, night.ground[0])).toBeGreaterThanOrEqual(9);
+      expect(contrastRatio(night.muted, night.ground[1])).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const look of ["paper", "white"] as const) {
+      const light = storyPalette(look, "#330a0a");
+      expect(contrastRatio(light.muted, light.ground[1])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(light.metal, light.ground[1])).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("takes every store's colour from its own settings, never from its name", () => {

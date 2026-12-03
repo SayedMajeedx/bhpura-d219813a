@@ -1,11 +1,9 @@
 import { useMemo, useRef } from "react";
 import {
-  Calendar,
   Check,
   Film,
   Image as ImageIcon,
-  Instagram,
-  Phone,
+  MessageCircleWarning,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -14,22 +12,29 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppDialog, AppDialogBody, AppDialogHeader } from "@/components/ui/app-dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { OrderReviewAdminRow } from "@/lib/order-reviews";
 import { TemplatePlayer } from "@/features/content-studio/components/TemplatePlayer";
 import { reviewStory } from "@/features/review-story/templates/review-story";
 import { useReviewStory } from "@/features/review-story/hooks/use-review-story";
 import { ReviewStoryActions } from "@/features/review-story/components/ReviewStoryActions";
+import { ReviewStoryOptions } from "@/features/review-story/components/ReviewStoryOptions";
 import {
   STORY_HEIGHT,
+  STORY_LOOKS,
   STORY_WIDTH,
-  publicFirstName,
+  storyPalette,
   type ProductMediaItem,
+  type StoreReviews,
+  type StoryLook,
 } from "@/features/review-story/lib/review-story";
+
+const LOOK_NAMES: Record<StoryLook, { ar: string; en: string }> = {
+  paper: { ar: "ورق", en: "Paper" },
+  white: { ar: "أبيض", en: "White" },
+  night: { ar: "ليل بلون متجرك", en: "Night, in your colour" },
+};
 
 export type { ProductMediaItem };
 
@@ -45,7 +50,12 @@ type ReviewStoryDialogProps = {
   brandColor?: string | null;
   logoUrl?: string | null;
   isAr: boolean;
-  orderDate?: string | null;
+  /** When the order reached the customer (delivered, else completed). */
+  receivedAt?: string | null;
+  /** The order's one piece, when it has only one. */
+  orderPiece?: string | null;
+  /** The store's reviews as a whole, from the Reviews page. */
+  storeReviews?: StoreReviews | null;
   productImages?: string[];
   productMedia?: ProductMediaItem[];
   brandPhone?: string | null;
@@ -53,9 +63,10 @@ type ReviewStoryDialogProps = {
 };
 
 /**
- * Turns a customer review into an Instagram story: the product framed (photo
- * or video), a frosted card with the stars and the customer's words, and the
- * store's contacts. The story animates; it downloads as an MP4 or a still.
+ * Turns a customer review into an Instagram story: the piece whole in a gold
+ * frame (photo or video), the stars, the customer's own words as a quote with
+ * their first name, and the facts that make it believable. The story
+ * animates; it downloads as an MP4 or a still.
  */
 export function ReviewStoryDialog({
   open,
@@ -65,7 +76,9 @@ export function ReviewStoryDialog({
   brandColor,
   logoUrl,
   isAr,
-  orderDate,
+  receivedAt,
+  orderPiece,
+  storeReviews,
   productImages = NO_IMAGES,
   productMedia = NO_MEDIA,
   brandPhone,
@@ -79,7 +92,9 @@ export function ReviewStoryDialog({
     brandColor,
     logoUrl,
     isAr,
-    orderDate,
+    receivedAt,
+    orderPiece,
+    storeReviews,
     productImages,
     productMedia,
     brandPhone,
@@ -89,46 +104,23 @@ export function ReviewStoryDialog({
     look,
     setLook,
     primary,
-    comment,
-    setComment,
-    showName,
-    setShowName,
-    showHighlights,
-    setShowHighlights,
-    showDate,
-    setShowDate,
-    orderDateInput,
-    setOrderDateInput,
-    showBrandContact,
-    setShowBrandContact,
-    customBrandPhone,
-    setCustomBrandPhone,
-    customBrandInstagram,
-    setCustomBrandInstagram,
     availableMedia,
     selectedMedia,
     setSelectedMedia,
     handleFileUpload,
   } = story;
 
+  // Each look's own paints, as the story draws them: its ground, its ink and its gold.
   const templates = useMemo(
-    () => [
-      {
-        id: "classic" as const,
-        label: isAr ? "كلاسيكي رملي" : "Classic Sand",
-        colors: ["#ece3d8", primary],
-      },
-      {
-        id: "editorial" as const,
-        label: isAr ? "تحريري مينيمال" : "Editorial Clean",
-        colors: ["#ffffff", primary],
-      },
-      {
-        id: "midnight" as const,
-        label: isAr ? "داكن فاخر" : "Midnight Dark",
-        colors: [primary, "#efd9c8"],
-      },
-    ],
+    () =>
+      STORY_LOOKS.map((id) => {
+        const palette = storyPalette(id, primary);
+        return {
+          id,
+          label: LOOK_NAMES[id][isAr ? "ar" : "en"],
+          colors: [palette.ground[0], palette.ink, palette.metal],
+        };
+      }),
     [isAr, primary],
   );
 
@@ -144,11 +136,11 @@ export function ReviewStoryDialog({
     >
       <AppDialogHeader
         icon={<Sparkles />}
-        title={isAr ? "إنشاء ستوري تقييم فاخر" : "Create Review Story"}
+        title={isAr ? "ستوري التقييم" : "Review story"}
         description={
           isAr
-            ? "قالب جمالي مستوحى من تقييمات العملاء الحقيقية مع إطار المنتج (صورة أو فيديو) وبطاقة التقييم الزجاجية."
-            : "Aesthetic customer review story with framed product media (photo or video) and frosted card overlay."
+            ? "كلام العميل كما كتبه، مع القطعة كاملة، ومتى كتبه، وعدد تقييمات متجرك الحقيقي."
+            : "The customer's words as written, with the piece whole, when they wrote it and your store's real review count."
         }
       />
       <AppDialogBody className="space-y-0 p-0 sm:p-0">
@@ -158,7 +150,7 @@ export function ReviewStoryDialog({
             <div className="space-y-6">
               {/* Template Selection */}
               <div className="space-y-2.5">
-                <Label>{isAr ? "القالب والألوان" : "Style & Palette"}</Label>
+                <Label>{isAr ? "الخلفية" : "Ground"}</Label>
                 <div className="grid grid-cols-3 gap-2">
                   {templates.map((item) => (
                     <button
@@ -254,7 +246,7 @@ export function ReviewStoryDialog({
                           )}
                           {m.type === "video" && (
                             <span className="absolute bottom-1 end-1 rounded bg-black/60 px-1 py-0.5 text-xs font-bold text-white">
-                              فيديو
+                              {isAr ? "فيديو" : "Video"}
                             </span>
                           )}
                           {selectedMedia?.url === m.url && (
@@ -296,143 +288,26 @@ export function ReviewStoryDialog({
                 </div>
               </div>
 
-              {/* Story Review Copy */}
+              <ReviewStoryOptions
+                story={story}
+                review={review}
+                isAr={isAr}
+                receivedAt={receivedAt}
+              />
+
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="story-review-copy">
-                    {isAr ? "نص تقييم العميل" : "Review text"}
-                  </Label>
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {comment.length}/280
-                  </span>
-                </div>
-                <Textarea
-                  id="story-review-copy"
-                  value={comment}
-                  maxLength={280}
-                  rows={4}
-                  onChange={(event) => setComment(event.target.value)}
-                  className="resize-none leading-7"
-                />
-              </div>
-
-              {/* Order Date inside Review Box */}
-              <div className="space-y-2 rounded-xl border border-border p-4">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-2">
-                    <Calendar className="size-4 text-muted-foreground" />
-                    <div>
-                      <p className="text-sm font-semibold">
-                        {isAr
-                          ? "إظهار تاريخ الطلب داخل بوكس التقييم"
-                          : "Show order date in review box"}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {isAr
-                          ? "يظهر داخل البطاقة الزجاجية مع التقييم"
-                          : "Appears inside the frosted review card"}
-                      </p>
-                    </div>
-                  </div>
-                  <Switch checked={showDate} onCheckedChange={setShowDate} />
-                </div>
-                {showDate && (
-                  <div className="pt-2">
-                    <Input
-                      value={orderDateInput}
-                      onChange={(e) => setOrderDateInput(e.target.value)}
-                      placeholder={isAr ? "مثال: 26 أغسطس 2026" : "e.g. 26 Aug 2026"}
-                      className="min-h-10 text-xs"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Brand Contact Details (Instagram & Phone) */}
-              <div className="space-y-3 rounded-xl border border-border p-4">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-sm font-semibold">
-                      {isAr
-                        ? "إظهار بيانات المتجر (هاتف وإنستجرام)"
-                        : "Show brand contacts in story"}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {isAr
-                        ? "يظهر في شريط أنيق أسفل الستوري لتعزيز المبيعات"
-                        : "Appears in a chic footer badge to drive sales"}
-                    </p>
-                  </div>
-                  <Switch checked={showBrandContact} onCheckedChange={setShowBrandContact} />
-                </div>
-
-                {showBrandContact && (
-                  <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <Label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Instagram className="size-3.5" />
-                        {isAr ? "حساب الإنستجرام" : "Instagram"}
-                      </Label>
-                      <Input
-                        value={customBrandInstagram}
-                        onChange={(e) => setCustomBrandInstagram(e.target.value)}
-                        placeholder="@yourbrand"
-                        className="min-h-10 text-xs"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Phone className="size-3.5" />
-                        {isAr ? "رقم الهاتف / الواتساب" : "Phone / WhatsApp"}
-                      </Label>
-                      <Input
-                        value={customBrandPhone}
-                        onChange={(e) => setCustomBrandPhone(e.target.value)}
-                        placeholder="+973 33123456"
-                        className="min-h-10 text-xs"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Display Switches */}
-              <div className="divide-y rounded-xl border border-border">
-                <div className="flex items-center justify-between gap-4 p-4">
-                  <div>
-                    <p className="text-sm font-semibold">
-                      {isAr ? "إظهار اسم العميل الأول" : "Show first name"}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {showName
-                        ? publicFirstName(review.customer_name)
-                        : isAr
-                          ? "تقييم موثّق"
-                          : "Verified customer"}
-                    </p>
-                  </div>
-                  <Switch checked={showName} onCheckedChange={setShowName} />
-                </div>
-                <div className="flex items-center justify-between gap-4 p-4">
-                  <div>
-                    <p className="text-sm font-semibold">
-                      {isAr ? "إظهار شارات التميز" : "Show highlights"}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {isAr
-                        ? "جودة المنتج، التغليف، سرعة التوصيل"
-                        : "Quality, packaging, delivery speed"}
-                    </p>
-                  </div>
-                  <Switch checked={showHighlights} onCheckedChange={setShowHighlights} />
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs leading-5 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-                {isAr
-                  ? "آمن للنشر: لا يتضمن رقم الطلب، بيانات الدفع الخاصة أو كود الخصم."
-                  : "Safe to publish: private order number, payment and reward code excluded."}
+                <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs leading-5">
+                  <MessageCircleWarning className="mt-0.5 size-4 shrink-0 text-warning" />
+                  {isAr
+                    ? "قبل النشر على إنستقرام خذ موافقة العميل: موافقته على عرض تقييمه في المتجر لا تشمل إنستقرام."
+                    : "Ask the customer before posting on Instagram: agreeing to show the review on the store does not cover Instagram."}
+                </p>
+                <p className="flex items-start gap-2 rounded-xl bg-success/10 p-3 text-xs leading-5">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
+                  {isAr
+                    ? "آمن للنشر: لا يظهر رقم الطلب ولا رقم العميل ولا كود الخصم، ولا كلمة لم يكتبها."
+                    : "Safe to publish: no order number, customer phone or reward code, and no word they did not write."}
+                </p>
               </div>
 
               {/* Downloads: the animated story (MP4) and a still (PNG) */}

@@ -106,7 +106,7 @@ export async function fetchOrderForStory(brandId: string, orderId: string) {
   const { data, error } = await supabase
     .from("orders")
     .select(
-      "id, order_date, created_at, order_items(id, description, product_id, products(id, image_url, media))",
+      "id, order_date, created_at, delivered_at, completed_at, order_items(id, description, name_ar, name_en, product_id, products(id, name, name_ar, name_en, image_url, media))",
     )
     .eq("brand_id", brandId)
     .eq("id", orderId)

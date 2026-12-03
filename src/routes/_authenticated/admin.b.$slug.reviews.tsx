@@ -40,6 +40,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { ReviewStoryDialog } from "@/features/review-story/components/ReviewStoryDialog";
 import { storyColor } from "@/features/review-story/lib/review-story";
+import { onlyPiece, orderStoryMedia } from "@/features/review-story/lib/story-facts";
 import { storeColoursFrom } from "@/features/content-studio/lib/studio-styles";
 import { reviewsKeys, reviewsQueries, setReviewHidden } from "@/lib/data/reviews";
 import { ReviewRewardCard } from "@/components/reviews/ReviewRewardCard";
@@ -113,49 +114,14 @@ function CustomerReviewsPage() {
     return clean ? `@${clean}` : null;
   }, [brandStyleQ.data]);
 
-  const productMedia = useMemo(() => {
-    if (!orderDetailsQ.data?.order_items) return [];
-    const items: Array<{ url: string; type: "image" | "video" }> = [];
-    const seen = new Set<string>();
-    for (const item of orderDetailsQ.data.order_items as any[]) {
-      const prod = item?.products;
-      if (prod?.image_url && typeof prod.image_url === "string" && prod.image_url.trim()) {
-        const url = prod.image_url.trim();
-        if (!seen.has(url)) {
-          seen.add(url);
-          items.push({ url, type: "image" });
-        }
-      }
-      if (Array.isArray(prod?.media)) {
-        for (const m of prod.media) {
-          let u = "";
-          let t: "image" | "video" = "image";
-          if (typeof m === "string" && m.trim()) {
-            u = m.trim();
-            if (/\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(u)) t = "video";
-          } else if (m && typeof m.url === "string" && m.url.trim()) {
-            u = m.url.trim();
-            if (m.type === "video" || /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(u)) t = "video";
-          }
-          if (u && !seen.has(u)) {
-            seen.add(u);
-            items.push({ url: u, type: t });
-          }
-        }
-      }
-    }
-    return items;
-  }, [orderDetailsQ.data]);
-
-  const productImages = useMemo(() => {
-    return productMedia.filter((m) => m.type === "image").map((m) => m.url);
-  }, [productMedia]);
-
-  const orderDate =
-    orderDetailsQ.data?.order_date ||
-    orderDetailsQ.data?.created_at ||
-    storyReview?.reviewed_at ||
-    null;
+  // The order's photos and videos, each with the piece it shows, and when it reached the customer.
+  const storyLines = orderDetailsQ.data?.order_items;
+  const productMedia = useMemo(
+    () => orderStoryMedia(storyLines, isAr ? "ar" : "en"),
+    [storyLines, isAr],
+  );
+  const orderPiece = useMemo(() => onlyPiece(storyLines, isAr ? "ar" : "en"), [storyLines, isAr]);
+  const receivedAt = orderDetailsQ.data?.delivered_at || orderDetailsQ.data?.completed_at || null;
 
   const reviewsQ = useQuery({
     ...reviewsQueries.orderReviews(brand.id),
@@ -357,8 +323,9 @@ function CustomerReviewsPage() {
         brandColor={storyColor(storeColoursFrom(brandStyleQ.data, brand))}
         logoUrl={brand.logo_url}
         isAr={isAr}
-        orderDate={orderDate}
-        productImages={productImages}
+        receivedAt={receivedAt}
+        orderPiece={orderPiece}
+        storeReviews={metrics.total ? { total: metrics.total, average: metrics.average } : null}
         productMedia={productMedia}
         brandPhone={brandPhone}
         brandInstagram={brandInstagram}
