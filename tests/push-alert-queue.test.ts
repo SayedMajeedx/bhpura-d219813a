@@ -16,6 +16,7 @@ import {
   type WebTarget,
 } from "../supabase/functions/send-mobile-push/queue";
 import { pushReason } from "../supabase/functions/send-mobile-push/web-push";
+import { answer, preflight } from "../supabase/functions/send-mobile-push/http";
 
 // The push sender's queue (the owner's request of 2026-12-04: an alert must always arrive), run
 // over an in-memory queue with the same rules as the database's, and push services that answer as
@@ -354,4 +355,47 @@ it("is quiet while there is nothing to send", async () => {
   const due = vi.spyOn(q.deps, "due");
   expect(await runQueue(q.deps)).toEqual({ events: 0, processed: 0, sent: 0 });
   expect(due).toHaveBeenCalledTimes(1);
+});
+
+// The alerts card asks the sender from the admin's page, on another origin: the push went out and
+// the card still said the sender could not be reached, as the browser hid the answer from it.
+describe("the sender's answers to the admin's page", () => {
+  const FUNCTION = "https://project.supabase.co/functions/v1/send-mobile-push";
+
+  it("answers the browser's question before a test, running nothing", async () => {
+    const asked = new Request(FUNCTION, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://boutq.store",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization, apikey, content-type, x-client-info",
+      },
+    });
+    const reply = preflight(asked)!;
+    expect(reply.status).toBe(204);
+    expect(reply.headers.get("access-control-allow-origin")).toBe("*");
+    expect(reply.headers.get("access-control-allow-methods")).toContain("POST");
+    expect(reply.headers.get("access-control-allow-headers")).toBe(
+      "authorization, apikey, content-type, x-client-info",
+    );
+    expect(await reply.text()).toBe("");
+  });
+
+  it("leaves every other request to the sender", () => {
+    expect(preflight(new Request(FUNCTION, { method: "POST", body: "{}" }))).toBeNull();
+  });
+
+  it("lets the page read a test's answer, and a refusal", async () => {
+    const answers: [unknown, number][] = [
+      [{ outcome: "sent", status: 201, reason: null }, 200],
+      [{ error: "Unauthorized" }, 401],
+    ];
+    for (const [body, status] of answers) {
+      const reply = answer(body, status);
+      expect(reply.status).toBe(status);
+      expect(reply.headers.get("access-control-allow-origin")).toBe("*");
+      expect(reply.headers.get("content-type")).toBe("application/json");
+      expect(await reply.json()).toEqual(body);
+    }
+  });
 });

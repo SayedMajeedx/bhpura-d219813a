@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { alertChoice, pushOutcome, pushReason, webPushRequest } from "./web-push.ts";
 import { alertIcon } from "./alert-icon.ts";
+import { answer, preflight } from "./http.ts";
 import {
   describeFailure,
   MAX_ATTEMPTS,
@@ -228,11 +229,7 @@ const deps: QueueDeps = {
   },
 };
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
+const json = answer;
 
 async function secretsEqual(left: string, right: string): Promise<boolean> {
   if (!left || !right) return false;
@@ -272,6 +269,8 @@ async function testAlert(token: string, test: { endpoint?: unknown; lang?: unkno
 }
 
 Deno.serve(async (req) => {
+  const asked = preflight(req);
+  if (asked) return asked;
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
   const authz = req.headers.get("authorization") ?? "";
