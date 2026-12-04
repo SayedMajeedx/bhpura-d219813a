@@ -67,5 +67,14 @@ export function runAdminWorker(options: { fetch?: (request: unknown) => Promise<
     await work;
     return answer ? await answer : undefined;
   };
-  return { fire, shown, posted, subscribe, setAppBadge, caches, stored };
+  return {
+    fire,
+    shown,
+    posted,
+    subscribe,
+    setAppBadge,
+    caches,
+    stored,
+    registration: self.registration,
+  };
 }

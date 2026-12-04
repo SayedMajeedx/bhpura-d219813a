@@ -8,7 +8,13 @@
 
 export type WebPushSubscription = { endpoint: string; p256dh: string; auth: string };
 export type VapidKeys = { publicKey: string; privateKey: string; subject: string };
-export type WebPushMessage = { title: string; body: string; url: string; tag?: string };
+export type WebPushMessage = {
+  title: string;
+  body: string;
+  url: string;
+  tag?: string;
+  icon?: string | null;
+};
 
 const enc = new TextEncoder();
 
@@ -152,6 +158,22 @@ export function pushOutcome(status: number): "sent" | "gone" | "failed" {
   // 404 and 410: the browser unsubscribed or the subscription expired; it will not come back.
   if (status === 404 || status === 410) return "gone";
   return "failed";
+}
+
+/**
+ * A push service's refusal in a few words, kept on the device and said on its alerts card: Apple
+ * answers `{"reason":"BadJwtToken"}`, Mozilla `{"message":…}`, Google plain text or a page.
+ */
+export function pushReason(status: number | null, text: string): string {
+  let reason = "";
+  try {
+    const parsed = JSON.parse(text);
+    reason = String(parsed?.reason ?? parsed?.message ?? parsed?.error?.message ?? "");
+  } catch {
+    reason = text.replace(/<[^>]*>/g, " ");
+  }
+  reason = reason.replace(/\s+/g, " ").trim().slice(0, 200);
+  return [status, reason].filter(Boolean).join(" ").slice(0, 300) || "no answer";
 }
 
 /**

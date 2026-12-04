@@ -7,10 +7,14 @@ import {
 import { getCurrentUser } from "@/lib/auth/session";
 import {
   fetchAlertChoices,
+  fetchAlertDeviceState,
   registerWebPushSubscription,
   removeWebPushSubscription,
   saveAlertChoices,
+  sendAlertTest,
+  type AlertTestAnswer,
 } from "@/lib/data/push";
+import type { AlertDeviceState } from "@/lib/alert-device";
 
 /**
  * Order alerts while the installed admin is closed (Web Push; the owner's request of 2026-10-27).
@@ -33,9 +37,6 @@ export const ADMIN_WORKER = "/admin-sw.js";
  */
 export const ADMIN_SCOPE = "/admin";
 export const LEGACY_SCOPE = "/admin/";
-/** The one-colour, see-through icon Android draws in its status bar. */
-export const ALERT_BADGE = "/admin-app/badge-96.png";
-export const ALERT_ICON = "/admin-app/icon-192.png";
 
 export type AlertsAvailability = "supported" | "needs-install" | "unsupported";
 
@@ -99,10 +100,6 @@ async function adminRegistrations(): Promise<ServiceWorkerRegistration[]> {
   );
 }
 
-async function adminRegistration(): Promise<ServiceWorkerRegistration | undefined> {
-  return (await adminRegistrations())[0];
-}
-
 /** This device's subscription for alerts, if it has one (under either scope). */
 export async function currentAlertSubscription(): Promise<PushSubscription | null> {
   for (const registration of await adminRegistrations()) {
@@ -147,24 +144,26 @@ export async function turnOnOrderAlerts(brandId: string): Promise<"on" | "blocke
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return "blocked";
   const registration = await activeRegistration();
-  // A subscription from before (under either scope) is kept: the device is the same.
-  const subscription =
-    (await currentAlertSubscription()) ??
-    (await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: keyBytes(VAPID_PUBLIC_KEY),
-    }));
+  // A subscription from before (under either scope) is kept: the device is the same. One its push
+  // service dropped is given up for a new one, which keeps its choices.
+  let subscription = await currentAlertSubscription();
+  let oldEndpoint: string | null = null;
+  if (subscription) {
+    const state = await fetchAlertDeviceState(subscription.endpoint).catch(() => null);
+    if (state?.gone) {
+      oldEndpoint = subscription.endpoint;
+      await subscription.unsubscribe().catch(() => false);
+      subscription = null;
+    }
+  }
+  subscription ??= await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: keyBytes(VAPID_PUBLIC_KEY),
+  });
   const { endpoint, keys } = subscription.toJSON();
   if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error("PUSH_SUBSCRIPTION_INCOMPLETE");
-  await registerWebPushSubscription({
-    brandId,
-    endpoint,
-    p256dh: keys.p256dh,
-    auth: keys.auth,
-    deviceName: navigator.userAgent.slice(0, 180),
-  });
   const user = await getCurrentUser();
-  if (user) rememberAlertDevice({ brandId, endpoint, userId: user.id });
+  await giveSubscription(brandId, subscription, oldEndpoint, user?.id ?? null);
   return "on";
 }
 
@@ -173,10 +172,10 @@ async function giveSubscription(
   brandId: string,
   subscription: PushSubscription,
   oldEndpoint: string | null,
-  userId: string,
+  userId: string | null,
 ) {
   const { endpoint, keys } = subscription.toJSON();
-  if (!endpoint || !keys?.p256dh || !keys.auth) return;
+  if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error("PUSH_SUBSCRIPTION_INCOMPLETE");
   // The old subscription's choices, while the platform still has it.
   const choices = oldEndpoint ? await fetchAlertChoices(oldEndpoint).catch(() => null) : null;
   await registerWebPushSubscription({
@@ -194,45 +193,63 @@ async function giveSubscription(
     );
     if (Object.keys(kept).length) await saveAlertChoices(endpoint, kept);
   }
-  if (oldEndpoint) await removeWebPushSubscription(oldEndpoint).catch(() => undefined);
-  rememberAlertDevice({ brandId, endpoint, userId });
+  if (oldEndpoint && oldEndpoint !== endpoint) {
+    await removeWebPushSubscription(oldEndpoint).catch(() => undefined);
+  }
+  if (userId) rememberAlertDevice({ brandId, endpoint, userId });
 }
+
+/**
+ * What the admin did for this device's alerts when it opened: nothing was needed, it repaired
+ * them, or it could not and a tap is needed (an iPhone may let only a tap take a new subscription).
+ */
+export type AlertSyncResult =
+  { kind: "none" } | { kind: "repaired" } | { kind: "needs-tap"; brandId: string };
 
 /**
  * When the admin opens (and when the worker says the browser renewed the subscription): keeps the
  * alerts this person turned on in this browser working (`alertSyncStep`). Quiet: a refusal (the
  * person lost the permission, the store is gone) leaves things as they are.
  */
-export async function syncAlertDevice(): Promise<void> {
-  if (typeof window === "undefined" || !("Notification" in window)) return;
+export async function syncAlertDevice(): Promise<AlertSyncResult> {
+  if (typeof window === "undefined" || !("Notification" in window)) return { kind: "none" };
+  let brandId: string | null = null;
   try {
     const remembered = rememberedAlertDevice();
-    if (!remembered || Notification.permission !== "granted") return;
+    if (!remembered || Notification.permission !== "granted") return { kind: "none" };
     const user = await getCurrentUser();
-    if (!user) return;
+    if (!user) return { kind: "none" };
     const subscription = await currentAlertSubscription();
-    const known = subscription
-      ? (await fetchAlertChoices(subscription.endpoint).catch(() => null)) !== null
-      : false;
+    // Not knowing (no connection, the platform did not answer) changes nothing.
+    const state: AlertDeviceState | null = subscription
+      ? await fetchAlertDeviceState(subscription.endpoint)
+      : null;
     const step = alertSyncStep({
       permission: Notification.permission,
       endpoint: subscription?.endpoint ?? null,
       remembered,
-      known,
+      known: state !== null,
+      gone: state?.gone ?? false,
       userId: user.id,
     });
-    if (step.kind === "none") return;
-    const current =
-      subscription ??
-      (await (
-        await activeRegistration()
-      ).pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: keyBytes(VAPID_PUBLIC_KEY),
-      }));
+    if (step.kind === "none") return { kind: "none" };
+    brandId = step.brandId;
+    let current = subscription;
+    if (step.kind === "renew" && current) {
+      await current.unsubscribe().catch(() => false);
+      current = null;
+    }
+    current ??= await (
+      await activeRegistration()
+    ).pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: keyBytes(VAPID_PUBLIC_KEY),
+    });
     await giveSubscription(step.brandId, current, step.oldEndpoint, user.id);
+    return { kind: "repaired" };
   } catch {
-    // Alerts are given again from the alerts card in the settings.
+    // The admin asks for a tap (`AdminAppDevice`), and the alerts card offers it too.
+    return brandId ? { kind: "needs-tap", brandId } : { kind: "none" };
   }
 }
 
@@ -245,16 +262,27 @@ export async function turnOffOrderAlerts(): Promise<void> {
   forgetAlertDevice();
 }
 
-/** A notification shown at once, as an alert will look and sound on this device. */
-export async function showTestAlert(title: string, body: string): Promise<void> {
-  const registration = await adminRegistration();
-  await registration?.showNotification(title, {
-    body,
-    icon: ALERT_ICON,
-    badge: ALERT_BADGE,
-    tag: "boutq-test",
-    silent: false,
-  });
+/**
+ * A real alert to this device, sent by the push sender through its push service (Apple's,
+ * Google's…), so the whole way an order's alert takes is tried: answers what the service said.
+ */
+export async function sendDeviceTest(lang: "ar" | "en"): Promise<AlertTestAnswer> {
+  const subscription = await currentAlertSubscription();
+  if (!subscription) return { outcome: "unknown_device", status: null, reason: null };
+  return sendAlertTest(subscription.endpoint, lang);
+}
+
+/** What the platform knows of this device's alerts, or null when it has no subscription for it. */
+export async function deviceAlertState(): Promise<{
+  endpoint: string;
+  state: AlertDeviceState | null;
+} | null> {
+  const subscription = await currentAlertSubscription();
+  if (!subscription) return null;
+  return {
+    endpoint: subscription.endpoint,
+    state: await fetchAlertDeviceState(subscription.endpoint),
+  };
 }
 
 /** This device's alert choices, or null when it takes no alerts. */

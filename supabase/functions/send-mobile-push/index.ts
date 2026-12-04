@@ -1,6 +1,20 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { alertChoice, pushOutcome, webPushRequest } from "./web-push.ts";
+import { alertChoice, pushOutcome, pushReason, webPushRequest } from "./web-push.ts";
 import { alertIcon } from "./alert-icon.ts";
+import {
+  describeFailure,
+  MAX_ATTEMPTS,
+  PUSH_TIMEOUT_MS,
+  runQueue,
+  subscriptionPatch,
+  testAlertMessage,
+  type AlertMessage,
+  type NativeDevice,
+  type PushResult,
+  type QueueDeps,
+  type QueuedEvent,
+  type WebTarget,
+} from "./queue.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -19,14 +33,7 @@ const vapid = (() => {
   return { publicKey, privateKey, subject: Deno.env.get("VAPID_SUBJECT") || "https://boutq.store" };
 })();
 
-type WebTarget = { id: string; endpoint: string; p256dh: string; auth: string };
-
-/**
- * An event to every installed admin that wants it (`web_push_targets`: the store's staff who handle
- * its orders, still active). Best effort per device: a subscription the browser dropped is
- * removed, and one push service failing never holds back the others or the merchant app.
- */
-// Each store's alert picture, read once a run.
+// Each store's alert picture and address, read once a run.
 const storeIcons = new Map<string, string | null>();
 async function storeIcon(brandId: string): Promise<string | null> {
   if (storeIcons.has(brandId)) return storeIcons.get(brandId) ?? null;
@@ -39,44 +46,187 @@ async function storeIcon(brandId: string): Promise<string | null> {
   storeIcons.set(brandId, icon);
   return icon;
 }
-
-async function deliverToWeb(event: any, base: string): Promise<number> {
-  if (!vapid) return 0;
-  const { data, error } = await supabase.rpc("web_push_targets", {
-    p_brand_id: event.brand_id,
-    p_event_type: alertChoice(event),
-  });
-  const targets = (data ?? []) as WebTarget[];
-  if (error || !targets.length) return 0;
-  const message = {
-    title: event.title,
-    body: event.body,
-    url: `${base}${event.target_url ?? ""}`,
-    tag: `${event.event_type}-${event.entity_id ?? event.id}`,
-    icon: await storeIcon(event.brand_id).catch(() => null),
-  };
-  const results = await Promise.all(
-    targets.map(async (target) => {
-      try {
-        const { url, init } = await webPushRequest(target, message, vapid);
-        const response = await fetch(url, { ...init, redirect: "manual" });
-        const outcome = pushOutcome(response.status);
-        if (outcome === "gone") {
-          await supabase.from("web_push_subscriptions").delete().eq("id", target.id);
-        } else if (outcome === "sent") {
-          await supabase
-            .from("web_push_subscriptions")
-            .update({ last_sent_at: new Date().toISOString() })
-            .eq("id", target.id);
-        }
-        return outcome === "sent";
-      } catch {
-        return false;
-      }
-    }),
-  );
-  return results.filter(Boolean).length;
+const storeBases = new Map<string, string | null>();
+async function storeBase(brandId: string): Promise<string | null> {
+  if (storeBases.has(brandId)) return storeBases.get(brandId) ?? null;
+  const { data } = await supabase.from("brands").select("slug").eq("id", brandId).maybeSingle();
+  const base = data?.slug ? `https://boutq.store/admin/b/${data.slug}` : null;
+  storeBases.set(brandId, base);
+  return base;
 }
+
+/** One message to one browser's push service; never throws, never waits past the timeout. */
+async function sendWeb(target: WebTarget, message: AlertMessage): Promise<PushResult> {
+  if (!vapid) return { outcome: "failed", status: null, reason: "VAPID keys not set" };
+  try {
+    const { url, init } = await webPushRequest(target, message, vapid);
+    const response = await fetch(url, {
+      ...init,
+      redirect: "manual",
+      signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
+    });
+    const outcome = pushOutcome(response.status);
+    const reason =
+      outcome === "sent"
+        ? null
+        : pushReason(response.status, await response.text().catch(() => ""));
+    if (outcome === "sent") await response.body?.cancel().catch(() => undefined);
+    return { outcome, status: response.status, reason };
+  } catch (cause) {
+    return { outcome: "failed", status: null, reason: describeFailure(cause) };
+  }
+}
+
+async function markSubscription(id: string, result: PushResult) {
+  await supabase
+    .from("web_push_subscriptions")
+    .update(subscriptionPatch(result, new Date().toISOString()))
+    .eq("id", id);
+}
+
+const deps: QueueDeps = {
+  now: () => Date.now(),
+  async due(limit) {
+    const { data, error } = await supabase
+      .from("push_notification_events")
+      .select("*")
+      // `processing` with its lease run out: a run that stopped half way.
+      .in("status", ["pending", "failed", "processing"])
+      .lte("available_at", new Date().toISOString())
+      .lt("attempts", MAX_ATTEMPTS)
+      .order("created_at")
+      .limit(limit);
+    if (error) throw error;
+    return (data ?? []) as QueuedEvent[];
+  },
+  async claim(event, leaseUntil) {
+    const { data } = await supabase
+      .from("push_notification_events")
+      .update({
+        status: "processing",
+        attempts: event.attempts + 1,
+        last_error: null,
+        available_at: new Date(leaseUntil).toISOString(),
+      })
+      .eq("id", event.id)
+      .eq("attempts", event.attempts)
+      .in("status", ["pending", "failed", "processing"])
+      .select("id")
+      .maybeSingle();
+    return Boolean(data);
+  },
+  storeBase,
+  web: vapid
+    ? {
+        async targets(event) {
+          const { data, error } = await supabase.rpc("web_push_targets", {
+            p_brand_id: event.brand_id,
+            p_event_type: alertChoice(event),
+          });
+          if (error) throw error;
+          return (data ?? []) as WebTarget[];
+        },
+        async done(eventId) {
+          const { data, error } = await supabase
+            .from("web_push_deliveries")
+            .select("subscription_id")
+            .eq("event_id", eventId)
+            .in("status", ["sent", "gone"]);
+          if (error) throw error;
+          return new Set((data ?? []).map((row) => row.subscription_id as string));
+        },
+        icon: storeIcon,
+        send: sendWeb,
+        async record(event, target, result, attempt) {
+          await supabase.from("web_push_deliveries").upsert(
+            {
+              event_id: event.id,
+              subscription_id: target.id,
+              status: result.outcome,
+              attempts: attempt,
+              last_status: result.status,
+              last_error: result.reason?.slice(0, 300) ?? null,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "event_id,subscription_id" },
+          );
+          await markSubscription(target.id, result);
+        },
+      }
+    : null,
+  native: {
+    async recipients(event) {
+      const { data, error } = await supabase
+        .from("push_devices")
+        .select("id,expo_push_token,preferences")
+        .eq("enabled", true)
+        .or(`brand_id.eq.${event.brand_id},brand_id.is.null`);
+      if (error) throw error;
+      return (data ?? []).filter(
+        (device) =>
+          (device.preferences as Record<string, unknown> | null)?.[event.event_type] !== false,
+      ) as NativeDevice[];
+    },
+    async done(eventId) {
+      const { data, error } = await supabase
+        .from("push_delivery_log")
+        .select("device_id")
+        .eq("event_id", eventId)
+        .in("status", ["accepted", "disabled"]);
+      if (error) throw error;
+      return new Set((data ?? []).map((row) => row.device_id as string));
+    },
+    async send(event, devices, url) {
+      const messages = devices.map((device) => ({
+        to: device.expo_push_token,
+        sound: "default",
+        priority: "high",
+        channelId: "boutq-updates",
+        title: event.title,
+        body: event.body,
+        data: { ...(event.payload ?? {}), type: event.event_type, url },
+      }));
+      const response = await fetch("https://exp.host/--/api/v2/push/send", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(messages),
+        signal: AbortSignal.timeout(PUSH_TIMEOUT_MS * 2),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.errors?.[0]?.message ?? `Expo ${response.status}`);
+      const tickets = Array.isArray(result.data) ? result.data : [result.data];
+      for (let i = 0; i < devices.length; i += 1) {
+        const ticket = tickets[i] ?? {};
+        const device = devices[i];
+        const disabled = ticket.details?.error === "DeviceNotRegistered";
+        if (disabled)
+          await supabase.from("push_devices").update({ enabled: false }).eq("id", device.id);
+        await supabase.from("push_delivery_log").upsert(
+          {
+            event_id: event.id,
+            device_id: device.id,
+            status: disabled ? "disabled" : ticket.status === "ok" ? "accepted" : "failed",
+            provider_ticket_id: ticket.id ?? null,
+            error_message: ticket.message ?? null,
+          },
+          { onConflict: "event_id,device_id" },
+        );
+      }
+    },
+  },
+  async finish(eventId) {
+    await supabase
+      .from("push_notification_events")
+      .update({ status: "processed", processed_at: new Date().toISOString() })
+      .eq("id", eventId);
+  },
+  async retry(eventId, error, at) {
+    await supabase
+      .from("push_notification_events")
+      .update({ status: "failed", last_error: error, available_at: new Date(at).toISOString() })
+      .eq("id", eventId);
+  },
+};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -100,12 +250,36 @@ async function secretsEqual(left: string, right: string): Promise<boolean> {
   return mismatch === 0;
 }
 
+/**
+ * A person's test from their device's alerts card: a real push through Apple's, Google's or
+ * Mozilla's service to their own subscription, answered with what the push service said.
+ */
+async function testAlert(token: string, test: { endpoint?: unknown; lang?: unknown }) {
+  const { data: auth } = await supabase.auth.getUser(token);
+  if (!auth?.user) return json({ error: "Unauthorized" }, 401);
+  if (!vapid) return json({ outcome: "not_configured", status: null, reason: null });
+  const endpoint = typeof test.endpoint === "string" ? test.endpoint : "";
+  const { data: target } = await supabase
+    .from("web_push_subscriptions")
+    .select("id,endpoint,p256dh,auth")
+    .eq("endpoint", endpoint)
+    .eq("user_id", auth.user.id)
+    .maybeSingle();
+  if (!target) return json({ outcome: "unknown_device", status: null, reason: null });
+  const result = await sendWeb(target as WebTarget, testAlertMessage(test.lang));
+  await markSubscription(target.id, result).catch(() => undefined);
+  return json(result);
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
   const authz = req.headers.get("authorization") ?? "";
   const cronSecretHeader = req.headers.get("x-cron-secret") ?? "";
   const token = authz.toLowerCase().startsWith("bearer ") ? authz.slice(7).trim() : "";
+  const request = (await req.json().catch(() => ({}))) as { test?: Record<string, unknown> };
+  if (request?.test && typeof request.test === "object") return testAlert(token, request.test);
+
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const cronSecret = Deno.env.get("CRON_SECRET") ?? "";
 
@@ -144,101 +318,10 @@ Deno.serve(async (req) => {
     );
   }
 
-  const { data: events, error } = await supabase
-    .from("push_notification_events")
-    .select("*")
-    .in("status", ["pending", "failed"])
-    .lte("available_at", new Date().toISOString())
-    .lt("attempts", 5)
-    .order("created_at")
-    .limit(25);
-  if (error) return json({ error: error.message }, 500);
-
-  let sent = 0;
-  for (const event of events ?? []) {
-    const { data: claimed } = await supabase
-      .from("push_notification_events")
-      .update({ status: "processing", attempts: event.attempts + 1, last_error: null })
-      .eq("id", event.id)
-      .in("status", ["pending", "failed"])
-      .select("id")
-      .maybeSingle();
-    if (!claimed) continue;
-
-    const { data: brand } = await supabase
-      .from("brands")
-      .select("slug")
-      .eq("id", event.brand_id)
-      .single();
-    const { data: devices } = await supabase
-      .from("push_devices")
-      .select("id,expo_push_token,preferences")
-      .eq("enabled", true)
-      .or(`brand_id.eq.${event.brand_id},brand_id.is.null`);
-    const recipients = (devices ?? []).filter((d) => d.preferences?.[event.event_type] !== false);
-    const base = `https://boutq.store/admin/b/${brand?.slug ?? "pura"}`;
-    // The installed admin first: once per event, whatever happens to the merchant app's send.
-    if (event.attempts === 0) sent += await deliverToWeb(event, base);
-    if (!recipients.length) {
-      await supabase
-        .from("push_notification_events")
-        .update({ status: "processed", processed_at: new Date().toISOString() })
-        .eq("id", event.id);
-      continue;
-    }
-
-    const messages = recipients.map((device) => ({
-      to: device.expo_push_token,
-      sound: "default",
-      priority: "high",
-      channelId: "boutq-updates",
-      title: event.title,
-      body: event.body,
-      data: { ...event.payload, type: event.event_type, url: `${base}${event.target_url ?? ""}` },
-    }));
-    try {
-      const response = await fetch("https://exp.host/--/api/v2/push/send", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(messages),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result?.errors?.[0]?.message ?? `Expo ${response.status}`);
-      const tickets = Array.isArray(result.data) ? result.data : [result.data];
-      for (let i = 0; i < recipients.length; i += 1) {
-        const ticket = tickets[i] ?? {};
-        const device = recipients[i];
-        const disabled = ticket.details?.error === "DeviceNotRegistered";
-        if (disabled)
-          await supabase.from("push_devices").update({ enabled: false }).eq("id", device.id);
-        await supabase.from("push_delivery_log").upsert(
-          {
-            event_id: event.id,
-            device_id: device.id,
-            status: disabled ? "disabled" : ticket.status === "ok" ? "accepted" : "failed",
-            provider_ticket_id: ticket.id ?? null,
-            error_message: ticket.message ?? null,
-          },
-          { onConflict: "event_id,device_id" },
-        );
-      }
-      await supabase
-        .from("push_notification_events")
-        .update({ status: "processed", processed_at: new Date().toISOString() })
-        .eq("id", event.id);
-      sent += recipients.length;
-    } catch (cause) {
-      await supabase
-        .from("push_notification_events")
-        .update({
-          status: "failed",
-          last_error: String(cause instanceof Error ? cause.message : cause).slice(0, 800),
-          available_at: new Date(
-            Date.now() + 60_000 * Math.min(30, 2 ** event.attempts),
-          ).toISOString(),
-        })
-        .eq("id", event.id);
-    }
+  try {
+    const { events, sent } = await runQueue(deps);
+    return json({ ok: true, events, sent });
+  } catch (cause) {
+    return json({ error: describeFailure(cause) }, 500);
   }
-  return json({ ok: true, events: events?.length ?? 0, sent });
 });

@@ -18,7 +18,23 @@ const state = vi.hoisted(() => ({
   subscribed: false,
   on: vi.fn(async (_brand: string): Promise<"on" | "blocked"> => "on"),
   off: vi.fn(async () => undefined),
-  test: vi.fn(async (_title: string, _body: string) => undefined),
+  test: vi.fn(
+    async (
+      _lang: string,
+    ): Promise<{ outcome: string; status: number | null; reason: string | null }> => ({
+      outcome: "sent",
+      status: 201,
+      reason: null,
+    }),
+  ),
+  // What the platform knows of the device (`web_push_device_state`), once it has a subscription.
+  platform: {
+    choices: {},
+    gone: false,
+    lastSentAt: null,
+    lastFailedAt: null,
+    lastError: null,
+  } as Record<string, unknown> | null,
   choices: {} as Record<string, unknown>,
   setChoice: vi.fn(async (kind: string, on: boolean) => ({ order_new: true, [kind]: on })),
   modules: { bookings: false } as Record<string, boolean>,
@@ -28,9 +44,18 @@ const webPush = async (importOriginal: () => Promise<object>) => ({
   ...(await importOriginal()),
   thisDevice: () => state.device,
   currentAlertSubscription: async () => (state.subscribed ? { endpoint: "x" } : null),
-  turnOnOrderAlerts: state.on,
-  turnOffOrderAlerts: state.off,
-  showTestAlert: state.test,
+  deviceAlertState: async () =>
+    state.subscribed ? { endpoint: "https://web.push.apple.com/x", state: state.platform } : null,
+  turnOnOrderAlerts: async (brand: string) => {
+    const result = await state.on(brand);
+    if (result === "on") state.subscribed = true;
+    return result;
+  },
+  turnOffOrderAlerts: async () => {
+    await state.off();
+    state.subscribed = false;
+  },
+  sendDeviceTest: state.test,
   deviceAlertChoices: async () => state.choices,
   setDeviceAlertChoice: state.setChoice,
 });
@@ -47,7 +72,8 @@ const storeProfile = () => ({
 });
 vi.mock("../src/hooks/use-store-profile", () => storeProfile());
 vi.mock("@/hooks/use-store-profile", () => storeProfile());
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toasts }));
 
 const { alertsAvailability } = await import("../src/lib/web-push");
 const { OrderAlertsSettings } =
@@ -62,6 +88,13 @@ afterEach(() => {
     standalone: false,
   };
   state.subscribed = false;
+  state.platform = {
+    choices: {},
+    gone: false,
+    lastSentAt: null,
+    lastFailedAt: null,
+    lastError: null,
+  };
   state.choices = {};
   state.modules = { bookings: false };
   vi.clearAllMocks();
@@ -96,7 +129,20 @@ describe("the order alerts card", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Turn on alerts" }));
     await waitFor(() => expect(state.on).toHaveBeenCalledWith("brand-1"));
     fireEvent.click(await screen.findByRole("button", { name: "Send a test" }));
-    expect(state.test).toHaveBeenCalled();
+    await waitFor(() => expect(state.test).toHaveBeenCalledWith("en"));
+    await waitFor(() =>
+      expect(toasts.success).toHaveBeenCalledWith(
+        "Sent through Apple. It shows on this device within seconds.",
+        expect.objectContaining({
+          description: expect.stringContaining("notifications for Boutq"),
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Turn off" }) as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
     await waitFor(() => expect(state.off).toHaveBeenCalled());
     expect(await screen.findByRole("button", { name: "Turn on alerts" })).toBeTruthy();
@@ -127,6 +173,76 @@ describe("the order alerts card", () => {
     state.subscribed = true;
     render(<OrderAlertsSettings />);
     expect(await screen.findByRole("button", { name: "Send a test" })).toBeTruthy();
+  });
+});
+
+describe("what the card says of this device's alerts", () => {
+  const subscribedDevice = () => {
+    Object.defineProperty(window, "Notification", {
+      value: { permission: "granted" },
+      configurable: true,
+    });
+    state.subscribed = true;
+  };
+
+  it("never reads On for a device whose push service dropped it, and offers to turn them on again", async () => {
+    subscribedDevice();
+    state.platform = { ...state.platform, gone: true };
+    render(<OrderAlertsSettings />);
+    expect(await screen.findByText(/Alerts stopped on this device/)).toBeTruthy();
+    expect(screen.queryByText("On")).toBeNull();
+    state.platform = { ...state.platform, gone: false };
+    fireEvent.click(screen.getByRole("button", { name: "Turn on again" }));
+    await waitFor(() => expect(state.on).toHaveBeenCalledWith("brand-1"));
+    expect(await screen.findByRole("button", { name: "Send a test" })).toBeTruthy();
+  });
+
+  it("treats a device the platform does not have as stopped", async () => {
+    subscribedDevice();
+    state.platform = null;
+    render(<OrderAlertsSettings />);
+    expect(await screen.findByRole("button", { name: "Turn on again" })).toBeTruthy();
+  });
+
+  it("says when the last alert went, and through whom", async () => {
+    subscribedDevice();
+    state.platform = { ...state.platform, lastSentAt: "2026-12-04T10:30:00Z" };
+    render(<OrderAlertsSettings />);
+    expect(await screen.findByText(/^Last alert sent through Apple: 4 Dec/)).toBeTruthy();
+  });
+
+  it("says the last alert did not go through, and why", async () => {
+    subscribedDevice();
+    state.platform = {
+      ...state.platform,
+      lastSentAt: "2026-12-03T10:30:00Z",
+      lastFailedAt: "2026-12-04T10:30:00Z",
+      lastError: "403 BadJwtToken",
+    };
+    render(<OrderAlertsSettings />);
+    expect(
+      await screen.findByText(/The last alert did not go through .*403 BadJwtToken/),
+    ).toBeTruthy();
+  });
+
+  it("says what the push service answered a test it refused", async () => {
+    subscribedDevice();
+    state.test.mockResolvedValueOnce({ outcome: "failed", status: 403, reason: "403 BadJwtToken" });
+    render(<OrderAlertsSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send a test" }));
+    await waitFor(() =>
+      expect(toasts.error).toHaveBeenCalledWith("The alert did not go through: 403 BadJwtToken"),
+    );
+  });
+
+  it("turns to stopped when a test finds the push service dropped the device", async () => {
+    subscribedDevice();
+    state.test.mockResolvedValueOnce({ outcome: "gone", status: 410, reason: "410 Unregistered" });
+    render(<OrderAlertsSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send a test" }));
+    // The test marked it gone on the platform.
+    state.platform = { ...state.platform, gone: true };
+    expect(await screen.findByRole("button", { name: "Turn on again" })).toBeTruthy();
   });
 });
 

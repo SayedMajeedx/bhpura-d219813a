@@ -1001,6 +1001,11 @@
       "authenticated": true,
       "reason": "Signed-in person reading their own device's alert choices: only the caller's own subscription"
     },
+    "web_push_device_state(p_endpoint text)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Signed-in person reading their own device's alert state (choices, dropped by its push service, last delivery and failure): only the caller's own subscription"
+    },
     "workshop_suppliers(p_brand uuid)": {
       "anon": false,
       "authenticated": true,
