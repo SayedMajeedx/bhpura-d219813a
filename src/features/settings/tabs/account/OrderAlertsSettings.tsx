@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { BellRing } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,19 +7,28 @@ import { useBrand } from "@/lib/brand-context";
 import { AlertChoices } from "./AlertChoices";
 import {
   alertsAvailability,
-  currentAlertSubscription,
-  showTestAlert,
+  deviceAlertState,
+  sendDeviceTest,
   thisDevice,
   turnOffOrderAlerts,
   turnOnOrderAlerts,
 } from "@/lib/web-push";
+import {
+  alertHealth,
+  alertTime,
+  pushServiceName,
+  type AlertDeviceState,
+  type AlertHealth,
+} from "@/lib/alert-device";
 
-type State = "loading" | "needs-install" | "unsupported" | "blocked" | "off" | "on";
+type State = "loading" | "needs-install" | "unsupported" | "blocked" | "off" | "on" | "stopped";
 
 /**
  * In the account settings: this device's alerts while the app is closed (Web Push,
  * src/lib/web-push.ts), and which kinds it takes (`AlertChoices`). Per device and per person; the
- * sound is the device's own.
+ * sound is the device's own. It says what the platform knows of the device (the push service
+ * dropped it, the last alert did not get through, when the last one went), and its test is a real
+ * alert through Apple's or Google's service, so a device that cannot take alerts never reads "On".
  */
 export function OrderAlertsSettings() {
   const { lang } = useI18n();
@@ -27,19 +36,35 @@ export function OrderAlertsSettings() {
   const brand = useBrand();
   const id = useId();
   const [state, setState] = useState<State>("loading");
+  const [device, setDevice] = useState<{ endpoint: string; state: AlertDeviceState | null }>();
   const [busy, setBusy] = useState(false);
+  const ios = thisDevice().ios;
+
+  const refresh = useCallback(async () => {
+    try {
+      const found = await deviceAlertState();
+      setDevice(found ?? undefined);
+      if (!found) return setState("off");
+      setState(alertHealth(found.state).kind === "stopped" ? "stopped" : "on");
+    } catch {
+      // The platform could not be asked: the browser's subscription is all there is to go on.
+      setState("on");
+    }
+  }, []);
 
   useEffect(() => {
     const availability = alertsAvailability(thisDevice());
     if (availability !== "supported") return setState(availability);
     if (Notification.permission === "denied") return setState("blocked");
-    void currentAlertSubscription().then((sub) => setState(sub ? "on" : "off"));
-  }, []);
+    void refresh();
+  }, [refresh]);
 
   const turnOn = async () => {
     setBusy(true);
     try {
-      setState(await turnOnOrderAlerts(brand.id));
+      const result = await turnOnOrderAlerts(brand.id);
+      if (result === "blocked") setState("blocked");
+      else await refresh();
     } catch {
       toast.error(isAr ? "تعذّر تفعيل التنبيهات على هذا الجهاز" : "Could not turn alerts on here");
     } finally {
@@ -50,9 +75,50 @@ export function OrderAlertsSettings() {
     setBusy(true);
     try {
       await turnOffOrderAlerts();
+      setDevice(undefined);
       setState("off");
     } catch {
       toast.error(isAr ? "تعذّر إيقاف التنبيهات" : "Could not turn alerts off");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const service = device ? pushServiceName(device.endpoint) : null;
+  const test = async () => {
+    setBusy(true);
+    try {
+      const answer = await sendDeviceTest(lang === "ar" ? "ar" : "en");
+      if (answer.outcome === "sent") {
+        toast.success(
+          isAr
+            ? `أُرسل عبر ${service ?? "خدمة التنبيهات"}، ويظهر على هذا الجهاز خلال ثوانٍ.`
+            : `Sent through ${service ?? "the push service"}. It shows on this device within seconds.`,
+          { description: notShowing(isAr, ios), duration: 10_000 },
+        );
+      } else if (answer.outcome === "gone" || answer.outcome === "unknown_device") {
+        setState("stopped");
+        toast.error(
+          isAr
+            ? "خدمة التنبيهات لم تعد تعرف هذا الجهاز، والتفعيل من جديد يعيدها."
+            : "The push service no longer has this device. Turning alerts on again brings them back.",
+        );
+      } else if (answer.outcome === "not_configured") {
+        toast.error(
+          isAr
+            ? "تنبيهات الأجهزة غير مهيأة على الخادم بعد."
+            : "Alerts are not set up on the server yet.",
+        );
+      } else {
+        toast.error(
+          isAr
+            ? `لم يصل التنبيه: ${answer.reason ?? "لا رد"}`
+            : `The alert did not go through: ${answer.reason ?? "no answer"}`,
+        );
+      }
+      await refresh();
+    } catch {
+      toast.error(isAr ? "تعذّر الوصول إلى مُرسل التنبيهات" : "Could not reach the alert sender");
     } finally {
       setBusy(false);
     }
@@ -66,6 +132,9 @@ export function OrderAlertsSettings() {
     blocked: isAr
       ? "التنبيهات محجوبة لـ Boutq في إعدادات المتصفح أو الجهاز."
       : "Notifications are blocked for Boutq in this browser's or device's settings.",
+    stopped: isAr
+      ? "توقفت التنبيهات على هذا الجهاز: خدمة التنبيهات لم تعد تعرفه. التفعيل من جديد يعيدها."
+      : "Alerts stopped on this device: its push service no longer has it. Turning them on again brings them back.",
   };
 
   return (
@@ -83,34 +152,95 @@ export function OrderAlertsSettings() {
           </p>
         </div>
       </div>
-      {note[state] ? <p className="text-xs text-muted-foreground">{note[state]}</p> : null}
-      {state === "off" ? (
+      {note[state] ? (
+        <p
+          className={state === "stopped" ? "text-xs text-warning" : "text-xs text-muted-foreground"}
+        >
+          {note[state]}
+        </p>
+      ) : null}
+      {state === "off" || state === "stopped" ? (
         <Button type="button" size="sm" disabled={busy} onClick={turnOn}>
-          {isAr ? "تفعيل التنبيهات" : "Turn on alerts"}
+          {state === "stopped"
+            ? isAr
+              ? "إعادة التفعيل"
+              : "Turn on again"
+            : isAr
+              ? "تفعيل التنبيهات"
+              : "Turn on alerts"}
         </Button>
       ) : null}
       {state === "on" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-success">{isAr ? "مفعّلة" : "On"}</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              void showTestAlert(
-                isAr ? "تنبيه تجريبي" : "Test alert",
-                isAr ? "هكذا يصلك كل طلب جديد" : "This is how each new order arrives",
-              )
-            }
-          >
-            {isAr ? "تنبيه تجريبي" : "Send a test"}
-          </Button>
-          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={turnOff}>
-            {isAr ? "إيقاف" : "Turn off"}
-          </Button>
-        </div>
+        <>
+          <HealthLine
+            health={alertHealth(device?.state ?? null)}
+            service={service}
+            lang={isAr ? "ar" : "en"}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-success">{isAr ? "مفعّلة" : "On"}</span>
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={test}>
+              {isAr ? "تنبيه تجريبي" : "Send a test"}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={turnOff}>
+              {isAr ? "إيقاف" : "Turn off"}
+            </Button>
+          </div>
+          <AlertChoices brandId={brand.id} isAr={isAr} />
+        </>
       ) : null}
-      {state === "on" ? <AlertChoices brandId={brand.id} isAr={isAr} /> : null}
     </section>
   );
+}
+
+/** Where to look when a test went out and did not show. */
+function notShowing(isAr: boolean, ios: boolean): string {
+  if (ios) {
+    return isAr
+      ? "إذا لم يظهر: الإعدادات ← الإشعارات ← Boutq، أو وضع التركيز يخفيه."
+      : "If it does not show: Settings → Notifications → Boutq, or a Focus mode is hiding it.";
+  }
+  return isAr
+    ? "إذا لم يظهر: إشعارات Boutq موقوفة في إعدادات الجهاز أو المتصفح."
+    : "If it does not show: notifications for Boutq are off in the device's or the browser's settings.";
+}
+
+function HealthLine({
+  health,
+  service,
+  lang,
+}: {
+  health: AlertHealth;
+  service: string | null;
+  lang: "ar" | "en";
+}) {
+  const isAr = lang === "ar";
+  if (health.kind === "failing") {
+    const reason = health.reason ? `: ${health.reason}` : "";
+    return (
+      <p className="text-xs text-warning">
+        {isAr
+          ? `آخر تنبيه لم يصل (${alertTime(health.at, lang)})${reason}. التنبيه التجريبي يعيد المحاولة.`
+          : `The last alert did not go through (${alertTime(health.at, lang)})${reason}. A test tries again.`}
+      </p>
+    );
+  }
+  if (health.kind === "working") {
+    const via = service ? (isAr ? ` عبر ${service}` : ` through ${service}`) : "";
+    return (
+      <p className="text-xs text-muted-foreground">
+        {isAr
+          ? `آخر تنبيه أُرسل${via}: ${alertTime(health.at, lang)}`
+          : `Last alert sent${via}: ${alertTime(health.at, lang)}`}
+      </p>
+    );
+  }
+  if (health.kind === "waiting") {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {isAr ? "لم يُرسل إليه تنبيه بعد." : "No alert sent to it yet."}
+      </p>
+    );
+  }
+  return null;
 }

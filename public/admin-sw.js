@@ -116,19 +116,28 @@ self.addEventListener("push", (event) => {
   } catch {
     // No mark on the icon, and the alert still shows.
   }
+  const data = { url: message.url || "/admin" };
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: message.body || "",
-      // The store's own picture (the push sender's `alertIcon`), only from the media host.
-      icon: storeIcon(message.icon) || "/admin-app/icon-192.png",
-      // Android draws the badge as a white silhouette of its see-through parts: a one-colour mark.
-      badge: "/admin-app/badge-96.png",
-      tag: message.tag || undefined,
-      renotify: Boolean(message.tag),
-      // The phone's own notification sound and vibration: a page cannot play its chime while closed.
-      silent: false,
-      data: { url: message.url || "/admin" },
-    }),
+    (async () => {
+      try {
+        await self.registration.showNotification(title, {
+          body: message.body || "",
+          // The store's own picture (the push sender's `alertIcon`), only from the media host.
+          icon: storeIcon(message.icon) || "/admin-app/icon-192.png",
+          // Android draws the badge as a white silhouette of its see-through parts: a one-colour mark.
+          badge: "/admin-app/badge-96.png",
+          tag: message.tag || undefined,
+          renotify: Boolean(message.tag),
+          // The phone's own notification sound and vibration: a page cannot play its chime while closed.
+          silent: false,
+          data,
+        });
+      } catch {
+        // A browser that refuses one of the options still shows the alert, plainly: a push that
+        // shows nothing is never left (iOS takes the subscription away after a few).
+        await self.registration.showNotification(title, { body: message.body || "", data });
+      }
+    })(),
   );
 });
 

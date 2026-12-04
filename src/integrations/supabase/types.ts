@@ -10232,6 +10232,54 @@ export type Database = {
           },
         ];
       };
+      web_push_deliveries: {
+        Row: {
+          attempts: number;
+          created_at: string;
+          event_id: string;
+          last_error: string | null;
+          last_status: number | null;
+          status: string;
+          subscription_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          attempts?: number;
+          created_at?: string;
+          event_id: string;
+          last_error?: string | null;
+          last_status?: number | null;
+          status: string;
+          subscription_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          attempts?: number;
+          created_at?: string;
+          event_id?: string;
+          last_error?: string | null;
+          last_status?: number | null;
+          status?: string;
+          subscription_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "web_push_deliveries_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "push_notification_events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "web_push_deliveries_subscription_id_fkey";
+            columns: ["subscription_id"];
+            isOneToOne: false;
+            referencedRelation: "web_push_subscriptions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       web_push_subscriptions: {
         Row: {
           auth: string;
@@ -10239,7 +10287,10 @@ export type Database = {
           created_at: string;
           device_name: string | null;
           endpoint: string;
+          gone_at: string | null;
           id: string;
+          last_error: string | null;
+          last_failed_at: string | null;
           last_sent_at: string | null;
           p256dh: string;
           preferences: Json;
@@ -10252,7 +10303,10 @@ export type Database = {
           created_at?: string;
           device_name?: string | null;
           endpoint: string;
+          gone_at?: string | null;
           id?: string;
+          last_error?: string | null;
+          last_failed_at?: string | null;
           last_sent_at?: string | null;
           p256dh: string;
           preferences?: Json;
@@ -10265,7 +10319,10 @@ export type Database = {
           created_at?: string;
           device_name?: string | null;
           endpoint?: string;
+          gone_at?: string | null;
           id?: string;
+          last_error?: string | null;
+          last_failed_at?: string | null;
           last_sent_at?: string | null;
           p256dh?: string;
           preferences?: Json;
@@ -14107,6 +14164,7 @@ export type Database = {
         Returns: undefined;
       };
       web_push_alert_choices: { Args: { p_endpoint: string }; Returns: Json };
+      web_push_device_state: { Args: { p_endpoint: string }; Returns: Json };
       web_push_targets: {
         Args: { p_brand_id: string; p_event_type: string };
         Returns: {

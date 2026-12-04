@@ -1,6 +1,7 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import { readDeviceState, type AlertDeviceState } from "@/lib/alert-device";
 
 /**
  * Push notifications: a brand's customer app devices and marketing campaigns
@@ -132,6 +133,34 @@ export async function fetchAlertChoices(endpoint: string): Promise<Record<string
   const { data, error } = await supabase.rpc("web_push_alert_choices", { p_endpoint: endpoint });
   if (error) throw error;
   return (data as Record<string, unknown> | null) ?? null;
+}
+
+/**
+ * What the platform knows of a device's alerts (its own subscription only): its choices, whether
+ * its push service dropped it, its last delivery and its last failure. Null when it has none.
+ */
+export async function fetchAlertDeviceState(endpoint: string): Promise<AlertDeviceState | null> {
+  const { data, error } = await supabase.rpc("web_push_device_state", { p_endpoint: endpoint });
+  if (error) throw error;
+  return readDeviceState(data);
+}
+
+/** What the push service answered a device's test alert (`send-mobile-push`, `testAlert`). */
+export type AlertTestAnswer = {
+  outcome: "sent" | "gone" | "failed" | "unknown_device" | "not_configured";
+  status: number | null;
+  reason: string | null;
+};
+
+/** A real alert to this device through its push service, sent by the push sender at once. */
+export async function sendAlertTest(endpoint: string, lang: "ar" | "en"): Promise<AlertTestAnswer> {
+  const { data, error } = await supabase.functions.invoke("send-mobile-push", {
+    body: { test: { endpoint, lang } },
+  });
+  if (error) throw error;
+  const answer = (data ?? {}) as Partial<AlertTestAnswer>;
+  if (!answer.outcome) throw new Error("ALERT_TEST_NO_ANSWER");
+  return { outcome: answer.outcome, status: answer.status ?? null, reason: answer.reason ?? null };
 }
 
 /** Saves some of a device's alert choices; the database keeps known kinds only, and answers all. */

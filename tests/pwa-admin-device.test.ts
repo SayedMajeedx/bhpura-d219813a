@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { alertSyncStep, type AlertDevice } from "../src/lib/alert-device";
+import {
+  alertHealth,
+  alertSyncStep,
+  pushServiceName,
+  readDeviceState,
+  type AlertDevice,
+} from "../src/lib/alert-device";
 import {
   isStaleBuildError,
   reloadForNewBuild,
@@ -53,12 +59,73 @@ describe("keeping a device's alerts alive", () => {
     });
   });
 
+  it("takes a new subscription when the push service dropped the one the browser holds", () => {
+    // The sender heard 410 and marked it (it was deleted, and the device gave the same dead one
+    // again the next time it opened, so its alerts looked on and never came).
+    expect(alertSyncStep({ ...base, gone: true })).toEqual({
+      kind: "renew",
+      brandId: "b1",
+      oldEndpoint: device.endpoint,
+    });
+    // Only a subscription the platform has for this person can be marked gone.
+    expect(alertSyncStep({ ...base, known: false, gone: true }).kind).toBe("register");
+  });
+
   it("never takes over another person's device, nor acts without permission or a note", () => {
     expect(alertSyncStep({ ...base, userId: "u2", known: false })).toEqual({ kind: "none" });
     expect(alertSyncStep({ ...base, permission: "denied", endpoint: null })).toEqual({
       kind: "none",
     });
     expect(alertSyncStep({ ...base, remembered: null, known: false })).toEqual({ kind: "none" });
+  });
+});
+
+describe("what the alerts card says of a device", () => {
+  const state = (patch: Record<string, unknown>) =>
+    readDeviceState({ choices: { order_new: true }, gone: false, ...patch });
+
+  it("reads the platform's answer, and nothing for a device it does not have", () => {
+    expect(readDeviceState(null)).toBeNull();
+    expect(state({ last_sent_at: "2026-12-04T10:00:00Z", last_error: "" })).toEqual({
+      choices: { order_new: true },
+      gone: false,
+      lastSentAt: "2026-12-04T10:00:00Z",
+      lastFailedAt: null,
+      lastError: null,
+    });
+  });
+
+  it("is stopped when the platform lost it or its push service dropped it", () => {
+    expect(alertHealth(null)).toEqual({ kind: "stopped" });
+    expect(alertHealth(state({ gone: true, last_sent_at: "2026-12-04T10:00:00Z" }))).toEqual({
+      kind: "stopped",
+    });
+  });
+
+  it("is the latest of its last delivery and its last failure", () => {
+    expect(alertHealth(state({}))).toEqual({ kind: "waiting" });
+    expect(
+      alertHealth(
+        state({ last_sent_at: "2026-12-04T10:00:00Z", last_failed_at: "2026-12-04T09:00:00Z" }),
+      ),
+    ).toEqual({ kind: "working", at: "2026-12-04T10:00:00Z" });
+    expect(
+      alertHealth(
+        state({
+          last_sent_at: "2026-12-04T09:00:00Z",
+          last_failed_at: "2026-12-04T10:00:00Z",
+          last_error: "403 BadJwtToken",
+        }),
+      ),
+    ).toEqual({ kind: "failing", at: "2026-12-04T10:00:00Z", reason: "403 BadJwtToken" });
+  });
+
+  it("names the company whose service carries the alerts", () => {
+    expect(pushServiceName("https://web.push.apple.com/QAbc")).toBe("Apple");
+    expect(pushServiceName("https://fcm.googleapis.com/fcm/send/x")).toBe("Google");
+    expect(pushServiceName("https://updates.push.services.mozilla.com/wpush/v2/x")).toBe("Mozilla");
+    expect(pushServiceName("https://wns2-db5p.notify.windows.com/w/?token=x")).toBe("Microsoft");
+    expect(pushServiceName("not an address")).toBeNull();
   });
 });
 
@@ -150,6 +217,34 @@ describe("the admin's worker", () => {
     });
     expect(worker.shown[0].title).toBe("New order");
     expect(worker.shown[0].options.badge).toBe("/admin-app/badge-96.png");
+  });
+
+  it("still shows the alert, plainly, when the browser refuses one of its options", async () => {
+    const worker = runWorker();
+    const plain: Array<{ title: string; options: Record<string, unknown> }> = [];
+    let first = true;
+    // The stand-in registration, made to refuse the full options once.
+    worker.registration.showNotification = async (
+      title: string,
+      options: Record<string, unknown>,
+    ) => {
+      if (first) {
+        first = false;
+        throw new TypeError("renotify needs a tag");
+      }
+      plain.push({ title, options });
+    };
+    await worker.fire("push", {
+      data: {
+        json: () => ({ title: "New order", body: "PL-01042", url: "/admin/b/pura/orders/1" }),
+      },
+    });
+    expect(plain).toEqual([
+      {
+        title: "New order",
+        options: { body: "PL-01042", data: { url: "/admin/b/pura/orders/1" } },
+      },
+    ]);
   });
 
   it("takes a new subscription when the browser renews one, and tells the open admin", async () => {
