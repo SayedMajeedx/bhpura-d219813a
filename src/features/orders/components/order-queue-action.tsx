@@ -1,3 +1,4 @@
+import { orderHasCustomer, orderHasPayment } from "@/features/orders/lib/workshop-readiness";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { CalendarDays, Check } from "lucide-react";
@@ -342,6 +343,7 @@ export function renderOrderQueueAction(ctx: OrderQueueActionContext, o: Order) {
           brandId={brandId}
           orderId={o.id}
           lines={(o.order_items ?? []).map(orderItemFromRow)}
+          order={{ hasCustomer: orderHasCustomer(o), paid: orderHasPayment(o) }}
           lang={lang === "ar" ? "ar" : "en"}
           className="h-8 text-xs px-3 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-2xs transition dark:bg-purple-700 dark:hover:bg-purple-800"
           title={workshopActionLabels(vocabulary, lang).send}

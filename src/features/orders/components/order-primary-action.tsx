@@ -1,3 +1,4 @@
+import { orderHasCustomer, orderHasPayment } from "@/features/orders/lib/workshop-readiness";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -161,6 +162,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
         brandId={brandId}
         orderId={order.id}
         lines={items}
+        order={{ hasCustomer: orderHasCustomer(order), paid: orderHasPayment(order) }}
         lang={lang === "ar" ? "ar" : "en"}
         className="bg-purple-600 hover:bg-purple-700 text-white font-bold shadow-md transition-transform hover:scale-[1.02] active:scale-95"
         onPlainSend={plainSend}

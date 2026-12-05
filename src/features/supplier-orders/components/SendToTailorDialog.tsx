@@ -1,3 +1,4 @@
+import { measurementGaps } from "@/features/orders/lib/workshop-readiness";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EyeOff, Home, Scissors, Store } from "lucide-react";
@@ -125,6 +126,16 @@ export function SendToTailorDialog({
   const ordersQ = useQuery({ ...supplierOrderQueries.list(brandId), enabled: open && prices });
   const sent = useMemo(() => new Set((sentQ.data ?? []).map((p) => p.orderItemId)), [sentQ.data]);
   const toSend = useMemo(() => linesToSend(lines, sent), [lines, sent]);
+  // A piece made to measure without its required measurements stays here (`measurementGaps`).
+  const gaps = useMemo(() => {
+    const profiles = storeProfile?.fitProfiles ?? [];
+    return new Map(
+      toSend.flatMap((line) => {
+        const missing = measurementGaps(line, profiles);
+        return missing.length ? [[line.id, missing] as const] : [];
+      }),
+    );
+  }, [toSend, storeProfile?.fitProfiles]);
   const [maker, setMaker] = useState<"supplier" | "in_house">("supplier");
   const [form, setForm] = useState<SendForm>({
     vendorId: "",
@@ -186,11 +197,12 @@ export function SendToTailorDialog({
               : prices
                 ? suggestedCost(line, lastPrices, productCost)
                 : "";
-          return [line.id, { send: current?.send ?? true, cost }];
+          const send = gaps.has(line.id) ? false : (current?.send ?? true);
+          return [line.id, { send, cost }];
         }),
       ),
     }));
-  }, [open, toSend, pricesQ.data, catalog.productById, typed, prices]);
+  }, [open, toSend, pricesQ.data, catalog.productById, typed, prices, gaps]);
 
   const problems = tried && maker === "supplier" ? sendProblems(form, { prices }) : [];
   const costProblem = (id: string) => problems.some((p) => typeof p === "object" && p.cost === id);
@@ -436,6 +448,7 @@ export function SendToTailorDialog({
                     onTyped={(id) => setTyped((t) => new Set(t).add(id))}
                     numberFormat={numberFormat}
                     lang={lang}
+                    gaps={gaps}
                   />
                 )}
                 {problems.includes("nothing") && (
@@ -477,7 +490,12 @@ export function SendToTailorDialog({
               {isAr ? "إلغاء" : "Cancel"}
             </Button>
             {maker === "in_house" ? (
-              <Button type="button" onClick={inHouse} disabled={saving} className="gap-1.5">
+              <Button
+                type="button"
+                onClick={inHouse}
+                disabled={saving || gaps.size > 0}
+                className="gap-1.5"
+              >
                 <Home className="h-4 w-4" aria-hidden="true" />
                 {isAr ? "حوّل لورشتنا" : "Move to our workshop"}
               </Button>

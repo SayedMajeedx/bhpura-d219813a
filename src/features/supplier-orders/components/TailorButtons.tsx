@@ -15,6 +15,9 @@ import {
 import type { CustomerLine } from "../lib/customer-pieces";
 import { supplierOrderError } from "../lib/errors";
 import { SendToTailorDialog } from "./SendToTailorDialog";
+import { WorkshopReadinessCheck } from "./WorkshopReadinessCheck";
+import { useAdminStoreProfile } from "@/hooks/use-store-profile";
+import { workshopReadiness } from "@/features/orders/lib/workshop-readiness";
 
 /** Staff who may receive a customer's piece on a tailor's account: they handle orders and costs. */
 function useTracksTailor() {
@@ -35,6 +38,8 @@ function useSendsToWorkshop() {
  * "Send to workshop" on a customer's order: one step (step 2 of `docs/workshop-flow-plan.md`):
  * a supplier and their order, or the store's own workshop, then the job sheet, the supplier's
  * message and telling the customer. Staff who do not handle orders move the stage, as before.
+ * Either way it checks first (`workshopReadiness`): a piece made to measure without its required
+ * measurements waits, and an order with no customer or no payment is said before it goes.
  */
 export function SendToTailorButton({
   brandId,
@@ -48,6 +53,7 @@ export function SendToTailorButton({
   onPrintSheet,
   onTellCustomer,
   title,
+  order,
 }: {
   /** The send's words in this store, as its button says them. */
   title: string;
@@ -63,31 +69,48 @@ export function SendToTailorButton({
   /** Moves the stage alone; `offerTell` when nothing else will offer telling the customer. */
   onPlainSend: (offerTell?: boolean) => Promise<void> | void;
   onSent: () => Promise<void> | void;
+  /** The order's customer and payment, said before it goes (none from a list that lacks them). */
+  order?: { hasCustomer: boolean; paid: boolean } | null;
 }) {
   const sends = useSendsToWorkshop();
-  if (!sends) {
-    return (
-      <Button className={className} onClick={() => onPlainSend(true)}>
+  const { profile: storeProfile } = useAdminStoreProfile(brandId);
+  const [asking, setAsking] = useState(false);
+  const [open, setOpen] = useState(false);
+  const readiness = workshopReadiness(lines, storeProfile?.fitProfiles ?? [], order ?? null, lang);
+  const go = () => (sends ? setOpen(true) : void onPlainSend(true));
+  const press = () =>
+    readiness.blockers.length || readiness.warnings.length ? setAsking(true) : go();
+  return (
+    <>
+      <Button className={className} onClick={press}>
         {children}
       </Button>
-    );
-  }
-  return (
-    <TrackedSend
-      {...{
-        brandId,
-        orderId,
-        lines,
-        lang,
-        className,
-        children,
-        onPlainSend,
-        onSent,
-        onPrintSheet,
-        onTellCustomer,
-        title,
-      }}
-    />
+      <WorkshopReadinessCheck
+        open={asking}
+        onOpenChange={setAsking}
+        readiness={readiness}
+        lang={lang}
+        title={title}
+        onContinue={go}
+      />
+      {sends && open && (
+        <TrackedSend
+          {...{
+            brandId,
+            orderId,
+            lines,
+            lang,
+            onPlainSend,
+            onSent,
+            onPrintSheet,
+            onTellCustomer,
+            title,
+            open,
+            setOpen,
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -96,23 +119,22 @@ function TrackedSend({
   orderId,
   lines,
   lang,
-  className,
-  children,
   onPlainSend,
   onSent,
   onPrintSheet,
   onTellCustomer,
   title,
-}: Parameters<typeof SendToTailorButton>[0]) {
+  open,
+  setOpen,
+}: Omit<Parameters<typeof SendToTailorButton>[0], "children" | "className" | "order"> & {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
   const currency = useStoreCurrency(brandId);
-  const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const slug = useBrandOptional()?.slug;
   return (
     <>
-      <Button className={className} onClick={() => setOpen(true)}>
-        {children}
-      </Button>
       {open && (
         <SendToTailorDialog
           open={open}

@@ -10,7 +10,8 @@ import {
   recalcOrderItem,
 } from "@/features/orders/lib/order-editor";
 import type { Dispatch, SetStateAction } from "react";
-import { lineSupplyFor } from "@/features/orders/lib/line-supply";
+import { lineSupplyFor, supplyNeedsChoice } from "@/features/orders/lib/line-supply";
+import { askLineSupply } from "@/features/orders/components/LineSupplyAsk";
 import type { OrderItem } from "@/features/orders/types";
 import type { OrderDetailData } from "@/features/orders/hooks/use-order-detail-data";
 
@@ -54,7 +55,7 @@ export function useOrderLineActions({
   );
   const axesFor = (product: Parameters<typeof resolveAllVariantAxes>[0]["product"]) =>
     resolveAllVariantAxes({ product, addonDefaults, lang: lang === "ar" ? "ar" : "en" });
-  const handleSelectVariantFromModal = (variant: any, force = false) => {
+  const handleSelectVariantFromModal = async (variant: any, force = false) => {
     const mainStock = Number(variant.stock_main ?? 0);
     const incStock = Number(variant.stock_incubator ?? 0);
     const fallbackStock = Number(variant.stock ?? variant.quantity ?? 0);
@@ -71,15 +72,23 @@ export function useOrderLineActions({
     const isAr = lang === "ar";
     const line = orderLineFromVariant(variant, p, axesFor(p));
     const variantTitle = line.description.replace(/\n/g, " — ");
-    setItems((prev) => [
-      ...prev,
-      newOrderLine(line, lineSupplyFor({ mainStock, partnerStock: incStock, madeToOrder })),
-    ]);
+    setProductSearchOpen(false);
+    setProductSearchQuery("");
+    const stock = { mainStock, partnerStock: incStock, madeToOrder };
+    let location = lineSupplyFor(stock);
+    // No ready piece in the store, and a partner shop's or one made to order would both do: ask.
+    if (supplyNeedsChoice(stock)) {
+      const chosen = await askLineSupply(
+        { name: variantTitle, partnerStock: incStock },
+        "incubator",
+      );
+      if (!chosen) return;
+      location = chosen;
+    }
+    setItems((prev) => [...prev, newOrderLine(line, location)]);
     toast.success(
       isAr ? `تمت إضافة "${variantTitle}" إلى الطلب!` : `Added "${variantTitle}" to order!`,
     );
-    setProductSearchOpen(false);
-    setProductSearchQuery("");
   };
   const [scannerOpen, setScannerOpen] = useState(false);
   const [cameraStreamPromise, setCameraStreamPromise] = useState<Promise<MediaStream> | null>(null);
