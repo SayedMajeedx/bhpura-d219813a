@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/search-terms";
 import { useState, useMemo, useEffect } from "react";
 import { StockMoveTask } from "@/features/incubators/components/StockMoveTask";
 import {
@@ -196,16 +197,16 @@ export function BatchIncubatorTransferModal({
     return groups
       .map((g) => {
         const matchesProduct =
-          g.productName.toLowerCase().includes(q) || g.category.toLowerCase().includes(q);
+          matchesSearch(g.productName, q) || g.category.toLowerCase().includes(q);
         if (matchesProduct) return g;
 
         const filteredRows = g.rows.filter(
           (r) =>
-            r.variantLabel.toLowerCase().includes(q) ||
+            matchesSearch(r.variantLabel, q) ||
             r.sku.toLowerCase().includes(q) ||
             r.barcode.toLowerCase().includes(q) ||
             r.size.toLowerCase().includes(q) ||
-            r.color.toLowerCase().includes(q),
+            matchesSearch(r.color, q),
         );
 
         return filteredRows.length > 0 ? { ...g, rows: filteredRows } : null;

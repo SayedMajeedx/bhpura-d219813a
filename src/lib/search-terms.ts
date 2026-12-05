@@ -18,6 +18,10 @@ const FILTER_SYNTAX = /[%_,()\\"*]/g;
 /** Harakat, tanween, shadda, sukun, superscript alef and the tatweel. */
 const DIACRITICS = /[ً-ٰٟـ]/g;
 
+/** Arabic-Indic and Persian digits: a catalogue stores sizes and codes in Western digits. */
+const EASTERN_DIGITS = /[٠-٩۰-۹]/g;
+const westernDigit = (digit: string) => String(digit.charCodeAt(0) % 16);
+
 /** An alef in any of its forms, anywhere in a word. */
 const ALEF = /[اأإآٱ]/g;
 /** A closing ta marbuta or ha, or a closing ya or alef maqsura. */
@@ -31,6 +35,7 @@ export function searchWords(term: string): string[] {
   const words = term
     .replace(FILTER_SYNTAX, " ")
     .replace(DIACRITICS, "")
+    .replace(EASTERN_DIGITS, westernDigit)
     .split(/\s+/)
     .map((word) => word.trim())
     .filter(Boolean);
@@ -51,4 +56,37 @@ export function searchFilters(term: string, columns: readonly string[]): string[
     const pattern = wordPattern(word);
     return columns.map((column) => `${column}.ilike.${pattern}`).join(",");
   });
+}
+
+/** A word's closing ta marbuta or alef maqsura, before a space, a mark or the end. */
+const CLOSING_TA = /ة(?=$|[^\p{L}\p{N}])/gu;
+const CLOSING_YA = /ى(?=$|[^\p{L}\p{N}])/gu;
+
+/**
+ * Text as a search in the browser compares it (a list the screen already holds: the order
+ * editor's products and customers, the inventory): lower case, no diacritics or tatweel, Western
+ * digits, one alef, and a word's closing ة / ى read as ه / ي. The same reading as `wordPattern`,
+ * for text that is not asked of the database.
+ */
+export function foldSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(DIACRITICS, "")
+    .replace(EASTERN_DIGITS, westernDigit)
+    .replace(ALEF, "ا")
+    .replace(CLOSING_TA, "ه")
+    .replace(CLOSING_YA, "ي");
+}
+
+/**
+ * Whether every word of a search is found in the text, in any order, however its Arabic is
+ * written: "غصن" finds "عباية | غُصن", "غاله" finds "غالة", "٥٤" finds size 54. The admin's
+ * searches once looked for the words exactly as typed, so a product whose name carries a
+ * diacritic could not be found by its name.
+ */
+export function matchesSearch(text: string, query: string): boolean {
+  const words = foldSearchText(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const folded = foldSearchText(text);
+  return words.every((word) => folded.includes(word));
 }

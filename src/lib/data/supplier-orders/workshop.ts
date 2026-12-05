@@ -1,3 +1,4 @@
+import { isRowId } from "@/lib/row-id";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { supplierOrderKeys } from "./index";
@@ -93,6 +94,7 @@ export async function fetchWorkshopSuppliers(brandId: string): Promise<WorkshopS
 }
 
 export async function fetchOrderWorkshopPieces(orderId: string): Promise<WorkshopPiece[]> {
+  if (!isRowId(orderId)) return []; // an order not saved yet has no pieces anywhere
   const { data, error } = await supabase.rpc("order_workshop_pieces", { p_order_id: orderId });
   if (error) throw error;
   return toWorkshopPieces(data);
@@ -109,7 +111,7 @@ export const workshopQueries = {
     queryOptions({
       queryKey: workshopKeys.orderPieces(brandId, orderId),
       queryFn: () => fetchOrderWorkshopPieces(orderId),
-      enabled: Boolean(brandId && orderId),
+      enabled: Boolean(brandId) && isRowId(orderId),
     }),
 };
 

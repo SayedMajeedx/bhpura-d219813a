@@ -7,6 +7,7 @@ import {
   normalizeFitProfiles,
   missingFitFields,
   FIT_PROFILE_FIELDS,
+  measurementsInUnit,
 } from "@/addons/fit-passport/lib/fit-passport";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,6 +97,17 @@ export function ItemTailoringCustomizer({
   const initialUnit: "in" | "cm" =
     existingUnitField === "cm" || passport?.preferred_length_unit === "cm" ? "cm" : "in";
   const [unit, setUnit] = useState<"in" | "cm">(initialUnit);
+
+  /** Switching the unit rewrites what was already typed in it, so 55 in reads 139.7 cm. */
+  const switchUnit = (next: "in" | "cm") => {
+    if (next === unit) return;
+    setUnit(next);
+    const fields = item.custom_field_values ?? [];
+    const typed = fields.some(
+      (f) => f.key.startsWith(`fit_passport_${selectedProfile}_`) && f.value.trim(),
+    );
+    if (typed) onChange({ custom_field_values: measurementsInUnit(fields, next) });
+  };
 
   const getMeasurementVal = (key: string): string => {
     const direct = item.custom_field_values?.find(
@@ -307,7 +319,7 @@ export function ItemTailoringCustomizer({
               <div className="flex items-center rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
                 <button
                   type="button"
-                  onClick={() => setUnit("in")}
+                  onClick={() => switchUnit("in")}
                   className={`rounded-md px-2 py-1 font-semibold transition-colors ${
                     unit === "in"
                       ? "bg-primary text-primary-foreground shadow-2xs"
@@ -318,7 +330,7 @@ export function ItemTailoringCustomizer({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setUnit("cm")}
+                  onClick={() => switchUnit("cm")}
                   className={`rounded-md px-2 py-1 font-semibold transition-colors ${
                     unit === "cm"
                       ? "bg-primary text-primary-foreground shadow-2xs"

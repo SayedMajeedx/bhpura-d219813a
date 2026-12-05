@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/search-terms";
 import { isMarketingEligible } from "@/lib/marketing-eligibility";
 import type { CampaignSegment, Customer } from "@/features/campaigns/lib/campaign-shared";
 
@@ -25,7 +26,7 @@ export function filterAudience<T extends Customer>(
 
   if (!q) return segmentFiltered;
   return segmentFiltered.filter(
-    (c) => c.name.toLowerCase().includes(q) || (c.phone ?? "").toLowerCase().includes(q),
+    (c) => matchesSearch(c.name, q) || (c.phone ?? "").toLowerCase().includes(q),
   );
 }
 

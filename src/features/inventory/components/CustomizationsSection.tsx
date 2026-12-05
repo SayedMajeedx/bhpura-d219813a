@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/search-terms";
 import { useState, useMemo } from "react";
 import { useStoreCurrency } from "@/hooks/use-store-currency";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,7 @@ export function CustomizationsSection({
     const q = productSearch.toLowerCase().trim();
     return products.filter(
       (p) =>
-        (p.name && p.name.toLowerCase().includes(q)) ||
+        (p.name && matchesSearch(p.name, q)) ||
         (p.category && p.category.toLowerCase().includes(q)),
     );
   }, [products, productSearch]);
@@ -64,7 +65,7 @@ export function CustomizationsSection({
     const q = editSearch.toLowerCase().trim();
     return products.filter(
       (p) =>
-        (p.name && p.name.toLowerCase().includes(q)) ||
+        (p.name && matchesSearch(p.name, q)) ||
         (p.category && p.category.toLowerCase().includes(q)),
     );
   }, [products, editSearch]);

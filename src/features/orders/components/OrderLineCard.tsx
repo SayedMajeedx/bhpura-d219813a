@@ -1,8 +1,6 @@
-import { AddonSlot } from "@/components/addons/AddonSlot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -16,14 +14,16 @@ import { useT, useI18n } from "@/lib/i18n";
 import { useProfileOptional } from "@/lib/profile-context";
 import { useAdminStoreProfile } from "@/hooks/use-store-profile";
 import { useVocabulary } from "@/hooks/use-vocabulary";
-import type { variantAxisDefaultsFrom } from "@/lib/addons/addon-registry";
+import { resolveAllVariantAxes, type variantAxisDefaultsFrom } from "@/lib/addons/addon-registry";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { leavingTailoringLosesWork, readyPiecePatch } from "@/features/orders/lib/line-supply";
 import { useCustomerFitPassport } from "@/features/orders/hooks/use-customer-fit-passport";
 import { useId, type Dispatch, type SetStateAction } from "react";
 import type { OrderItem } from "@/features/orders/types";
 import type { OrderDetailData } from "@/features/orders/hooks/use-order-detail-data";
 
 import { OrderItemEditDialog } from "@/features/orders/components/OrderItemEditDialog";
-import { isTailoredLine } from "@/features/orders/lib/order-editor";
+import { isTailoredLine, orderLineFromVariant } from "@/features/orders/lib/order-editor";
 import { orderLineName, serviceLengthLabel } from "@/lib/order-line-name";
 import { LineThumbnail } from "@/features/orders/components/LineThumbnail";
 import { LineSpecsSummary } from "@/features/orders/components/LineSpecsSummary";
@@ -36,7 +36,6 @@ export function OrderLineCard({
   customQ,
   customerPassportQ,
   editingItemSheetIdx,
-  editingItems,
   idx,
   isReadOnly = false,
   it,
@@ -63,7 +62,6 @@ export function OrderLineCard({
   customQ: OrderDetailData["customQ"];
   customerPassportQ: ReturnType<typeof useCustomerFitPassport>;
   editingItemSheetIdx: number | null;
-  editingItems: Record<number, boolean>;
   idx: number;
   /** View mode: the line's edit and remove buttons are left out, not shown greyed. */
   isReadOnly?: boolean;
@@ -121,6 +119,29 @@ export function OrderLineCard({
   const title = orderLineName({ ...it, product }, isAr ? "ar" : "en");
   const length = appointment ? serviceLengthLabel(variant, isAr ? "ar" : "en") : null;
   const tailored = !appointment && isTailoredLine(it);
+  // Made to order back to a ready piece: its catalogue size and text come back, and what was
+  // typed for the workshop comes off (asking first).
+  const chooseSupply = async (location: NonNullable<OrderItem["location"]>) => {
+    if (location === "custom") return updateItem(idx, { location });
+    if (it.location === "custom" && leavingTailoringLosesWork(it)) {
+      const ok = await confirmDialog({
+        title: isAr ? "تحويلها لقطعة جاهزة؟" : "Make it a ready piece?",
+        description: isAr
+          ? "تُحذف مقاسات القطعة وملاحظات الورشة من هذا البند، ويرجع مقاسها من المخزون."
+          : "The piece's measurements and notes for the workshop come off this line, and it takes its stock size back.",
+        confirmLabel: isAr ? "تحويل" : "Make it ready",
+      });
+      if (!ok) return;
+    }
+    const variantLine = variant
+      ? orderLineFromVariant(
+          variant,
+          product,
+          resolveAllVariantAxes({ product, addonDefaults, lang: isAr ? "ar" : "en" }),
+        )
+      : null;
+    updateItem(idx, readyPiecePatch(it, location, variantLine));
+  };
   return (
     <div
       key={idx}
@@ -235,26 +256,10 @@ export function OrderLineCard({
           </Select>
         </div>
         <div className="sm:col-span-3">
-          <Label
-            htmlFor={`${fieldId}-description`}
-            className="text-xs text-muted-foreground mb-1 block"
-          >
-            {t("orderDetail.description")}
-          </Label>
-          {editingItems[idx] ? (
-            <Textarea
-              id={`${fieldId}-description`}
-              rows={2}
-              value={it.description}
-              placeholder={isAr ? "اكتب اسم أو وصف البند المخصص..." : "Enter item description..."}
-              onChange={(e) => updateItem(idx, { description: e.target.value })}
-              className="text-xs leading-snug rounded-xl resize-none"
-            />
-          ) : (
-            <div className="text-xs font-medium text-foreground bg-muted/20 border border-border-subtle rounded-lg p-2.5 min-h-[42px] flex items-center">
-              {title || (isAr ? "لا يوجد وصف إضافي" : "No additional description")}
-            </div>
-          )}
+          <p className="text-xs text-muted-foreground mb-1">{t("orderDetail.description")}</p>
+          <div className="text-xs font-medium text-foreground bg-muted/20 border border-border-subtle rounded-lg p-2.5 min-h-[42px] flex items-center">
+            {title || (isAr ? "لا يوجد وصف إضافي" : "No additional description")}
+          </div>
         </div>
         {/* Three of the twelve columns (the row used eleven): the stepper's two buttons and its
             number did not fit in two on a laptop, and the card cut them off. */}
@@ -296,23 +301,10 @@ export function OrderLineCard({
           </div>
         </div>
         <div className="sm:col-span-3">
-          <Label htmlFor={`${fieldId}-price`} className="text-xs text-muted-foreground mb-1 block">
-            {t("orderDetail.unitPrice")}
-          </Label>
-          {editingItems[idx] ? (
-            <Input
-              id={`${fieldId}-price`}
-              type="number"
-              step="0.001"
-              value={it.unit_price}
-              onChange={(e) => updateItem(idx, { unit_price: Number(e.target.value) })}
-              className="h-9 text-xs font-bold rounded-xl"
-            />
-          ) : (
-            <div className="text-xs font-bold text-foreground bg-muted/20 border border-border-subtle rounded-lg p-2.5 min-h-[42px] flex items-center">
-              {formatMoney(it.unit_price, currency, isAr ? "ar" : "en")}
-            </div>
-          )}
+          <p className="text-xs text-muted-foreground mb-1">{t("orderDetail.unitPrice")}</p>
+          <div className="text-xs font-bold text-foreground bg-muted/20 border border-border-subtle rounded-lg p-2.5 min-h-[42px] flex items-center">
+            {formatMoney(it.unit_price, currency, isAr ? "ar" : "en")}
+          </div>
           {Number(it.original_price ?? (variant as any)?.original_price ?? 0) >
             Number(it.unit_price) && (
             <p className="mt-1 text-xs text-muted-foreground">
@@ -334,9 +326,7 @@ export function OrderLineCard({
       </div>
 
       {/* Custom Item / Specifications */}
-      {tailored ||
-      (it.custom_field_values && it.custom_field_values.length > 0) ||
-      editingItems[idx] ? (
+      {tailored || (it.custom_field_values && it.custom_field_values.length > 0) ? (
         <div className="space-y-2">
           {tailored && !it.variant_id && (
             <div className="rounded-lg border border-primary/20 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary flex flex-wrap items-center justify-between gap-2">
@@ -373,33 +363,16 @@ export function OrderLineCard({
             </div>
           )}
 
-          {editingItems[idx] ? (
-            storeProfile.modules.made_to_order ? (
-              <AddonSlot
-                placement="admin.order.itemPanel"
-                props={{
-                  item: it,
-                  isAr,
-                  passport: customerPassportQ.data,
-                  productCategory: product?.category,
-                  productName: product?.name,
-                  fitPassportEnabled: storeProfile.modules.fit_passport,
-                  onChange: (patch: any) => updateItem(idx, patch),
-                }}
-              />
-            ) : null
-          ) : (
-            <LineSpecsSummary
-              it={it}
-              product={product}
-              addonDefaults={addonDefaults}
-              length={length}
-              appointment={appointment}
-              madeToOrderModule={Boolean(storeProfile.modules.made_to_order)}
-              lang={isAr ? "ar" : "en"}
-              vocabulary={vocabulary}
-            />
-          )}
+          <LineSpecsSummary
+            it={it}
+            product={product}
+            addonDefaults={addonDefaults}
+            length={length}
+            appointment={appointment}
+            madeToOrderModule={Boolean(storeProfile.modules.made_to_order)}
+            lang={isAr ? "ar" : "en"}
+            vocabulary={vocabulary}
+          />
         </div>
       ) : null}
 
@@ -412,7 +385,7 @@ export function OrderLineCard({
           isReadOnly={isReadOnly}
           lang={isAr ? "ar" : "en"}
           vocabulary={vocabulary}
-          onChoose={(location) => updateItem(idx, { location })}
+          onChoose={(location) => void chooseSupply(location)}
           onOpenEditor={() => setEditingItemSheetIdx(idx)}
         />
       )}
@@ -490,6 +463,7 @@ export function OrderLineCard({
         pickVariant={pickVariant}
         product={product}
         productsQ={productsQ}
+        restoreItem={(item) => setItems((prev) => prev.map((x, i) => (i === idx ? item : x)))}
         setEditingItemSheetIdx={setEditingItemSheetIdx}
         storeProfile={storeProfile}
         t={t}

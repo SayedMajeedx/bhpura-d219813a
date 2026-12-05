@@ -1,3 +1,4 @@
+import { isSavedOrderId } from "@/features/orders/lib/order-editor";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,6 +59,7 @@ export function useOrderDetailData({
   }, [qc, brandId, id, isCourier, canSend]);
 
   useEffect(() => {
+    if (!isSavedOrderId(id)) return; // a new order has no row to listen to yet
     const channel = supabase
       .channel(`order-detail-${id}`)
       .on(

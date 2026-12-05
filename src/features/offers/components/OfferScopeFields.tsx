@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/search-terms";
 import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -53,7 +54,7 @@ export function OfferScopeFields({
     const term = search.trim().toLowerCase();
     const held = partner ? new Set(partner.productIds) : null;
     const list = products.filter(
-      (p) => (!held || held.has(p.id)) && (!term || p.name.toLowerCase().includes(term)),
+      (p) => (!held || held.has(p.id)) && (!term || matchesSearch(p.name, term)),
     );
     // The chosen ones first, so a long catalogue never hides what the offer already names.
     return [...list].sort(

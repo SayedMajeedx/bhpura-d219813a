@@ -467,3 +467,38 @@ export function lengthUnitLabel(unit: "in" | "cm", lang: "ar" | "en"): string {
   if (lang === "ar") return unit === "cm" ? "سم" : "إنش";
   return unit;
 }
+
+/** A length written in one unit, in the other, to a tenth: 56 in is 142.2 cm, and back to 56. */
+export function convertLength(value: number, from: FitUnit, to: FitUnit): number {
+  if (from === to) return value;
+  const converted = to === "cm" ? value * CM_PER_INCH : value / CM_PER_INCH;
+  return Math.round(converted * 10) / 10;
+}
+
+const PASSPORT_BOOKKEEPING = new Set([
+  "fit_passport_profile",
+  "fit_passport_unit",
+  "fit_passport_version",
+]);
+const WRITTEN_LENGTH = /^\s*(\d+(?:\.\d+)?)\s*(in|cm)?\s*$/i;
+
+/**
+ * An order line's measurements rewritten in another unit ("55 in" becomes "139.7 cm") with its
+ * unit field following. The admin's in / cm switch once changed only the word beside the field,
+ * so "55" typed in inches went to the workshop as 55 cm. A value that is not a length is kept.
+ */
+export function measurementsInUnit<F extends { key: string; value: string }>(
+  fields: readonly F[],
+  to: FitUnit,
+): F[] {
+  const written = fields.find((f) => f.key === "fit_passport_unit")?.value;
+  const lineUnit: FitUnit = written === "cm" ? "cm" : "in";
+  return fields.map((field) => {
+    if (field.key === "fit_passport_unit") return { ...field, value: to };
+    if (!field.key.startsWith("fit_passport_") || PASSPORT_BOOKKEEPING.has(field.key)) return field;
+    const match = WRITTEN_LENGTH.exec(String(field.value ?? ""));
+    if (!match) return field;
+    const from = (match[2]?.toLowerCase() as FitUnit | undefined) ?? lineUnit;
+    return { ...field, value: `${convertLength(Number(match[1]), from, to)} ${to}` };
+  });
+}

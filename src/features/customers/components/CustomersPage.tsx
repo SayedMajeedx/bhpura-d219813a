@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/search-terms";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -140,19 +141,17 @@ export function CustomersPage({ slug }: { slug: string }) {
     const customerRegion = defaultAddress?.region || customer.region || customer.city || "";
     const stats = customerCrmStats.get(customer.id);
 
-    const matchesSearch =
+    const found =
       !normalizedSearch ||
       [customer.name, customer.phone, customer.email].some((value) =>
-        String(value ?? "")
-          .toLowerCase()
-          .includes(normalizedSearch),
+        matchesSearch(String(value ?? ""), normalizedSearch),
       );
 
     const matchesRegion = regionFilter === "all" || customerRegion === regionFilter;
 
     const matchesScope = segmentScope === "all" || customerGroup(stats) === segmentScope;
 
-    return matchesSearch && matchesRegion && matchesScope;
+    return found && matchesRegion && matchesScope;
   });
 
   const filteredCustomers = sortCustomers(matchingCustomers, sort, customerCrmStats);
