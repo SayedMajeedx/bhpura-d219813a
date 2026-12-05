@@ -1,5 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Telling the customer that work on a made-to-order piece has started: the message, when the
@@ -219,7 +220,7 @@ describe("right after sending the piece to the workshop", () => {
 
   it("the confirmation offers to tell the customer", async () => {
     const tell = vi.fn();
-    render(<>{primary(tell)}</>);
+    render(<QueryClientProvider client={new QueryClient()}>{primary(tell)}</QueryClientProvider>);
     fireEvent.click(screen.getByRole("button", { name: /send to/i }));
 
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
@@ -235,7 +236,9 @@ describe("right after sending the piece to the workshop", () => {
   });
 
   it("the confirmation is plain when the customer cannot be reached", async () => {
-    render(<>{primary(undefined)}</>);
+    render(
+      <QueryClientProvider client={new QueryClient()}>{primary(undefined)}</QueryClientProvider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: /send to/i }));
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
     expect(mocks.toastSuccess.mock.calls[0][1]).toBeUndefined();

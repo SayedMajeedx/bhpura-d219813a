@@ -67,7 +67,7 @@ export type WorkshopReadiness = {
   /** Pieces that cannot be made yet: each with the measurements it lacks. Sending waits. */
   blockers: Array<{ lineId: string | null; name: string; gaps: MeasurementGap[] }>;
   /** What staff should know before sending, and may send past. */
-  warnings: Array<"no_customer" | "unpaid">;
+  warnings: Array<"no_customer" | "unconfirmed" | "unpaid">;
 };
 
 /**
@@ -80,7 +80,12 @@ export type WorkshopReadiness = {
 export function workshopReadiness(
   lines: readonly ReadinessLine[],
   profiles: readonly FitProfileDefinition[],
-  order: { hasCustomer: boolean; paid: boolean } | null,
+  order: {
+    hasCustomer: boolean;
+    paid: boolean;
+    /** Whether the customer confirmed the measurements; unknown (left out) says nothing. */
+    confirmed?: boolean;
+  } | null,
   lang: "ar" | "en",
 ): WorkshopReadiness {
   const blockers = lines.flatMap((line) => {
@@ -89,6 +94,7 @@ export function workshopReadiness(
   });
   const warnings: WorkshopReadiness["warnings"] = [];
   if (order && !order.hasCustomer) warnings.push("no_customer");
+  if (order?.confirmed === false) warnings.push("unconfirmed");
   if (order && !order.paid) warnings.push("unpaid");
   return { blockers, warnings };
 }
