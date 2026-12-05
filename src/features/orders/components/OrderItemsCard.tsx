@@ -1,3 +1,4 @@
+import { LineSupplyAskHost } from "@/features/orders/components/LineSupplyAsk";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Plus, Search, ScanLine } from "lucide-react";
@@ -141,6 +142,7 @@ export function OrderItemsCard({
         onDetected={handleScanned}
         cameraStreamPromise={cameraStreamPromise}
       />
+      <LineSupplyAskHost lang={lang === "ar" ? "ar" : "en"} vocabulary={vocabulary} />
     </Card>
   );
 }

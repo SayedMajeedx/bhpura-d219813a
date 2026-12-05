@@ -1,3 +1,4 @@
+import { gapWords, measurementGaps } from "@/features/orders/lib/workshop-readiness";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -81,6 +82,8 @@ export function OrderLineCard({
 }) {
   // Each line's labels name its own fields (an order has several lines).
   const fieldId = useId();
+  // What a piece made to measure still lacks of the store's required measurements.
+  const gaps = measurementGaps(it, storeProfile.fitProfiles ?? []);
   // What a piece cost the store is for staff who may see its finances.
   // Without a profile (none loaded) the figures stay hidden.
   const canViewFinancials = useProfileOptional()?.canViewFinancials ?? false;
@@ -373,6 +376,30 @@ export function OrderLineCard({
             lang={isAr ? "ar" : "en"}
             vocabulary={vocabulary}
           />
+          {gaps.length > 0 && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs"
+            >
+              <span className="min-w-0">
+                <span className="font-semibold">
+                  {isAr ? "مقاسات مطلوبة ناقصة: " : "Required measurements missing: "}
+                </span>
+                {gapWords(gaps, isAr ? "ar" : "en")}
+              </span>
+              {!isReadOnly && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8"
+                  onClick={() => setEditingItemSheetIdx(idx)}
+                >
+                  {isAr ? "أكمل المقاسات" : "Complete measurements"}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       ) : null}
 

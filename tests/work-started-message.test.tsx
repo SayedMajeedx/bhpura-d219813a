@@ -24,6 +24,12 @@ vi.mock("@/lib/data/orders", () => ordersData);
 const activityLogsData = vi.hoisted(() => ({ invalidateActivityLogs: vi.fn() }));
 vi.mock("../src/lib/data/activity-logs", () => activityLogsData);
 vi.mock("@/lib/data/activity-logs", () => activityLogsData);
+// The store's measurement profiles, read before "Send to workshop" checks a piece: none here.
+const storeProfile = vi.hoisted(() => ({
+  useAdminStoreProfile: () => ({ profile: { fitProfiles: [], modules: {} } }),
+}));
+vi.mock("../src/hooks/use-store-profile", () => storeProfile);
+vi.mock("@/hooks/use-store-profile", () => storeProfile);
 
 import { workStartedMessage } from "../src/features/orders/lib/stage-messages";
 import { createOrderDocumentActions } from "../src/features/orders/actions/order-document-actions";

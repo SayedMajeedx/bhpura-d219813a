@@ -4,12 +4,14 @@ import { Input } from "@/components/ui/input";
 import type { OrderNumberFormat } from "@/lib/order-number";
 import { customerOrderName, type SendForm, type SendGroup } from "../lib/customer-pieces";
 import { piecesLabel } from "../lib/order-state";
+import { gapWords, type MeasurementGap } from "@/features/orders/lib/workshop-readiness";
 
 type Line = { id: string; description: string; quantity: number };
 
 /**
  * The pieces a send may take, each ticked or not, under its order's number when several orders
- * go at once, with this time's cost beside each for staff who price them (`prices`).
+ * go at once, with this time's cost beside each for staff who price them (`prices`). A piece made
+ * to measure without its required measurements (`gaps`) cannot be ticked, and says what it lacks.
  */
 export function SendPiecesList({
   lines,
@@ -21,6 +23,7 @@ export function SendPiecesList({
   onTyped,
   numberFormat,
   lang,
+  gaps,
 }: {
   lines: readonly Line[];
   groups: readonly SendGroup[];
@@ -31,12 +34,15 @@ export function SendPiecesList({
   onTyped: (lineId: string) => void;
   numberFormat: OrderNumberFormat | null | undefined;
   lang: "ar" | "en";
+  /** Each piece's missing required measurements, by its line id. */
+  gaps?: ReadonlyMap<string, readonly MeasurementGap[]>;
 }) {
   const isAr = lang === "ar";
   return (
     <>
       {lines.map((line, index) => {
-        const piece = form.pieces[line.id] ?? { send: true, cost: "" };
+        const missing = gaps?.get(line.id) ?? [];
+        const piece = form.pieces[line.id] ?? { send: missing.length === 0, cost: "" };
         // Several orders at once: each order's pieces under its number.
         const group = groups.find((g) => g.lines.some((l) => l.id === line.id));
         const firstOfGroup =
@@ -53,6 +59,7 @@ export function SendPiecesList({
             <div className="flex min-w-0 items-center gap-3 rounded-lg border border-border-subtle p-2.5">
               <Checkbox
                 checked={piece.send}
+                disabled={missing.length > 0}
                 onCheckedChange={(checked) =>
                   setForm((f) => ({
                     ...f,
@@ -69,6 +76,12 @@ export function SendPiecesList({
                   {line.description}
                 </p>
                 <p className="text-xs text-muted-foreground">{piecesLabel(line.quantity, lang)}</p>
+                {missing.length > 0 && (
+                  <p className="text-xs text-destructive">
+                    {isAr ? "ناقص: " : "Missing: "}
+                    {gapWords(missing, lang)}
+                  </p>
+                )}
               </div>
               {prices && (
                 <Input

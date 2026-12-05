@@ -20,6 +20,24 @@ export function lineSupplyFor({
   return madeToOrder ? "custom" : "main";
 }
 
+/**
+ * Whether adding a piece must ask where it comes from: the store has none ready, and it could
+ * equally be a partner shop's piece or made to order. A silent guess sent Sabeeka 53 to the
+ * partner shop on a customer's tailored order (the review of 2026-12-05). With one way only, or
+ * stock in the store, it takes `lineSupplyFor`'s answer and staff change it on the line.
+ */
+export function supplyNeedsChoice({
+  mainStock,
+  partnerStock,
+  madeToOrder,
+}: {
+  mainStock: number;
+  partnerStock: number;
+  madeToOrder: boolean;
+}): boolean {
+  return mainStock <= 0 && partnerStock > 0 && madeToOrder;
+}
+
 type SupplyLine = {
   location?: "main" | "incubator" | "custom" | null;
   description: string;
