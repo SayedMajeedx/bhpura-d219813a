@@ -7,6 +7,10 @@ const WARNING_WORDS = {
     ar: "الطلب بدون عميل: لن يُعرف لمن القطعة حين تجهز.",
     en: "The order has no customer: nobody to hand the piece to when it is ready.",
   },
+  unconfirmed: {
+    ar: "لم يؤكد العميل المقاسات بعد: أرسلها له من «تأكيد العميل للمقاسات».",
+    en: "The customer has not confirmed the measurements yet: send them from Customer's confirmation.",
+  },
   unpaid: {
     ar: "لم يُسجَّل أي دفع على الطلب بعد.",
     en: "No payment is recorded on this order yet.",

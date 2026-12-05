@@ -17,7 +17,12 @@ import { supplierOrderError } from "../lib/errors";
 import { SendToTailorDialog } from "./SendToTailorDialog";
 import { WorkshopReadinessCheck } from "./WorkshopReadinessCheck";
 import { useAdminStoreProfile } from "@/hooks/use-store-profile";
-import { workshopReadiness } from "@/features/orders/lib/workshop-readiness";
+import {
+  workshopReadiness,
+  type WorkshopReadiness,
+} from "@/features/orders/lib/workshop-readiness";
+import { confirmationState, piecesToConfirm } from "@/features/orders/lib/measurement-confirm";
+import { activityLogsQueries } from "@/lib/data/activity-logs";
 
 /** Staff who may receive a customer's piece on a tailor's account: they handle orders and costs. */
 function useTracksTailor() {
@@ -73,13 +78,45 @@ export function SendToTailorButton({
   order?: { hasCustomer: boolean; paid: boolean } | null;
 }) {
   const sends = useSendsToWorkshop();
+  const qc = useQueryClient();
   const { profile: storeProfile } = useAdminStoreProfile(brandId);
   const [asking, setAsking] = useState(false);
   const [open, setOpen] = useState(false);
-  const readiness = workshopReadiness(lines, storeProfile?.fitProfiles ?? [], order ?? null, lang);
+  const [readiness, setReadiness] = useState<WorkshopReadiness>({ blockers: [], warnings: [] });
   const go = () => (sends ? setOpen(true) : void onPlainSend(true));
-  const press = () =>
-    readiness.blockers.length || readiness.warnings.length ? setAsking(true) : go();
+  /** Whether the customer confirmed the measurements, read from the order's activity when pressed. */
+  const confirmed = async (): Promise<boolean | undefined> => {
+    if (!order || piecesToConfirm(lines).length === 0) return undefined;
+    try {
+      const logs = await qc.fetchQuery({
+        ...activityLogsQueries.forOrder(brandId, orderId),
+        staleTime: 15_000,
+      });
+      return confirmationState(logs, lines).state === "confirmed";
+    } catch {
+      return undefined; // unknown: said nothing rather than a warning that may be wrong
+    }
+  };
+  const decide = (confirmedNow: boolean | undefined) => {
+    const now = workshopReadiness(
+      lines,
+      storeProfile?.fitProfiles ?? [],
+      order ? { ...order, confirmed: confirmedNow } : null,
+      lang,
+    );
+    setReadiness(now);
+    if (now.blockers.length || now.warnings.length) setAsking(true);
+    else go();
+  };
+  // A piece that cannot be made is said at once; the customer's yes is asked only when it counts.
+  const press = () => {
+    const blocked = workshopReadiness(lines, storeProfile?.fitProfiles ?? [], null, lang);
+    if (blocked.blockers.length || !order || piecesToConfirm(lines).length === 0) {
+      decide(undefined);
+      return;
+    }
+    void confirmed().then(decide);
+  };
   return (
     <>
       <Button className={className} onClick={press}>

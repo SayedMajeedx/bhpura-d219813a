@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { OrderAlterationsCard } from "./OrderAlterationsCard";
 import { OrderPieceChangesCard } from "./OrderPieceChangesCard";
+import { MeasurementConfirmCard, type ConfirmOrder } from "./MeasurementConfirmCard";
 
 /**
  * The order's workshop cards, outside the editor's fieldset so they work in view mode: changes
@@ -9,12 +10,21 @@ import { OrderPieceChangesCard } from "./OrderPieceChangesCard";
  */
 export function OrderWorkshopCards(
   props: ComponentProps<typeof OrderAlterationsCard> & {
-    order: ComponentProps<typeof OrderPieceChangesCard>["order"];
+    order: ComponentProps<typeof OrderPieceChangesCard>["order"] & ConfirmOrder;
   },
 ) {
   const storeName = (props.settings?.business_name ?? "").trim() || props.storeName;
   return (
     <>
+      <MeasurementConfirmCard
+        brandId={props.brandId}
+        order={props.order}
+        items={props.items}
+        products={props.products}
+        unsaved={props.unsaved}
+        storeName={storeName}
+        lang={props.lang}
+      />
       <OrderPieceChangesCard
         brandId={props.brandId}
         order={props.order}
