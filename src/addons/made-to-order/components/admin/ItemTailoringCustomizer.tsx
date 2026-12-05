@@ -8,7 +8,14 @@ import {
   missingFitFields,
   FIT_PROFILE_FIELDS,
   measurementsInUnit,
+  passportTitle,
+  lengthUnitLabel,
 } from "@/addons/fit-passport/lib/fit-passport";
+import { GarmentMeasureDiagram } from "@/addons/size-guides/components/storefront/size-guide/GarmentMeasureDiagram";
+import { appliedPassportVersion } from "@/addons/made-to-order/lib/tailored-piece";
+import { TailoredPieceDetails } from "./TailoredPieceDetails";
+import { PassportSaveBack } from "./PassportSaveBack";
+import { TailoredReadyDay } from "./TailoredReadyDay";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,6 +69,12 @@ export interface ItemTailoringCustomizerProps {
   productCategory?: string | null;
   productName?: string | null;
   fitPassportEnabled?: boolean;
+  /** The product's colours (every size's, sold out or not), offered for the piece. */
+  colours?: string[];
+  /** The product's own fields: its choices (a closure) are offered for the piece. */
+  productFields?: unknown;
+  /** The order's customer: their measurements can be kept from this piece. */
+  customerId?: string | null;
   onChange: (patch: Partial<ItemTailoringData>) => void;
 }
 
@@ -72,8 +85,12 @@ export function ItemTailoringCustomizer({
   productCategory,
   productName,
   fitPassportEnabled = true,
+  colours = [],
+  productFields,
+  customerId,
   onChange,
 }: ItemTailoringCustomizerProps) {
+  const [showGuide, setShowGuide] = useState(false);
   const brand = useBrand();
   const { profile: storeProfile } = useAdminStoreProfile(brand?.id);
   const fitProfiles = resolveFitProfiles(storeProfile?.fitProfiles);
@@ -224,9 +241,9 @@ export function ItemTailoringCustomizer({
     toast.success(isAr ? "تم تطبيق مقاسات العميل المحفوظة" : "Customer Fit Passport applied");
   };
 
-  const hasAppliedPassport = (item.custom_field_values ?? []).some((f) =>
-    f.key.startsWith(`fit_passport_${selectedProfile}_`),
-  );
+  // Only once the customer's saved measurements were applied (they carry their version): it
+  // once read "Applied" as soon as a measurement was typed by hand.
+  const hasAppliedPassport = appliedPassportVersion(item.custom_field_values ?? []) !== null;
 
   const notesField = (item.custom_field_values ?? []).find(
     (cf) => cf.key === "tailoring_notes" || cf.key === "custom_measurements",
@@ -267,6 +284,16 @@ export function ItemTailoringCustomizer({
         </span>
       </div>
 
+      {brand?.id && <TailoredReadyDay brandId={brand.id} isAr={isAr} />}
+
+      <TailoredPieceDetails
+        item={item as Parameters<typeof TailoredPieceDetails>[0]["item"]}
+        isAr={isAr}
+        colours={colours}
+        productFields={productFields}
+        onChange={(patch) => onChange(patch as Partial<ItemTailoringData>)}
+      />
+
       {/* 📏 Fit Passport Module */}
       {fitPassportEnabled && (
         <div className="rounded-xl border border-border bg-card p-3.5 space-y-3 shadow-2xs">
@@ -278,11 +305,10 @@ export function ItemTailoringCustomizer({
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-bold text-foreground">
-                    {(isAr ? brand?.name_ar : brand?.name_en) ||
-                      brand?.name_en ||
-                      brand?.name_ar ||
-                      "Fit"}{" "}
-                    Passport
+                    {passportTitle(
+                      (isAr ? brand?.name_ar : brand?.name_en) || brand?.name_en || brand?.name_ar,
+                      isAr ? "ar" : "en",
+                    )}
                   </span>
                   {hasAppliedPassport && (
                     <span className="rounded-full bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 text-xs font-semibold">
@@ -383,12 +409,27 @@ export function ItemTailoringCustomizer({
 
           {/* Measurements Input Grid */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-foreground flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
               <span>{isAr ? "قياسات التفصيل:" : "Tailoring Measurements:"}</span>
-              <span className="text-xs text-muted-foreground font-normal">
+              <span className="flex items-center gap-2 font-normal text-muted-foreground">
                 {isAr ? `الوحدة: ${unit === "in" ? "بوصة (إنش)" : "سنتيمتر"}` : `Unit: ${unit}`}
+                {selectedProfile === "abaya" && (
+                  <button
+                    type="button"
+                    aria-expanded={showGuide}
+                    onClick={() => setShowGuide((v) => !v)}
+                    className="font-semibold text-primary underline-offset-2 hover:underline"
+                  >
+                    {isAr ? "كيف تُقاس؟" : "How to measure"}
+                  </button>
+                )}
               </span>
-            </Label>
+            </div>
+            {showGuide && selectedProfile === "abaya" && (
+              <div className="rounded-lg border border-border-subtle bg-background p-2">
+                <GarmentMeasureDiagram lang={isAr ? "ar" : "en"} />
+              </div>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(
                 fitProfiles.find((p) => p.key === selectedProfile)?.fields ??
@@ -414,17 +455,28 @@ export function ItemTailoringCustomizer({
                         min="0.1"
                         value={val}
                         onChange={(e) => handleMeasurementChange(key, e.target.value, ar, en)}
-                        placeholder={unit}
+                        aria-label={`${isAr ? ar : en} (${unit})`}
                         className="h-8 text-xs bg-background pe-7"
                       />
-                      <span className="absolute end-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none uppercase">
-                        {unit}
+                      <span className="absolute end-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">
+                        {lengthUnitLabel(unit, isAr ? "ar" : "en")}
                       </span>
                     </div>
                   </div>
                 );
               })}
             </div>
+            {brand?.id && (
+              <PassportSaveBack
+                brandId={brand.id}
+                customerId={customerId}
+                fields={item.custom_field_values ?? []}
+                profileKey={selectedProfile}
+                profiles={fitProfiles}
+                saved={passport}
+                isAr={isAr}
+              />
+            )}
           </div>
         </div>
       )}
