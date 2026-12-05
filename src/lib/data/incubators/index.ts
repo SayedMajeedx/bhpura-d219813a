@@ -1,3 +1,4 @@
+import { isRowId } from "@/lib/row-id";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { readAll } from "../read-all";
@@ -333,7 +334,7 @@ export const incubatorsQueries = {
     queryOptions({
       queryKey: incubatorsKeys.orderPickups(brandId, orderId),
       queryFn: () => fetchOrderPartnerPickups(brandId, orderId),
-      enabled: Boolean(brandId && orderId),
+      enabled: Boolean(brandId) && isRowId(orderId),
       staleTime: 15_000,
     }),
   transfers: (brandId: string) =>

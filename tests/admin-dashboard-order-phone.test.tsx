@@ -139,7 +139,6 @@ describe("an order's lines", () => {
       customQ: { data: [] },
       customerPassportQ: { data: null },
       editingItemSheetIdx: null,
-      editingItems: {},
       handleScanned: vi.fn(),
       items: [],
       lang: "en",

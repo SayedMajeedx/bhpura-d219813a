@@ -1,8 +1,10 @@
+import { isRowId } from "@/lib/row-id";
 import { newLineCost } from "@/features/orders/lib/line-costs";
 import { orderTotals as sharedOrderTotals } from "@/lib/order-tax";
 import { regionLabel } from "@/lib/bahrain-regions";
 import { chargedTaxRate } from "@/lib/vat-registration";
 import { formatMoney } from "@/lib/format";
+import { matchesSearch } from "@/lib/search-terms";
 import type {
   DraftOrder,
   EditableOrderFields,
@@ -404,12 +406,10 @@ export function filterCustomers<T extends SearchableCustomer>(list: T[], query: 
   const qDigits = q.replace(/\D/g, "");
   return list
     .filter((c) => {
-      const name = (c.name || "").toLowerCase();
-      const email = (c.email || "").toLowerCase();
       const phone = c.phone || "";
       const phoneDigits = phone.replace(/\D/g, "");
-      const matchesName = name.includes(q);
-      const matchesEmail = email.includes(q);
+      const matchesName = matchesSearch(c.name || "", q);
+      const matchesEmail = (c.email || "").toLowerCase().includes(q);
       const matchesPhone = qDigits.length > 0 && phoneDigits.includes(qDigits);
       return matchesName || matchesEmail || matchesPhone;
     })
@@ -418,25 +418,27 @@ export function filterCustomers<T extends SearchableCustomer>(list: T[], query: 
 
 /**
  * Variants for the "add product" search: every word must appear in the product
- * name (any language), SKU, barcode, size, colour or fabric. First 25 when empty.
+ * name (any language), SKU, barcode, size, colour or fabric, however its Arabic is written
+ * (`matchesSearch`). First 25 when empty.
  */
 export function filterVariantsForSearch(variants: any[], products: any[], query: string): any[] {
   if (!query.trim()) return variants.slice(0, 25);
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return variants
     .filter((v) => {
       const p = products.find((x) => x.id === v.product_id);
-      const title = String(p?.name ?? "").toLowerCase();
-      const titleAr = String(p?.name_ar ?? "").toLowerCase();
-      const titleEn = String(p?.name_en ?? "").toLowerCase();
-      const sku = String(v.sku ?? p?.sku ?? "").toLowerCase();
-      const barcode = String(v.barcode ?? "").toLowerCase();
-      const size = String(v.size ?? "").toLowerCase();
-      const color = String(v.color ?? "").toLowerCase();
-      const fabric = String(v.fabric ?? "").toLowerCase();
-
-      const fullSearchableBlob = `${title} ${titleAr} ${titleEn} ${sku} ${barcode} ${size} ${color} ${fabric}`;
-      return tokens.every((token) => fullSearchableBlob.includes(token));
+      const searchable = [
+        p?.name,
+        p?.name_ar,
+        p?.name_en,
+        v.sku ?? p?.sku,
+        v.barcode,
+        v.size,
+        v.color,
+        v.fabric,
+      ]
+        .map((part) => String(part ?? ""))
+        .join(" ");
+      return matchesSearch(searchable, query);
     })
     .slice(0, 35);
 }
@@ -473,6 +475,11 @@ export function shouldWarnBeforeLeaving(args: {
   return args.isDirty && !args.isReadOnly && !args.saving;
 }
 
+/** Whether a line changed since the editor opened on it (Cancel puts it back only then). */
+export function lineEdited(before: OrderItem, now: OrderItem): boolean {
+  return JSON.stringify(before) !== JSON.stringify(now);
+}
+
 /** A line saved as a custom (non-catalog) item: marked custom, or without a variant. */
 export function isCustomLine(it: Pick<OrderItem, "location" | "variant_id">): boolean {
   return it.location === "custom" || !it.variant_id;
@@ -494,5 +501,5 @@ export function isTailoredLine(
  * database with that id fails ("invalid input syntax for type uuid").
  */
 export function isSavedOrderId(id: string | null | undefined): id is string {
-  return Boolean(id) && id !== "new" && !id!.startsWith("draft_");
+  return isRowId(id);
 }

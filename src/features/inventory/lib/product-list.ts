@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/search-terms";
 import { productAvailability, type AvailabilityStatus } from "@/lib/product-availability";
 import { cleanFacts } from "@/lib/product-facts";
 import type { LabelData } from "@/components/barcode-label";
@@ -232,12 +233,10 @@ export function filterInventoryProducts({
         variant.size,
         variant.color,
       ]),
-    ]
-      .join(" ")
-      .toLowerCase();
+    ].join(" ");
 
     const stock = productStock(product.id);
-    const matchesSearch = !search || searchable.includes(search);
+    const found = !search || matchesSearch(searchable, search);
     const matchesCategory = category === "all" || product.category === category;
 
     let matchesScope = true;
@@ -260,7 +259,7 @@ export function filterInventoryProducts({
 
     const matchesIssue = issue === "all" || reasonsOf(product).some((r) => r.key === issue);
 
-    return matchesSearch && matchesCategory && matchesScope && matchesIssue;
+    return found && matchesCategory && matchesScope && matchesIssue;
   });
 
   if (sortBy === "price-asc") {

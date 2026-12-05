@@ -17,8 +17,9 @@ import { useProfileOptional } from "@/lib/profile-context";
 import { useAdminStoreProfile } from "@/hooks/use-store-profile";
 import { useVocabulary } from "@/hooks/use-vocabulary";
 import { useCustomerFitPassport } from "@/features/orders/hooks/use-customer-fit-passport";
-import type { Dispatch, SetStateAction } from "react";
+import { useId, useState, type Dispatch, type SetStateAction } from "react";
 import type { OrderItem } from "@/features/orders/types";
+import { lineEdited } from "@/features/orders/lib/order-editor";
 import type { OrderDetailData } from "@/features/orders/hooks/use-order-detail-data";
 import {
   AppDialog,
@@ -27,7 +28,12 @@ import {
   AppDialogHeader,
 } from "@/components/ui/app-dialog";
 
-/** Edit one order line: variant, description, quantity, price, cost and specs. */
+/**
+ * Edit one order line: variant, description, quantity, price, cost and specs. Its fields change
+ * the line as they are typed (the line's summary follows), so the line as it was when the editor
+ * opened is kept: Cancel, the close button and Escape put it back (asking first when something
+ * changed), and only Save keeps the changes. Cancel once kept everything typed.
+ */
 export function OrderItemEditDialog({
   currency,
   customerPassportQ,
@@ -39,6 +45,7 @@ export function OrderItemEditDialog({
   pickVariant,
   product,
   productsQ,
+  restoreItem,
   setEditingItemSheetIdx,
   storeProfile,
   t,
@@ -56,6 +63,8 @@ export function OrderItemEditDialog({
   pickVariant: (idx: number, variantId: string) => void;
   product: any;
   productsQ: OrderDetailData["productsQ"];
+  /** Puts the line back as it was (Cancel). */
+  restoreItem: (item: OrderItem) => void;
   setEditingItemSheetIdx: Dispatch<SetStateAction<number | null>>;
   storeProfile: ReturnType<typeof useAdminStoreProfile>["profile"];
   t: ReturnType<typeof useT>;
@@ -65,11 +74,23 @@ export function OrderItemEditDialog({
 }) {
   // Without a profile (none loaded) the figures stay hidden.
   const canViewFinancials = useProfileOptional()?.canViewFinancials ?? false;
+  const open = editingItemSheetIdx === idx;
+  const fieldId = useId();
+  // The line as the editor found it, taken when it opens (state adjusted while rendering).
+  const [before, setBefore] = useState<OrderItem | null>(null);
+  if (open && before === null) setBefore(it);
+  if (!open && before !== null) setBefore(null);
+  const changed = before !== null && lineEdited(before, it);
+  const discard = () => {
+    if (before && changed) restoreItem(before);
+    setEditingItemSheetIdx(null);
+  };
   return (
     <AppDialog
-      open={editingItemSheetIdx === idx}
-      onOpenChange={(open) => setEditingItemSheetIdx(open ? idx : null)}
+      open={open}
+      onOpenChange={(next) => (next ? setEditingItemSheetIdx(idx) : discard())}
       kind="form"
+      dirty={changed}
     >
       <AppDialogHeader
         title={
@@ -125,8 +146,11 @@ export function OrderItemEditDialog({
 
           {/* Description */}
           <div>
-            <Label className="text-xs font-semibold">{t("orderDetail.description")}</Label>
+            <Label htmlFor={`${fieldId}-description`} className="text-xs font-semibold">
+              {t("orderDetail.description")}
+            </Label>
             <Textarea
+              id={`${fieldId}-description`}
               rows={2}
               value={it.description}
               onChange={(e) => updateItem(idx, { description: e.target.value })}
@@ -233,7 +257,7 @@ export function OrderItemEditDialog({
           type="button"
           variant="outline"
           className="h-10 px-4 rounded-xl text-xs font-semibold"
-          onClick={() => setEditingItemSheetIdx(null)}
+          onClick={discard}
         >
           {isAr ? "إلغاء" : "Cancel"}
         </Button>

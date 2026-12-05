@@ -402,7 +402,6 @@ function OrderEditor() {
 
   const [managePaymentOpen, setManagePaymentOpen] = useState(false);
   const [isEditingFees, setIsEditingFees] = useState(false);
-  const [editingItems] = useState<Record<number, boolean>>({});
   const [mobileTab, setMobileTab] = useState<"items" | "customer" | "activity">("items");
   const [editingItemSheetIdx, setEditingItemSheetIdx] = useState<number | null>(null);
 
@@ -736,7 +735,6 @@ function OrderEditor() {
                 customQ={customQ}
                 customerPassportQ={customerPassportQ}
                 editingItemSheetIdx={editingItemSheetIdx}
-                editingItems={editingItems}
                 handleScanned={handleScanned}
                 items={items}
                 lang={lang}

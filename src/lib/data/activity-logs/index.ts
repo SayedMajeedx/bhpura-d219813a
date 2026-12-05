@@ -1,3 +1,4 @@
+import { isRowId } from "@/lib/row-id";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { TablesInsert } from "@/integrations/supabase/types";
@@ -48,6 +49,7 @@ export async function fetchActivityLogs({
   limit = 50,
   brandId,
 }: ActivityLogFilter) {
+  if (orderId && !isRowId(orderId)) return []; // an order not saved yet has no history
   let query = supabase
     .from("activity_logs")
     .select("*")
@@ -64,6 +66,7 @@ export async function fetchActivityLogs({
 
 /** Every entry of one order of the brand, newest first (a return's history). */
 export async function fetchOrderActivityLogs(brandId: string, orderId: string) {
+  if (!isRowId(orderId)) return [];
   const { data, error } = await supabase
     .from("activity_logs")
     .select("*")

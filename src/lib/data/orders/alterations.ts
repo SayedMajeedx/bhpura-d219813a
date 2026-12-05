@@ -1,3 +1,4 @@
+import { isRowId } from "@/lib/row-id";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -88,7 +89,7 @@ export const alterationQueries = {
     queryOptions({
       queryKey: alterationKeys.forOrder(brandId, orderId),
       queryFn: () => fetchOrderAlterations(brandId, orderId),
-      enabled: Boolean(brandId && orderId),
+      enabled: Boolean(brandId) && isRowId(orderId),
     }),
   numbers: (brandId: string, ids: readonly string[]) =>
     queryOptions({

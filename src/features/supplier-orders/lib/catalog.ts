@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/search-terms";
 import { displayVariantParts } from "@/lib/variant-sku-utils";
 import { defaultVariantLabel } from "@/lib/default-variant";
 
@@ -98,22 +99,23 @@ export function shelfOf(variants: readonly CatalogVariant[]) {
   );
 }
 
-const fold = (text: string) => text.toLocaleLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
-
-/** The products a search finds, by a name in either language, or a size's SKU or name. */
+/**
+ * The products a search finds, by a name in either language, or a size's SKU or name, however
+ * its Arabic is written (`matchesSearch`: "غاله" finds "غالة").
+ */
 export function searchProducts(
   products: readonly CatalogProduct[],
   sizes: ReadonlyMap<string, CatalogVariant[]>,
   query: string,
 ) {
-  const wanted = fold(query.trim());
+  const wanted = query.trim();
   const stock = products.filter(isStockProduct);
   if (!wanted) return stock;
   return stock.filter((product) => {
     const names = [product.name, product.name_ar, product.name_en].filter(Boolean) as string[];
-    if (names.some((name) => fold(name).includes(wanted))) return true;
+    if (names.some((name) => matchesSearch(name, wanted))) return true;
     return (sizes.get(product.id) ?? []).some((v) =>
-      [v.sku, v.size, v.color].some((text) => text && fold(text).includes(wanted)),
+      [v.sku, v.size, v.color].some((text) => text && matchesSearch(text, wanted)),
     );
   });
 }

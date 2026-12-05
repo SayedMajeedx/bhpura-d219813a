@@ -1,3 +1,4 @@
+import { isRowId } from "@/lib/row-id";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { readAll } from "../read-all";
@@ -268,7 +269,7 @@ export const bookingsQueries = {
     queryOptions({
       queryKey: bookingsKeys.forOrder(brandId, orderId),
       queryFn: () => fetchBookingForOrder(brandId, orderId),
-      enabled: Boolean(brandId && orderId),
+      enabled: Boolean(brandId) && isRowId(orderId),
     }),
   serviceDays: (
     brandId: string,

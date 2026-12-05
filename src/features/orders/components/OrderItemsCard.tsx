@@ -24,7 +24,6 @@ export function OrderItemsCard({
   customQ,
   customerPassportQ,
   editingItemSheetIdx,
-  editingItems,
   handleScanned,
   items,
   lang,
@@ -55,7 +54,6 @@ export function OrderItemsCard({
   customQ: OrderDetailData["customQ"];
   customerPassportQ: ReturnType<typeof useCustomerFitPassport>;
   editingItemSheetIdx: number | null;
-  editingItems: Record<number, boolean>;
   handleScanned: (code: string) => void;
   items: OrderItem[];
   lang: ReturnType<typeof useI18n>["lang"];
@@ -119,7 +117,6 @@ export function OrderItemsCard({
             customQ={customQ}
             customerPassportQ={customerPassportQ}
             editingItemSheetIdx={editingItemSheetIdx}
-            editingItems={editingItems}
             idx={idx}
             isReadOnly={isReadOnly}
             it={it}

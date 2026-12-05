@@ -1,3 +1,4 @@
+import { isRowId } from "@/lib/row-id";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { readAll } from "../read-all";
@@ -324,7 +325,7 @@ export const returnsQueries = {
     queryOptions({
       queryKey: returnsKeys.forOrder(brandId, orderId),
       queryFn: () => fetchOrderReturns(brandId, orderId),
-      enabled: Boolean(brandId && orderId && orderId !== "new"),
+      enabled: Boolean(brandId) && isRowId(orderId),
     }),
   pendingCount: (brandId: string) =>
     queryOptions({
