@@ -1,3 +1,4 @@
+import { productColours } from "@/features/orders/lib/product-colours";
 import { AddonSlot } from "@/components/addons/AddonSlot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -247,6 +248,11 @@ export function OrderItemEditDialog({
               productCategory: product?.category,
               productName: product?.name,
               fitPassportEnabled: storeProfile.modules.fit_passport,
+              colours: productColours(
+                (variantsQ.data ?? []).filter((v: any) => v.product_id === it.product_id),
+              ),
+              productFields: product?.custom_fields,
+              customerId: customerPassportQ.customerId,
               onChange: (patch: any) => updateItem(idx, patch),
             }}
           />

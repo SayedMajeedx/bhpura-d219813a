@@ -11,7 +11,7 @@ export function useCustomerFitPassport({
   customerId: string | null | undefined;
   enabled: boolean;
 }) {
-  return useQuery({
+  const query = useQuery({
     ...addonDataQueries.customerFitPassport(brandId, customerId ?? ""),
     enabled: enabled && Boolean(customerId),
     select: (row) =>
@@ -21,4 +21,6 @@ export function useCustomerFitPassport({
         version: number;
       } | null,
   });
+  // Whose they are: a piece's measurements can be kept on that customer's record.
+  return Object.assign(query, { customerId: customerId ?? null });
 }

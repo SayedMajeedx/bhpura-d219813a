@@ -62,6 +62,37 @@ export async function fetchCustomerFitPassport(brandId: string, customerId: stri
   return data;
 }
 
+/**
+ * Keeps measurements on a customer's saved record (their Fit Passport), from an order line, with
+ * the customer's consent to keep them. The database versions every change and keeps the one
+ * before in the record's history. A write that matched no row is a failure.
+ */
+export async function saveCustomerFitPassport(row: {
+  brandId: string;
+  customerId: string;
+  measurements: Record<string, Record<string, string | number>>;
+  unit: "in" | "cm";
+}) {
+  const { data, error } = await supabase
+    .from("customer_fit_passports")
+    .upsert(
+      {
+        brand_id: row.brandId,
+        customer_id: row.customerId,
+        measurements: row.measurements,
+        preferred_length_unit: row.unit,
+        consent_to_store: true,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "brand_id,customer_id" },
+    )
+    .select("version")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("MEASUREMENTS_NOT_SAVED");
+  return data;
+}
+
 export const addonDataQueries = {
   installedIds: (brandId: string) =>
     queryOptions({

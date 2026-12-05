@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React, { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -224,15 +225,21 @@ describe("the admin's tailoring panel", () => {
       selected_variant: { size: "56", color: "Black" },
       custom_field_values: [],
     });
+    // The panel reads the store's made-to-order time (asked of no network here).
+    const [client] = useState(
+      () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    );
     return (
-      <ItemTailoringCustomizer
-        item={item}
-        isAr={false}
-        onChange={(patch) => {
-          onPatch(patch as Record<string, unknown>);
-          setItem((prev) => ({ ...prev, ...patch }));
-        }}
-      />
+      <QueryClientProvider client={client}>
+        <ItemTailoringCustomizer
+          item={item}
+          isAr={false}
+          onChange={(patch) => {
+            onPatch(patch as Record<string, unknown>);
+            setItem((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      </QueryClientProvider>
     );
   }
 
