@@ -31,7 +31,7 @@ import {
 } from "../lib/receivables";
 import { accountingFigure } from "../lib/statement";
 import { downloadWorkbook, workbookFileName } from "../lib/workbook";
-import { arNoun } from "@/lib/arabic-count";
+import { arNoun, countOf } from "@/lib/arabic-count";
 import { useOrderNumber, useOrderNumberFormat } from "@/hooks/use-order-number";
 
 /**
@@ -320,7 +320,7 @@ function CustomerRow({
                 ? `${customer.orders.length} ${customer.orders.length === 1 ? "طلب" : "طلبات"}`
                 : `${customer.orders.length} ${customer.orders.length === 1 ? "order" : "orders"}`}
               {customer.oldestDays !== null &&
-                ` · ${isAr ? `أقدمها ${arNoun(customer.oldestDays, "day")}` : `oldest ${customer.oldestDays} days`}`}
+                ` · ${isAr ? `أقدمها ${arNoun(customer.oldestDays, "day")}` : `oldest ${countOf(customer.oldestDays, "day", "en")}`}`}
             </span>
           </span>
         </button>

@@ -12,6 +12,7 @@ import { loadStudioFonts } from "@/features/content-studio/engine/fonts";
 import { openVideoFrames, type VideoFrames } from "@/features/content-studio/engine/video-frames";
 import type { StudioTemplate } from "@/features/content-studio/engine/scene";
 import type { useTemplateScene } from "@/features/content-studio/hooks/use-template-scene";
+import { countOf } from "@/lib/arabic-count";
 
 /**
  * Exports the chosen animated template: an MP4 rendered frame by frame (with
@@ -162,7 +163,7 @@ export function useTemplateExport({
             : "Carousel ready to share"
           : isAr
             ? `تم تنزيل ${files.length} شرائح بمقاس 4:5 في ملف مضغوط`
-            : `Downloaded ${files.length} slides (4:5) as a ZIP`,
+            : `Downloaded ${countOf(files.length, "slide", "en")} (4:5) as a ZIP`,
       );
     } catch (error) {
       console.error("Template carousel export failed", error);

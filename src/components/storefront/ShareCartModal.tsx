@@ -15,6 +15,7 @@ import { formatPrice, useStorefront } from "@/lib/storefront-context";
 import { isCatalogMode } from "@/lib/storefront-mode";
 import { IconSwap } from "@/components/motion/IconSwap";
 import { MorphText } from "@/components/motion/MorphText";
+import { countOf } from "@/lib/arabic-count";
 
 interface ShareCartModalProps {
   open: boolean;
@@ -81,7 +82,7 @@ export function ShareCartModal({ open, onOpenChange }: ShareCartModalProps) {
           title: isAr ? `سلة مشتريات من ${brandName}` : `Cart from ${brandName}`,
           text: isAr
             ? `تفضل سلة المشتريات المختارة من ${brandName} (${cart.length} منتجات - ${totalFormatted})`
-            : `Here is the cart from ${brandName} (${cart.length} items - ${totalFormatted})`,
+            : `Here is the cart from ${brandName} (${countOf(cart.length, "item", "en")} - ${totalFormatted})`,
           url: activeShareUrl,
         });
       } catch (err: any) {

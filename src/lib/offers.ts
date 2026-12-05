@@ -261,7 +261,9 @@ export function offerCountdown(
   if (days <= 1) return lang === "ar" ? "ينتهي اليوم" : "Ends today";
   if (days === 2) return lang === "ar" ? "ينتهي غدًا" : "Ends tomorrow";
   if (days <= 6) {
-    return lang === "ar" ? `ينتهي خلال ${arNounOblique(days, "day")}` : `Ends in ${days} days`;
+    return lang === "ar"
+      ? `ينتهي خلال ${arNounOblique(days, "day")}`
+      : `Ends in ${countOf(days, "day", "en")}`;
   }
   return offerEnds(offer, lang);
 }

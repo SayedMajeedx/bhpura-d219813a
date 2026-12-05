@@ -154,7 +154,7 @@ export function ProductImporterModal(props: {
         setProgress(
           isAr
             ? `جاري نقل ${i} من أصل ${arNounOblique(consolidatedPayload.length, "product")}...`
-            : `Migrated ${i} / ${consolidatedPayload.length} products...`,
+            : `Migrated ${i} / ${countOf(consolidatedPayload.length, "product", "en")}...`,
         );
 
         const result = await importProductCatalog({
@@ -462,7 +462,7 @@ export function ProductImporterModal(props: {
                 <p className="text-xs text-muted-foreground leading-relaxed max-w-sm">
                   {isAr
                     ? `تم استيراد ${successCount} منتج، وتخطي ${skippedCount} مكرر، وتعذر ${failedCount}.`
-                    : `Imported ${successCount} products, skipped ${skippedCount} duplicates, and ${failedCount} failed.`}
+                    : `Imported ${countOf(successCount, "product", "en")}, skipped ${skippedCount} duplicates, and ${failedCount} failed.`}
                 </p>
                 {unpricedCount > 0 && (
                   <p className="text-xs text-muted-foreground" role="status">

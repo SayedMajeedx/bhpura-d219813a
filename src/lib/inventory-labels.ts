@@ -1,4 +1,4 @@
-import { arNoun } from "@/lib/arabic-count";
+import { arNoun, countOf } from "@/lib/arabic-count";
 export function variantCountLabel(count: number, lang: "ar" | "en"): string {
   if (lang === "ar") {
     if (count === 0) return "لا توجد خيارات";
@@ -27,5 +27,7 @@ export function stockUnitsLabel(
       : `${arNoun(totalStock, "unit")} متوفرة`;
   }
 
-  return status === "low" ? `${totalStock} units remaining` : `${totalStock} units available`;
+  return status === "low"
+    ? `${countOf(totalStock, "unit", "en")} remaining`
+    : `${countOf(totalStock, "unit", "en")} available`;
 }

@@ -35,7 +35,7 @@ import { catalogKeys } from "@/lib/data/catalog";
 import { useStoreCurrency } from "@/hooks/use-store-currency";
 import { useMoneyLabel } from "@/hooks/use-store-currency";
 import { NumberedCodesNote } from "@/features/incubators/components/PartnerCodeFields";
-import { countOf, arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 
 export type { BatchTransferProduct, BatchTransferVariant };
 
@@ -414,7 +414,7 @@ export function BatchIncubatorTransferModal({
             <span className="tabular-nums">
               {isAr
                 ? `${shownCount.ticked} من ${arNounOblique(shownCount.tickable, "size")}`
-                : `${shownCount.ticked} of ${shownCount.tickable} sizes`}
+                : `${shownCount.ticked} of ${countOf(shownCount.tickable, "size", "en")}`}
             </span>
             <Button
               type="button"

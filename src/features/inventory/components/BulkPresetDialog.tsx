@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import {
   AppDialog,
   AppDialogBody,
@@ -41,7 +41,7 @@ export function BulkPresetDialog({
           <p className="text-xs text-muted-foreground">
             {isAr
               ? `سيُضاف النموذج المختار إلى ${arNounOblique(count, "product")}. المنتج الذي عنده النموذج أصلاً لا يتغير، وحقول القياس اليدوية القديمة تُحذف عند إضافة نموذج قياسات.`
-              : `The chosen preset is added to ${count} products. A product that already has it is left as it is, and the older hand-made measurement fields are dropped when a measurements preset is added.`}
+              : `The chosen preset is added to ${countOf(count, "product", "en")}. A product that already has it is left as it is, and the older hand-made measurement fields are dropped when a measurements preset is added.`}
           </p>
           <p className="text-xs font-semibold text-amber-600">
             {isAr

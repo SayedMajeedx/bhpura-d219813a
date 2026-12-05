@@ -8,7 +8,7 @@ import { parseCSV } from "@/lib/csv-parser";
 import { sanitizeGCCPhone } from "@/lib/os-formatting";
 import { importHistoricalOrders } from "@/lib/order-importer";
 import { downloadTemplate } from "@/features/import-export/lib/import-templates";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 
 // -------------------------------------------------------------
 // Component: Order Import Section
@@ -128,7 +128,7 @@ export function OrderImportSection({
         setProgressMsg(
           isAr
             ? `جاري استيراد ${i} من أصل ${arNounOblique(parsedOrders.length, "order")}...`
-            : `Importing ${i} / ${parsedOrders.length} orders...`,
+            : `Importing ${i} / ${countOf(parsedOrders.length, "order", "en")}...`,
         );
 
         const result = await importHistoricalOrders({
@@ -145,7 +145,7 @@ export function OrderImportSection({
       toast.success(
         isAr
           ? `تم استيراد ${arNounOblique(totalSuccess, "order")} بنجاح!`
-          : `Successfully imported ${totalSuccess} orders!`,
+          : `Successfully imported ${countOf(totalSuccess, "order", "en")}!`,
       );
       onComplete();
     } catch (err: any) {

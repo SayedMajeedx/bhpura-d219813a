@@ -1,4 +1,4 @@
-import { arNoun, arNounOblique } from "@/lib/arabic-count";
+import { arNoun, arNounOblique, countOf } from "@/lib/arabic-count";
 import { displayPhone } from "@/lib/invoice-display";
 import { orderLineName, type NamedOrderLine } from "@/lib/order-line-name";
 import { postName } from "@/lib/product-name";
@@ -80,7 +80,7 @@ export function storeReviewsLine(
   const rated = average.toFixed(1);
   return isAr
     ? `واحد من ${arNounOblique(total, "review")} في ${brand} · المعدل ${rated} من 5`
-    : `One of ${total} reviews at ${brand} · ${rated} out of 5 on average`;
+    : `One of ${countOf(total, "review", "en")} at ${brand} · ${rated} out of 5 on average`;
 }
 
 /** The store's own contacts in the story's language, or null when there are none. */

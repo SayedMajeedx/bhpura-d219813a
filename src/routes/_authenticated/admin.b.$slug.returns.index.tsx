@@ -14,7 +14,7 @@ import { ReturnsScopeSwitcher, type ReturnsScope } from "@/components/returns/Re
 import { ReturnPolicyEditor } from "@/components/returns/ReturnPolicyEditor";
 import { RETURN_STATUS_CONFIG, type ReturnRequest } from "@/lib/returns.types";
 import { returnsQueries } from "@/lib/data/returns";
-import { countOf, arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import { useOrderNumber } from "@/hooks/use-order-number";
 
 /** The shared return types over the typed rows (JSON and status columns narrowed). */
@@ -198,7 +198,7 @@ function ReturnsIndexPage() {
             <div className="text-xs text-muted-foreground self-end sm:self-auto font-mono">
               {isAr
                 ? `عرض ${filteredReturns.length} من أصل ${arNounOblique(returns.length, "order")}`
-                : `Showing ${filteredReturns.length} of ${returns.length} returns`}
+                : `Showing ${filteredReturns.length} of ${countOf(returns.length, "return", "en")}`}
             </div>
           </div>
 

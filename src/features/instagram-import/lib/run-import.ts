@@ -1,6 +1,7 @@
 import type { InstagramPostPreview, InstagramProductDraft } from "@/lib/instagram-ai-importer";
 import type { MergeableDraft } from "./merge-drafts";
 import { ImportCancelled, runChunked } from "./chunked";
+import { countOf } from "@/lib/arabic-count";
 
 /**
  * The importer's whole pipeline, run from the browser in small batches: pull the posts, copy their
@@ -198,7 +199,7 @@ export async function runImportPipeline(input: ImportInput): Promise<ImportOutco
       onStatus(
         isAr
           ? `نسخ الصور إلى المخزن: ${done} من ${total} منشور`
-          : `Copying pictures: ${done} of ${total} posts`,
+          : `Copying pictures: ${done} of ${countOf(total, "post", "en")}`,
         35 + Math.round((done / total) * 35),
       ),
   });

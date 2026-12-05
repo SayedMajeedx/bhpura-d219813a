@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { deleteCustomers, invalidateCustomers } from "@/lib/data/customers";
 import { useT } from "@/lib/i18n";
 import { getFriendlyErrorMessage } from "@/lib/utils";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 
 /**
  * The customers list's selection and deletion: one customer from its row, or
@@ -60,7 +60,7 @@ export function useCustomerDeletion({ brandId, isAr }: { brandId: string; isAr: 
       toast.success(
         isAr
           ? `تم حذف ${arNounOblique(ids.length, "customer")}`
-          : `${ids.length} customers deleted`,
+          : `${countOf(ids.length, "customer", "en")} deleted`,
       );
       setSelectedCustomerIds(new Set());
       setBulkDeleteOpen(false);

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ShoppingBag } from "lucide-react";
 import { formatPrice, useStorefront } from "@/lib/storefront-context";
 import { claimBottomBar, releaseBottomBar } from "@/lib/bottom-bar-store";
-import { arCount } from "@/lib/arabic-count";
+import { arCount, countOf } from "@/lib/arabic-count";
 
 const CLAIM = "menu-basket";
 
@@ -28,7 +28,7 @@ export function MenuBasketBar() {
       ? arCount(cartCount, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })
       : cartCount === 1
         ? "1 item"
-        : `${cartCount} items`;
+        : `${countOf(cartCount, "item", "en")}`;
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">

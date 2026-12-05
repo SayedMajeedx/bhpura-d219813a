@@ -12,7 +12,7 @@ import { ADVANCE_REPORT_LIMIT, advanceReportQueries } from "@/lib/data/advance-r
 import { whatsAppToCustomer } from "@/features/bookings/lib/booking-invoice";
 import { invoiceAddress } from "@/lib/platform-host";
 import { owedRows, reminderMessage, summarizeAdvance } from "../lib/advance-report";
-import { arNoun, arNounOblique } from "@/lib/arabic-count";
+import { arNoun, arNounOblique, countOf } from "@/lib/arabic-count";
 import { useOrderNumber, useOrderNumberFormat } from "@/hooks/use-order-number";
 
 const PERIODS: Array<{ days: number | null; ar: string; en: string }> = [
@@ -89,7 +89,11 @@ export function AdvanceReportView() {
             <KpiCard
               title={isAr ? "تم تحصيله" : "Collected"}
               value={money(summary.collected)}
-              description={isAr ? `${arNoun(summary.orders, "order")}` : `${summary.orders} orders`}
+              description={
+                isAr
+                  ? `${arNoun(summary.orders, "order")}`
+                  : `${countOf(summary.orders, "order", "en")}`
+              }
               icon={<Banknote />}
               accent="emerald"
             />
@@ -99,7 +103,7 @@ export function AdvanceReportView() {
               description={
                 isAr
                   ? `${arNoun(summary.awaiting.orders + summary.balance.orders, "order")}`
-                  : `${summary.awaiting.orders + summary.balance.orders} orders`
+                  : `${countOf(summary.awaiting.orders + summary.balance.orders, "order", "en")}`
               }
               icon={<Wallet />}
               accent="amber"
@@ -182,7 +186,7 @@ export function AdvanceReportView() {
                           {" · "}
                           {isAr
                             ? `منذ ${arNounOblique(row.ageDays, "day")}`
-                            : `${row.ageDays} days ago`}
+                            : `${countOf(row.ageDays, "day", "en")} ago`}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">

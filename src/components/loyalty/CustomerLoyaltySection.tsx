@@ -125,7 +125,7 @@ export function CustomerLoyaltySection({
             <span>
               {isAr
                 ? `فترة الاعتماد: ${arNoun(holdingDays, "day")} من اكتمال الطلب`
-                : `Holding period: ${holdingDays} days after the order is completed`}
+                : `Holding period: ${countOf(holdingDays, "day", "en")} after the order is completed`}
             </span>
           </div>
         </Card>
