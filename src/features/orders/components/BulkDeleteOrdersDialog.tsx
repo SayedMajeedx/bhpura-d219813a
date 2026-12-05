@@ -41,7 +41,7 @@ export function BulkDeleteOrdersDialog({
       toast.success(
         lang === "ar"
           ? `تم حذف ${arNounOblique(result.deleted, "order")} بنجاح`
-          : `${result.deleted} orders deleted successfully`,
+          : `${countOf(result.deleted, "order", "en")} deleted successfully`,
       );
       onDeleted();
       onOpenChange(false);

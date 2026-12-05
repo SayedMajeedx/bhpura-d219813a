@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { formatMoney } from "@/lib/format";
 import { MAX_LOW_STOCK_UNITS } from "@/lib/inventory-health";
 import type { StockTotals } from "@/features/inventory/lib/stock-totals";
-import { arNoun, arNounOblique } from "@/lib/arabic-count";
+import { arNoun, arNounOblique, enWord } from "@/lib/arabic-count";
 
 /**
  * What the stock adds up to, above the list: pieces in the store and at partners, their worth at
@@ -52,7 +52,7 @@ export function StockOverviewStrip({
         hint={
           isAr
             ? `في ${arNounOblique(totals.productsInStock, "product")}`
-            : `across ${number(totals.productsInStock)} products`
+            : `across ${number(totals.productsInStock)} ${enWord(totals.productsInStock, "product")}`
         }
       />
       {showPartners && (
@@ -73,7 +73,7 @@ export function StockOverviewStrip({
             totals.piecesWithoutCost > 0
               ? isAr
                 ? `${arNoun(totals.piecesWithoutCost, "piece")} بلا تكلفة مسجلة`
-                : `${number(totals.piecesWithoutCost)} pieces have no cost entered`
+                : `${number(totals.piecesWithoutCost)} ${enWord(totals.piecesWithoutCost, "piece")} ${totals.piecesWithoutCost === 1 ? "has" : "have"} no cost entered`
               : undefined
           }
         />

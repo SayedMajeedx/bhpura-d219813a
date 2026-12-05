@@ -5,6 +5,7 @@ import { arCount } from "@/features/outreach/lib/outreach-messages";
 
 const PRODUCTS = { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجاً" };
 import type { MissingCostProduct } from "@/features/inventory/lib/missing-costs";
+import { countOf } from "@/lib/arabic-count";
 
 /**
  * One line above the inventory list while products have no cost, the way in to the sheet that
@@ -46,7 +47,7 @@ export function MissingCostsLine<P extends MissingCostProduct>({
             ? `${arCount(count, PRODUCTS)} بلا تكلفة، فيُحسب سعرها كله ربحاً`
             : count === 1
               ? "1 product has no cost, so its whole price counts as profit"
-              : `${count} products have no cost, so their whole price counts as profit`}
+              : `${countOf(count, "product", "en")} ${count === 1 ? "has" : "have"} no cost, so ${count === 1 ? "its" : "their"} whole price counts as profit`}
         </span>
         <span className="shrink-0 text-sm font-bold text-warning">
           {isAr ? "أكمل التكاليف" : "Fill them in"}

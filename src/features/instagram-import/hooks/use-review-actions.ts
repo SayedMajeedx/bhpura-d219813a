@@ -7,7 +7,7 @@ import {
   restoreDrafts,
 } from "@/features/instagram-import/lib/review-view";
 import type { MergeableDraft } from "@/features/instagram-import/lib/merge-drafts";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 
 /**
  * The review's bulk actions: set the category, sizes or price of the ticked drafts at once, remove
@@ -33,7 +33,7 @@ export function useReviewActions({
       toast.success(
         isAr
           ? `تم التعديل على ${arNounOblique(selected.size, "product")}.`
-          : `Updated ${selected.size} products.`,
+          : `Updated ${countOf(selected.size, "product", "en")}.`,
       );
     },
     [selected, setDrafts, isAr],

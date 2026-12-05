@@ -143,7 +143,7 @@ describe("the transfer screen", () => {
     const search = screen.getByRole("searchbox", { name: "Search products" });
     fireEvent.change(search, { target: { value: "Layla" } });
     fireEvent.click(screen.getByRole("button", { name: "Select all" }));
-    expect(screen.getByText("1 of 1 sizes")).toBeInTheDocument();
+    expect(screen.getByText("1 of 1 size")).toBeInTheDocument();
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getByText("1 of 2 sizes")).toBeInTheDocument();
   });

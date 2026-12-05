@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { InstagramConnectionState } from "../hooks/use-instagram-connection";
+import { countOf } from "@/lib/arabic-count";
 
 /** The result Instagram sent the browser back with (connected, or why not). */
 function Notice({ conn }: { conn: InstagramConnectionState }) {
@@ -164,7 +165,7 @@ export function InstagramConnectionCard({ conn }: { conn: InstagramConnectionSta
             <p className="text-xs text-muted-foreground">
               {isAr
                 ? `مربوط. ينتهي الربط بعد ${conn.daysLeft ?? 0} يوم، ويتجدد تلقائياً عند فتح هذه الشاشة في آخر 10 أيام.`
-                : `Connected. The connection lapses in ${conn.daysLeft ?? 0} days, and renews itself when you open this screen in its last 10 days.`}
+                : `Connected. The connection lapses in ${countOf(conn.daysLeft ?? 0, "day", "en")}, and renews itself when you open this screen in its last 10 days.`}
             </p>
           </div>
         </div>

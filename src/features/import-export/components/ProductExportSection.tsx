@@ -23,7 +23,7 @@ import {
   exportStockStatus,
   matchesExportStockFilter,
 } from "@/features/import-export/lib/export-stock-status";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import { realSize } from "@/lib/default-variant";
 import { getFriendlyErrorMessage } from "@/lib/utils";
 
@@ -216,7 +216,7 @@ export function ProductExportSection({
       toast.success(
         isAr
           ? `تم تنزيل ${arNounOblique(flattenedRows.length, "record")} بنجاح!`
-          : `Successfully exported ${flattenedRows.length} records!`,
+          : `Successfully exported ${countOf(flattenedRows.length, "record", "en")}!`,
         { id: toastId },
       );
     } catch (err: any) {

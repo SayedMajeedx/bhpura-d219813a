@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { BulkVariantRow } from "@/features/inventory/types";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 
 /** Batch-fill inputs; the dialog owns their values so they survive regenerating rows. */
 export type BulkBatchControls = {
@@ -41,7 +41,7 @@ export function BulkVariantPreview({
         <Label className="font-semibold">
           {isAr
             ? `معاينة ${arNounOblique(rows.length, "variant")} قبل الحفظ`
-            : `Preview ${rows.length} variants ready to save`}
+            : `Preview ${countOf(rows.length, "variant", "en")} ready to save`}
         </Label>
         <span className="text-xs text-muted-foreground">
           {isAr

@@ -169,7 +169,7 @@ export function ProductImportSection({
       toast.success(
         isAr
           ? `تم استيراد ${arNounOblique(inserted, "product")} بنجاح!`
-          : `Successfully imported ${inserted} products!`,
+          : `Successfully imported ${countOf(inserted, "product", "en")}!`,
       );
       onComplete();
     } catch (err: any) {
@@ -276,7 +276,7 @@ export function ProductImportSection({
                 <p className="text-xs text-muted-foreground">
                   {isAr
                     ? `تم اكتشاف ${parsedRows.length} صف من البيانات. راجع ربط الأعمدة:`
-                    : `Detected ${parsedRows.length} rows. Verify column bindings:`}
+                    : `Detected ${countOf(parsedRows.length, "row", "en")}. Verify column bindings:`}
                 </p>
               </div>
               <Button
@@ -360,7 +360,7 @@ export function ProductImportSection({
               <p className="text-xs text-muted-foreground max-w-sm mx-auto mt-1">
                 {isAr
                   ? `تمت إضافة ${arNounOblique(lastCount, "product")} بنجاح إلى مخزونك. أصبحت جاهزة للتعديل والعرض في المتجر.`
-                  : `Successfully added ${lastCount} products to your store inventory.`}
+                  : `Successfully added ${countOf(lastCount, "product", "en")} to your store inventory.`}
               </p>
               {unpriced > 0 && (
                 <p className="text-xs text-muted-foreground max-w-sm mx-auto mt-2" role="status">

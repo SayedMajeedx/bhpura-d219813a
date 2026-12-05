@@ -199,7 +199,11 @@ export function IncubatorOverview({ page }: { page: IncubatorsPageState }) {
           icon={ShoppingBag}
           label={isAr ? "إجمالي المبيعات" : "Gross sales"}
           value={money(summary.gross)}
-          hint={isAr ? `${arNoun(summary.soldUnits, "piece")}` : `${summary.soldUnits} units`}
+          hint={
+            isAr
+              ? `${arNoun(summary.soldUnits, "piece")}`
+              : `${countOf(summary.soldUnits, "unit", "en")}`
+          }
         />
         <Metric
           icon={Percent}

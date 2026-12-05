@@ -6,7 +6,7 @@ import {
   splitDraft,
   type MergeableDraft,
 } from "@/features/instagram-import/lib/merge-drafts";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 
 /**
  * The review screen's merging: which drafts are ticked, merging the ticked ones, merging every N
@@ -53,7 +53,7 @@ export function useDraftMerge(
       toast.success(
         isAr
           ? `صارت ${drafts.length} منشورات ${arNounOblique(next.length, "product")}.`
-          : `${drafts.length} posts became ${next.length} products.`,
+          : `${drafts.length} posts became ${countOf(next.length, "product", "en")}.`,
       );
     },
     [drafts, setDrafts, isAr],

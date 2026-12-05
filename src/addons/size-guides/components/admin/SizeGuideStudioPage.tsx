@@ -46,7 +46,7 @@ import { drawsGarmentDiagram } from "../../lib/flat-diagram";
 import { SizeGuidePanel } from "../storefront/size-guide/SizeGuidePanel";
 import { fetchSizeGuideUsage } from "@/addons/size-guides/lib/usage";
 import { studioNames } from "@/addons/size-guides/lib/studio-names";
-import { countOf, arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import {
   AppDialog,
   AppDialogBody,
@@ -305,7 +305,7 @@ export function SizeGuidesStudioPage() {
     toast.success(
       isAr
         ? `تم استيراد ${arNounOblique(parsed.rows.length, "size")} بنجاح`
-        : `Imported ${parsed.rows.length} rows successfully`,
+        : `Imported ${countOf(parsed.rows.length, "row", "en")} successfully`,
     );
   };
 

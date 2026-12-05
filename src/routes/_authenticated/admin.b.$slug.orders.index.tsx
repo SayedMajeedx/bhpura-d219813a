@@ -57,7 +57,7 @@ import { OrderFulfillmentModal } from "@/features/orders/components/OrderFulfill
 import { CashCollectionModal } from "@/features/orders/components/CashCollectionModal";
 import { authenticatedJsonHeaders, copyInvoiceLink } from "@/features/orders/actions/order-links";
 import { invalidateActivityLogs } from "@/lib/data/activity-logs";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import { useOrderNumberFormat } from "@/hooks/use-order-number";
 import { AppConfirm } from "@/components/ui/app-confirm";
 import { getFriendlyErrorMessage } from "@/lib/utils";
@@ -329,7 +329,7 @@ function OrdersList() {
       toast.success(
         lang === "ar"
           ? `تم تحديث حالة ${arNounOblique(orderIds.length, "order")} بنجاح`
-          : `Updated fulfillment status for ${orderIds.length} orders`,
+          : `Updated fulfillment status for ${countOf(orderIds.length, "order", "en")}`,
       );
       setSelectedOrderIds(new Set());
       await invalidateOrders(qc, brandId);
@@ -366,7 +366,7 @@ function OrdersList() {
       toast.success(
         lang === "ar"
           ? `تم تعيين المندوب لـ ${arNounOblique(orderIds.length, "order")} بنجاح`
-          : `Courier assigned to ${orderIds.length} orders`,
+          : `Courier assigned to ${countOf(orderIds.length, "order", "en")}`,
       );
       setSelectedOrderIds(new Set());
       await invalidateOrders(qc, brandId);

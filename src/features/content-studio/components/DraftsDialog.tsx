@@ -9,7 +9,7 @@ import { isCollectionTemplate } from "@/features/content-studio/lib/lookbook";
 import { FORMATS } from "@/features/content-studio/lib/studio-content";
 import { templateById, type TemplateId } from "@/features/content-studio/templates";
 import type { ContentStudio } from "@/features/content-studio/hooks/use-content-studio";
-import { arNoun } from "@/lib/arabic-count";
+import { arNoun, countOf } from "@/lib/arabic-count";
 import { AppDialog, AppDialogBody, AppDialogHeader } from "@/components/ui/app-dialog";
 
 /** The studio's design saved under a name, and the brand's drafts to reopen or delete. */
@@ -68,7 +68,7 @@ function DraftsPanel({ studio }: { studio: ContentStudio }) {
       : isCollectionTemplate(templateId)
         ? isAr
           ? `${arNoun(lookbookIds.length, "product")}`
-          : `${lookbookIds.length} products`
+          : `${countOf(lookbookIds.length, "product", "en")}`
         : productName;
   const suggestedName = defaultDraftName(
     activeTemplate ? activeTemplate.name[lang] : templateName("classic"),

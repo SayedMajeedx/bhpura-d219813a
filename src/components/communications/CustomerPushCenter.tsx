@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { arNoun } from "@/lib/arabic-count";
+import { arNoun, countOf } from "@/lib/arabic-count";
 
 type PushEvent = {
   id: string;
@@ -110,7 +110,7 @@ export function CustomerPushCenter({ brandId, isAr }: { brandId: string; isAr: b
             <p className="text-xs text-muted-foreground">
               {isAr
                 ? `${arNoun(installedCustomers.size, "customer")} لديهم التطبيق والإشعارات مفعلة`
-                : `${installedCustomers.size} customers have active app notifications`}
+                : `${countOf(installedCustomers.size, "customer", "en")} ${installedCustomers.size === 1 ? "has" : "have"} active app notifications`}
             </p>
           </div>
         </div>

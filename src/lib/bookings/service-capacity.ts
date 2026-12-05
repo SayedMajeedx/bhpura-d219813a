@@ -1,4 +1,4 @@
-import { arNoun, arNounOblique } from "@/lib/arabic-count";
+import { arNoun, arNounOblique, countOf } from "@/lib/arabic-count";
 /**
  * A service's own booking rules (products.booking_capacity, booking_scope,
  * booking_buffer_minutes, booking_notice_hours; migration 20261001180000).
@@ -135,12 +135,12 @@ export function serviceBookingColumns(form: ServiceBookingForm, isService: boole
 function hoursText(hours: number, isAr: boolean): string {
   if (hours % 24 === 0 && hours >= 48) {
     const days = hours / 24;
-    return isAr ? `${arNoun(days, "day")}` : `${days} days`;
+    return isAr ? `${arNoun(days, "day")}` : `${countOf(days, "day", "en")}`;
   }
   if (hours === 24) return isAr ? "يوم" : "1 day";
   if (hours === 1) return isAr ? "ساعة" : "1 hour";
   if (hours === 2) return isAr ? "ساعتان" : "2 hours";
-  return isAr ? `${arNoun(hours, "hour")}` : `${hours} hours`;
+  return isAr ? `${arNoun(hours, "hour")}` : `${countOf(hours, "hour", "en")}`;
 }
 
 /** A merchant-facing summary of a service's rules, as short phrases. */
@@ -154,7 +154,7 @@ export function describeServiceBooking(rules: ServiceBookingRules, isAr: boolean
           : `حتى ${arNounOblique(rules.capacity, "booking")} في الوقت نفسه`
         : rules.capacity === 1
           ? "One booking at a time"
-          : `Up to ${rules.capacity} bookings at once`,
+          : `Up to ${countOf(rules.capacity, "booking", "en")} at once`,
     );
     lines.push(
       rules.scope === "day"

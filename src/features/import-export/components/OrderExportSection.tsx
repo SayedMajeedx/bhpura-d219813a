@@ -13,6 +13,7 @@ import {
   ExportFormat,
 } from "@/lib/universal-exporter";
 import { getFriendlyErrorMessage } from "@/lib/utils";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 
 // =============================================================
 // Component 3: Orders Export Section
@@ -205,8 +206,8 @@ export function OrderExportSection({
       onExportSuccess();
       toast.success(
         isAr
-          ? `تم تصدير ${rows.length} صف من سجل المبيعات!`
-          : `Successfully exported ${rows.length} sales rows!`,
+          ? `تم تصدير ${arNounOblique(rows.length, "row")} من سجل المبيعات!`
+          : `Successfully exported ${countOf(rows.length, "row", "en")} of sales!`,
         { id: toastId },
       );
     } catch (err: any) {

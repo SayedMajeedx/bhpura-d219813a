@@ -1,7 +1,7 @@
 import type { VariantGenerationPlan } from "@/lib/generate-variants.functions";
 import { formatSkuToken, makeEan13, splitVariantValues } from "@/lib/variant-sku-utils";
 import type { BulkVariantRow } from "@/features/inventory/types";
-import { arNoun, arNounOblique } from "@/lib/arabic-count";
+import { arNoun, arNounOblique, countOf } from "@/lib/arabic-count";
 
 /**
  * Pure rules for the bulk "generate variants" dialog: building the size ×
@@ -154,9 +154,9 @@ export function parsedPlanMessage(sizeCount: number, colorCount: number, isAr: b
     return "تم تحليل البيانات بنجاح";
   }
   if (sizeCount > 0 && colorCount > 0)
-    return `Extracted ${sizeCount} sizes and ${colorCount} colors`;
-  if (sizeCount > 0) return `Extracted ${sizeCount} sizes`;
-  if (colorCount > 0) return `Extracted ${colorCount} colors`;
+    return `Extracted ${countOf(sizeCount, "size", "en")} and ${countOf(colorCount, "color", "en")}`;
+  if (sizeCount > 0) return `Extracted ${countOf(sizeCount, "size", "en")}`;
+  if (colorCount > 0) return `Extracted ${countOf(colorCount, "color", "en")}`;
   return "Data extracted successfully";
 }
 

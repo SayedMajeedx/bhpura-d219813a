@@ -45,6 +45,7 @@ import {
   trustBadgesTurnedOn,
   type HomeSectionId,
 } from "./home-page-sections";
+import { countOf } from "@/lib/arabic-count";
 
 const SECTION_META: Record<
   HomeSectionId,
@@ -184,7 +185,7 @@ function ShopHomeSectionsGroup({ layoutField }: { layoutField: React.ReactNode }
       if (filled === 0 && started > 0) {
         return isAr
           ? `${started} بطاقات لها رابط بلا صورة ولا عنوان: لا تظهر`
-          : `${started} cards have a link but no picture or title: they do not show`;
+          : `${countOf(started, "card", "en")} ${started === 1 ? "has" : "have"} a link but no picture or title: ${started === 1 ? "it does" : "they do"} not show`;
       }
       return filled === 0
         ? isAr

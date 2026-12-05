@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arNoun, arNounOblique, countOf } from "../src/lib/arabic-count";
+import { arNoun, arNounOblique, countOf, enWord } from "../src/lib/arabic-count";
 
 // The admin wrote "6 عملية بيع", "1 مهام معلّقة", "7 طلب" and "5 تقييم" (found 2026-10-24).
 
@@ -46,5 +46,22 @@ describe("arNounOblique", () => {
     expect(arNounOblique(5, "piece")).toBe("5 قطع");
     expect(arNounOblique(12, "product")).toBe("12 منتجًا");
     expect(arNounOblique(0, "order")).toBe("0 طلب");
+  });
+});
+
+describe("counts in English", () => {
+  it("says one in the singular", () => {
+    // The orders list said "1 orders deleted successfully" (2026-12-05).
+    expect(countOf(1, "order", "en")).toBe("1 order");
+    expect(countOf(3, "order", "en")).toBe("3 orders");
+    expect(countOf(0, "row", "en")).toBe("0 rows");
+    expect(countOf(1, "post", "en")).toBe("1 post");
+    expect(countOf(2, "slide", "en")).toBe("2 slides");
+    expect(countOf(1, "request", "ar")).toBe("طلب واحد");
+  });
+
+  it("gives the word alone for a number formatted apart", () => {
+    expect(enWord(1, "product")).toBe("product");
+    expect(enWord(1200, "product")).toBe("products");
   });
 });

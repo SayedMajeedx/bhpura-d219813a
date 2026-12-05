@@ -1,5 +1,5 @@
 import { depositSentence, type DepositTerms } from "@/lib/bookings/deposit";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 
 /**
  * The booking terms a service's page shows (in place of a product's shipping
@@ -18,7 +18,7 @@ export function bookingTermsText(
     lines.push(
       isAr
         ? `احجز قبل ${arNounOblique(lead, "day")} على الأقل.`
-        : `Book at least ${lead} days ahead.`,
+        : `Book at least ${countOf(lead, "day", "en")} ahead.`,
     );
   else lines.push(isAr ? "يمكن الحجز لنفس اليوم إن توفّر." : "Same-day bookings when available.");
 
@@ -29,7 +29,7 @@ export function bookingTermsText(
     lines.push(
       isAr
         ? `نحجز لك الموعد ${arNounOblique(hold, "minute")} وأنت تكمل الدفع.`
-        : `Your date is held for ${hold} minutes while you check out.`,
+        : `Your date is held for ${countOf(hold, "minute", "en")} while you check out.`,
     );
   }
   lines.push(

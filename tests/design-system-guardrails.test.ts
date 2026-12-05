@@ -705,6 +705,16 @@ describe("before going live (2026-10-24)", () => {
     expect(countMatches(/و\$\{[^{}]+\}\s?(?:[؀-ۿ]+\s)?أخرى/g)).toBe(0);
   });
 
+  it("counts in English with countOf, never a number before a plural it may not agree with", () => {
+    // "1 orders deleted successfully" (2026-12-05). What is left can never be one: a plan's
+    // limit, a fixed window ("45 days"), a range, a merge of two or more posts, a bracket of 8
+    // or 16, a pager shown past one page, or a line that already says "1 day" itself. The
+    // ceiling only moves down.
+    const plural =
+      /\$\{[^{}]+\} (orders|products|customers|pieces|cards|reviews|days|hours|minutes|months|items|variants|sizes|codes|lines|rows|messages|files|payments|records|categories|bookings|returns|services|members|images|posts|units|requests|slides|sales)(?![\w-])/g;
+    expect(countMatches(plural)).toBeLessThanOrEqual(28);
+  });
+
   it("writes dates and numbers in Western digits, as the rest of the admin", () => {
     // Abandoned carts, integrations and the renewal date read "٢٢ أكتوبر، ٠٢:١٥ م".
     const easternDigits =

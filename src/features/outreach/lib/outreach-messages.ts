@@ -1,4 +1,4 @@
-import { arCount } from "@/lib/arabic-count";
+import { arCount, countOf } from "@/lib/arabic-count";
 import type { OutreachCard, OutreachProduct, OutreachReason } from "./outreach";
 
 /**
@@ -162,7 +162,7 @@ export function outreachWhy(
     case "due_back":
       return lang === "ar"
         ? `${arCount(detail.orders, ORDERS)}، عادةً كل ${arCount(detail.usualGapDays, DAYS)}، ومضى على آخرها أطول من ذلك.`
-        : `${detail.orders} orders, usually every ${detail.usualGapDays} days, and longer than that since the last.`;
+        : `${countOf(detail.orders, "order", "en")}, usually every ${countOf(detail.usualGapDays, "day", "en")}, and longer than that since the last.`;
     case "ask_consent":
       return lang === "ar"
         ? `اشترى ${arCount(detail.orders, TIMES)} ولم يُسأل بعد إن كان يرغب برسائل المتجر.`
