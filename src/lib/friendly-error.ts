@@ -131,6 +131,33 @@ const CODES: Record<string, Words> = {
     en: "Choose why it could not be delivered.",
   },
   NOTE_REQUIRED: { ar: "اكتب السبب.", en: "Write the reason." },
+  // Refunds of a cancelled order (migration 20270106100000).
+  REFUND_ONLY_CANCELLED: {
+    ar: "يُسترد المبلغ هنا للطلب الملغى فقط. الطلب المُسلَّم يُسترد عبر الإرجاع.",
+    en: "Only a cancelled order is refunded here. A handed-over order is refunded through a return.",
+  },
+  REFUND_EXCEEDS_PAID: {
+    ar: "المبلغ أكبر مما بقي للاسترداد.",
+    en: "That is more than is left to refund.",
+  },
+  INVALID_REFUND_AMOUNT: { ar: "اكتب مبلغ الاسترداد.", en: "Enter the amount to refund." },
+  INVALID_REFUND_METHOD: { ar: "اختر طريقة الاسترداد.", en: "Choose how the money goes back." },
+  NO_CARD_CHARGE: {
+    ar: "لم يُدفع هذا الطلب بالبطاقة عبر الإنترنت، فلا يُسترد عبر Tap.",
+    en: "This order was not paid by card online, so it is not refunded through Tap.",
+  },
+  TAP_NOT_CONNECTED: {
+    ar: "حساب Tap للمتجر غير مُعدّ. استرد المبلغ من لوحة Tap وسجّله هنا.",
+    en: "The store's Tap account is not set up. Refund it in the Tap dashboard and record it here.",
+  },
+  TAP_UNREACHABLE: {
+    ar: "تعذّر الوصول إلى Tap. الاسترداد بانتظار التأكد من لوحة Tap.",
+    en: "Tap could not be reached. The refund waits until it is checked in the Tap dashboard.",
+  },
+  REFUND_NOT_PENDING: {
+    ar: "هذا الاسترداد لم يعد معلّقًا.",
+    en: "This refund is no longer pending.",
+  },
   ORDER_STAGE_THROUGH_FUNCTION: {
     ar: "تغيّرت طريقة تحديث الطلبات. حدّث الصفحة وحاول مرة أخرى.",
     en: "Orders are updated a new way. Reload the page and try again.",
