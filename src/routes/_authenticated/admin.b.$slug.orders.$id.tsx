@@ -57,11 +57,11 @@ import { OutOfStockConfirmDialog } from "@/features/orders/components/OutOfStock
 import { NewCustomerDialog } from "@/features/orders/components/NewCustomerDialog";
 import { renderOrderPrimaryAction } from "@/features/orders/components/order-primary-action";
 import { OrderCustomerCard } from "@/features/orders/components/OrderCustomerCard";
-import { OrderBookingCard } from "@/features/orders/components/OrderBookingCard";
 import { OrderItemsCard } from "@/features/orders/components/OrderItemsCard";
 import { OrderWorkshopCards } from "@/features/orders/components/OrderWorkshopCards";
 import { OrderFinancialCard } from "@/features/orders/components/OrderFinancialCard";
 import { PendingTransferReview } from "@/features/orders/components/PendingTransferReview";
+import { OrderFollowUpCards } from "@/features/orders/components/OrderFollowUpCards";
 import { assignOrderCourier } from "@/lib/data/orders";
 import { OrderForRole } from "@/features/courier-delivery/components/OrderForRole";
 import { AppDialog, AppDialogBody, AppDialogHeader } from "@/components/ui/app-dialog";
@@ -717,12 +717,12 @@ function OrderEditor() {
                 />
               )}
               {!isCreationMode && order?.id && (
-                <OrderBookingCard
-                  brandId={brand.id}
-                  slug={brand.slug}
-                  orderId={order.id}
-                  isAr={lang === "ar"}
+                <OrderFollowUpCards
+                  order={order}
+                  brand={brand}
+                  lang={lang === "ar" ? "ar" : "en"}
                   currency={currency}
+                  onChanged={orderQ.refetch}
                 />
               )}
               <OrderItemsCard

@@ -441,6 +441,11 @@
       "authenticated": true,
       "reason": "Signed-in staff: the function checks the caller (can_access_brand, a permission or the session)"
     },
+    "record_failed_delivery(p_order_id uuid, p_reason text, p_note text)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "The order's courier or its order staff: the function checks the caller (the assigned courier, or can_access_brand with manage_orders or admin), that the order is a delivery on its way and the reason"
+    },
     "record_incubator_payment(p_incubator_id uuid, p_amount numeric, p_payment_date date, p_payment_method text, p_reference text, p_notes text)": {
       "anon": false,
       "authenticated": true,

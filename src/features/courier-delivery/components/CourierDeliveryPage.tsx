@@ -12,7 +12,9 @@ import {
   Navigation,
   Package,
   Phone,
+  RotateCcw,
   Truck,
+  XCircle,
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,7 +32,9 @@ import {
   courierConfirmPickup,
   invalidateOrders,
   ordersQueries,
+  setOrderStage,
 } from "@/lib/data/orders";
+import { FailedDeliveryDialog } from "@/features/orders/components/FailedDeliveryDialog";
 import {
   courierDelivery,
   courierNextStep,
@@ -59,6 +63,7 @@ import {
 const STAGE_LABEL: Record<CourierStage, { ar: string; en: string }> = {
   pick_up: { ar: "جاهز للاستلام", en: "Ready to pick up" },
   on_the_way: { ar: "في الطريق", en: "On the way" },
+  failed: { ar: "تعذّر التوصيل", en: "Couldn't deliver" },
   delivered: { ar: "تم التسليم", en: "Delivered" },
   cancelled: { ar: "ملغي", en: "Cancelled" },
 };
@@ -74,6 +79,7 @@ export function CourierDeliveryPage({ orderId }: { orderId: string }) {
   const [handingOver, setHandingOver] = useState(false);
   const [collected, setCollected] = useState("");
   const [note, setNote] = useState("");
+  const [failing, setFailing] = useState(false);
 
   const backToList = (
     <Button asChild variant="ghost" size="sm" className="h-10 gap-1.5 px-2 text-sm">
@@ -131,6 +137,19 @@ export function CourierDeliveryPage({ orderId }: { orderId: string }) {
     try {
       await courierConfirmPickup(orderId, lang);
       toast.success(isAr ? "تم. الطلب الآن في الطريق" : "Done. The order is now on the way");
+      await refresh();
+    } catch (error) {
+      toast.error(getFriendlyErrorMessage(error, isAr ? "تعذر تحديث الطلب" : "Could not update"));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const goAgain = async () => {
+    setWorking(true);
+    try {
+      await setOrderStage(orderId, "OUT_FOR_DELIVERY");
+      toast.success(isAr ? "الطلب في الطريق مرة أخرى" : "On the way again");
       await refresh();
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error, isAr ? "تعذر تحديث الطلب" : "Could not update"));
@@ -237,6 +256,38 @@ export function CourierDeliveryPage({ orderId }: { orderId: string }) {
                 ? "سلّمت الطلب"
                 : "Delivered"}
           </Button>
+        )}
+        {step === "deliver" && (
+          <Button
+            variant="outline"
+            className="h-12 w-full gap-2 text-sm font-bold text-destructive"
+            disabled={working}
+            onClick={() => setFailing(true)}
+          >
+            <XCircle className="h-4 w-4" />
+            {isAr ? "تعذّر التوصيل" : "Couldn't deliver"}
+          </Button>
+        )}
+        {step === "go_again" && (
+          <>
+            <p className="text-sm font-bold text-destructive">
+              {isAr
+                ? "سُجّل تعذّر التوصيل، وفريق المتجر على علم. اخرج مرة أخرى حين يُتفق مع العميل."
+                : "The failed delivery is recorded and the team knows. Go out again once it is agreed with the customer."}
+            </p>
+            <Button
+              className="h-14 w-full gap-2 text-base font-bold"
+              disabled={working}
+              onClick={goAgain}
+            >
+              {working ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <RotateCcw className="h-5 w-5" />
+              )}
+              {isAr ? "خرجت للتوصيل مرة أخرى" : "Out for delivery again"}
+            </Button>
+          </>
         )}
         {delivery.stage === "delivered" && (
           <p className="flex items-center gap-2 text-sm font-bold text-foreground">
@@ -385,6 +436,14 @@ export function CourierDeliveryPage({ orderId }: { orderId: string }) {
           ))}
         </ul>
       </Card>
+
+      <FailedDeliveryDialog
+        open={failing}
+        onOpenChange={setFailing}
+        orderId={orderId}
+        lang={lang}
+        onRecorded={refresh}
+      />
 
       <AppDialog
         open={handingOver}

@@ -51,7 +51,7 @@ export type OrderStageResult = {
  * Moves an order to a stage. The only way a person changes an order's stage or status: the
  * database checks who may, which stages the order's kind has, that a closed order stays closed
  * and that what it owes up front is in, and sets `status` from the stage. A refusal is thrown
- * with its code (read it with `stageProblemWords`, `src/lib/order-stage-rules.ts`).
+ * with its code (read it with `friendlyError`).
  */
 export async function setOrderStage(
   orderId: string,

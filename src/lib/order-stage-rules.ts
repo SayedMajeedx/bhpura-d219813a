@@ -232,3 +232,32 @@ export function stageProblemOf(error: unknown): StageProblem | "STAGE_THROUGH_FU
   if (message.includes("ORDER_STAGE_THROUGH_FUNCTION")) return "STAGE_THROUGH_FUNCTION";
   return CODES.find((code) => message.includes(code)) ?? null;
 }
+
+/**
+ * The stage a status word sent to the store's public API means (`PATCH /api/v1/orders/:id/status`),
+ * or null for a word it does not take. A stage's own name is taken too. The API once wrote the
+ * word into `status` as it was, past every rule; it now moves the stage through `set_order_stage`.
+ */
+const API_STATUS_STAGE: Record<string, string> = {
+  pending: "ON_HOLD",
+  on_hold: "ON_HOLD",
+  confirmed: "NEEDS_PACKING",
+  processing: "NEEDS_PACKING",
+  packing: "PACKING",
+  ready_for_pickup: "READY_FOR_PICKUP",
+  shipped: "SHIPPED",
+  out_for_delivery: "OUT_FOR_DELIVERY",
+  delivered: "COMPLETED",
+  picked_up: "COMPLETED",
+  completed: "COMPLETED",
+  cancelled: "CANCELLED",
+  canceled: "CANCELLED",
+};
+
+export function apiStatusStage(status: unknown): string | null {
+  const word = String(status ?? "")
+    .trim()
+    .toLowerCase();
+  if (!word) return null;
+  return API_STATUS_STAGE[word] ?? stageKey(word);
+}

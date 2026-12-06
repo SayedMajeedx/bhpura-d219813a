@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { moveOrderStageForApi } from "@/lib/public-api/order-stage.server";
 import { computeSha256Hex, hasRequiredScope, checkRateLimit } from "./public-api-security";
 import { computeRequestPayloadHash, isValidIdempotencyKey } from "./public-api-idempotency";
 import { dispatchBrandWebhookEvent } from "../webhooks/webhook-dispatcher.server";
@@ -932,37 +933,25 @@ export async function handlePublicApiV1Request(
         );
       }
 
-      const { data: updated, error } = await db
-        .from("orders")
-        .update({ status, updated_at: new Date().toISOString() })
-        .eq("id", orderId)
-        .eq("brand_id", authContext.brandId)
-        .select()
-        .single();
-
-      if (error || !updated) {
-        return errorResponse(
-          "not_found",
-          "Order not found or update failed.",
-          404,
-          null,
-          requestId,
-          rateLimitHeaders,
-        );
+      const moved = await moveOrderStageForApi(db, authContext.brandId, orderId, status);
+      if (!moved.ok) {
+        const { code, message, status: http, details } = moved;
+        return errorResponse(code, message, http, details, requestId, rateLimitHeaders);
       }
+      const { stage, updated } = moved;
 
       // Determine webhook event
       let eventName: "order.updated" | "order.completed" | "order.cancelled" = "order.updated";
-      if (status === "delivered" || status === "completed") eventName = "order.completed";
-      if (status === "cancelled") eventName = "order.cancelled";
+      if (stage === "COMPLETED") eventName = "order.completed";
+      if (stage === "CANCELLED") eventName = "order.cancelled";
 
       dispatchBrandWebhookEvent({
         brandId: authContext.brandId,
         eventName,
         payload: {
-          order_id: (updated as any).id,
-          order_number: (updated as any).order_number || (updated as any).id,
-          new_status: status,
+          order_id: orderId,
+          order_number: (updated as any)?.order_number || orderId,
+          new_status: (updated as any)?.status ?? status,
         },
       }).catch((e) => console.warn("Webhook error:", e));
 

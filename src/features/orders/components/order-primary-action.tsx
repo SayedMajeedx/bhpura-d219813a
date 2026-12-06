@@ -33,6 +33,7 @@ import type { SheetLang, SheetWhere } from "@/features/orders/lib/job-sheet";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { transferApprovalAsk } from "@/features/orders/lib/transfer-approval";
 import { formatMoney } from "@/lib/format";
+import { AssignCourierButton } from "@/features/orders/components/AssignCourierButton";
 
 export type OrderPrimaryActionContext = {
   approveBenefitPayment: () => Promise<void>;
@@ -356,33 +357,44 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
 
   if (workflow.nextAction === "pack_and_ship") {
     return (
-      <Button
+      <AssignCourierButton
+        order={order}
+        brandId={brandId}
+        lang={lang === "ar" ? "ar" : "en"}
         className="bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-md transition-transform hover:scale-[1.02] active:scale-95"
-        onClick={async () => {
-          try {
-            await setOrderStage(order.id, "ASSIGNED");
-            toast.success(
-              lang === "ar" ? "تم جاهزية الطلب وتعيينه للمندوب" : "Packed & Assigned to Courier",
-            );
-            await record(
-              "Packed the order and assigned it to a courier",
-              "تجهيز الطلب وتعيينه للمندوب",
-            );
-            await orderQ.refetch();
-            invalidateOrders(qc, brandId);
-          } catch (err: unknown) {
-            toast.error(
-              getFriendlyErrorMessage(
-                err,
-                lang === "ar" ? "تعذر تحديث الحالة" : "Unable to update status",
-              ),
-            );
-          }
+        title={lang === "ar" ? "تجهيز الطلب وإسناده" : "Pack and assign the order"}
+        onDone={async () => {
+          await record(
+            "Packed the order and assigned it to a courier",
+            "تجهيز الطلب وتعيينه للمندوب",
+          );
+          await orderQ.refetch();
         }}
       >
         <Truck className="h-4 w-4 me-1.5" />
         {lang === "ar" ? "تجهيز وتعيين المندوب" : "Pack & Assign"}
-      </Button>
+      </AssignCourierButton>
+    );
+  }
+
+  // A delivery that could not be made (`record_failed_delivery`): send it again with a courier.
+  // Taking it back to the store or cancelling it are on the delivery card and the stage menu.
+  if (workflow.nextAction === "resolve_delivery_failure") {
+    return (
+      <AssignCourierButton
+        order={order}
+        brandId={brandId}
+        lang={lang === "ar" ? "ar" : "en"}
+        className="font-bold shadow-md"
+        title={lang === "ar" ? "إرسال الطلب مرة أخرى" : "Send the order again"}
+        onDone={async () => {
+          await record("Sent the order out again", "إرسال الطلب للتوصيل مرة أخرى");
+          await orderQ.refetch();
+        }}
+      >
+        <Truck className="h-4 w-4 me-1.5" />
+        {lang === "ar" ? "إرسال مرة أخرى" : "Send again"}
+      </AssignCourierButton>
     );
   }
 

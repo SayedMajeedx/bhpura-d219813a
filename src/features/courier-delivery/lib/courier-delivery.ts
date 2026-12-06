@@ -56,7 +56,7 @@ export type CourierAddress = {
 };
 
 /** Where the delivery stands, as the courier sees it. */
-export type CourierStage = "pick_up" | "on_the_way" | "delivered" | "cancelled";
+export type CourierStage = "pick_up" | "on_the_way" | "failed" | "delivered" | "cancelled";
 
 export type CourierDelivery = {
   number: string;
@@ -92,6 +92,8 @@ export function courierStage(order: Pick<CourierOrder, "status" | "fulfillment_s
     return "delivered" as const;
   }
   if (["SHIPPED", "OUT_FOR_DELIVERY"].includes(fulfillment)) return "on_the_way" as const;
+  // Could not be delivered (`record_failed_delivery`): the courier may go out again.
+  if (fulfillment === "DELIVERY_FAILED") return "failed" as const;
   return "pick_up" as const;
 }
 
@@ -188,9 +190,12 @@ export function courierDelivery(order: CourierOrder, lang: Lang): CourierDeliver
 }
 
 /** What the courier's main button does at each stage. */
-export function courierNextStep(stage: CourierStage): "confirm_pickup" | "deliver" | null {
+export function courierNextStep(
+  stage: CourierStage,
+): "confirm_pickup" | "deliver" | "go_again" | null {
   if (stage === "pick_up") return "confirm_pickup";
   if (stage === "on_the_way") return "deliver";
+  if (stage === "failed") return "go_again";
   return null;
 }
 

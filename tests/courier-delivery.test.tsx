@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({
   order: null as Record<string, unknown> | null,
   confirmPickup: vi.fn(async () => undefined),
   completeDelivery: vi.fn(async () => null as unknown),
+  recordFailed: vi.fn(async (..._args: unknown[]) => ({ attempt: 1 })),
+  setStage: vi.fn(async (..._args: unknown[]) => ({})),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -49,6 +51,8 @@ const ordersData = vi.hoisted(() => ({
   },
   courierConfirmPickup: state.confirmPickup,
   courierCompleteDelivery: state.completeDelivery,
+  recordFailedDelivery: state.recordFailed,
+  setOrderStage: state.setStage,
   invalidateOrders: vi.fn(async () => undefined),
 }));
 vi.mock("../src/lib/data/orders", () => ordersData);
@@ -115,6 +119,8 @@ function show(order: Record<string, unknown> | null = ORDER, lang: "ar" | "en" =
 beforeEach(() => {
   state.confirmPickup.mockClear();
   state.completeDelivery.mockClear();
+  state.recordFailed.mockClear();
+  state.setStage.mockClear();
   state.completeDelivery.mockResolvedValue(null);
   state.toastSuccess.mockClear();
   state.toastError.mockClear();
@@ -173,6 +179,8 @@ describe("what a delivery says", () => {
     expect(courierStage({ fulfillment_status: "SHIPPED" })).toBe("on_the_way");
     expect(courierStage({ fulfillment_status: "OUT_FOR_DELIVERY" })).toBe("on_the_way");
     expect(courierStage({ fulfillment_status: "COMPLETED" })).toBe("delivered");
+    expect(courierStage({ fulfillment_status: "DELIVERY_FAILED" })).toBe("failed");
+    expect(courierNextStep("failed")).toBe("go_again");
     expect(courierStage({ status: "cancelled", fulfillment_status: "ASSIGNED" })).toBe("cancelled");
     expect(courierNextStep("pick_up")).toBe("confirm_pickup");
     expect(courierNextStep("on_the_way")).toBe("deliver");
@@ -224,6 +232,32 @@ describe("the courier's page", () => {
     await waitFor(() =>
       expect(state.completeDelivery).toHaveBeenCalledWith(ORDER.id, 32, "at the door"),
     );
+  });
+
+  it("records a delivery that could not be made, with its reason", async () => {
+    show({ ...ORDER, fulfillment_status: "OUT_FOR_DELIVERY" });
+    fireEvent.click(await screen.findByRole("button", { name: "Couldn't deliver" }));
+    const record = screen.getByRole("button", { name: "Record failed delivery" });
+    fireEvent.click(screen.getByRole("radio", { name: "Another reason" }));
+    fireEvent.click(record);
+    expect(await screen.findByText("Write the reason.")).toBeTruthy();
+    expect(state.recordFailed).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Customer not home or not answering" }));
+    fireEvent.change(screen.getByLabelText("Note (optional)"), {
+      target: { value: "Called twice" },
+    });
+    fireEvent.click(record);
+    await waitFor(() =>
+      expect(state.recordFailed).toHaveBeenCalledWith(ORDER.id, "not_home", "Called twice"),
+    );
+    expect(state.completeDelivery).not.toHaveBeenCalled();
+  });
+
+  it("after a failed delivery, goes out again", async () => {
+    show({ ...ORDER, fulfillment_status: "DELIVERY_FAILED" });
+    fireEvent.click(await screen.findByRole("button", { name: "Out for delivery again" }));
+    await waitFor(() => expect(state.setStage).toHaveBeenCalledWith(ORDER.id, "OUT_FOR_DELIVERY"));
+    expect(screen.queryByRole("button", { name: "Couldn't deliver" })).toBeNull();
   });
 
   it("warns when the amount received differs, and refuses an amount that is not a number", async () => {
