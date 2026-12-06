@@ -831,6 +831,11 @@
       "authenticated": true,
       "reason": "Signed-in staff who handle orders: checked inside (can_access_brand, has_permission manage_orders); only the alteration's own moves (back for the store's own workshop, handed over, cancelled before the piece is back)"
     },
+    "set_order_stage(p_order_id uuid, p_stage text, p_options jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Signed-in staff or the order's courier: the function checks the caller (can_access_brand with manage_orders or admin; a courier only on an order assigned to them, to SHIPPED or OUT_FOR_DELIVERY) and the order's kind, closure and payment"
+    },
     "set_order_review_hidden(p_review_id uuid, p_hidden boolean)": {
       "anon": false,
       "authenticated": true,

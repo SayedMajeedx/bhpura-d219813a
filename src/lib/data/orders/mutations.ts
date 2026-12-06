@@ -29,6 +29,49 @@ export async function updateOrder(brandId: string, orderId: string, patch: Order
   if (error) throw error;
 }
 
+/** What may go with a stage change: see `set_order_stage` (migration 20270104100000). */
+export type OrderStageOptions = {
+  /** Present: assign this courier (null takes the courier off). Deliveries only. */
+  courierId?: string | null;
+  deliveryNotes?: string | null;
+  /** An admin lets an order not yet paid up front go ahead. */
+  override?: boolean;
+  /** Why a closed order is reopened (needed for it). */
+  reason?: string;
+};
+
+export type OrderStageResult = {
+  order_id: string;
+  fulfillment_status: string;
+  status: string;
+  changed: boolean;
+};
+
+/**
+ * Moves an order to a stage. The only way a person changes an order's stage or status: the
+ * database checks who may, which stages the order's kind has, that a closed order stays closed
+ * and that what it owes up front is in, and sets `status` from the stage. A refusal is thrown
+ * with its code (read it with `stageProblemWords`, `src/lib/order-stage-rules.ts`).
+ */
+export async function setOrderStage(
+  orderId: string,
+  stage: string,
+  options: OrderStageOptions = {},
+): Promise<OrderStageResult> {
+  const payload: Record<string, Json> = {};
+  if (options.courierId !== undefined) payload.courier_id = options.courierId;
+  if (options.deliveryNotes !== undefined) payload.delivery_notes = options.deliveryNotes;
+  if (options.override) payload.override = true;
+  if (options.reason) payload.reason = options.reason;
+  const { data, error } = await supabase.rpc("set_order_stage", {
+    p_order_id: orderId,
+    p_stage: stage,
+    p_options: payload,
+  });
+  if (error) throw error;
+  return data as unknown as OrderStageResult;
+}
+
 /** Points the brand's orders that ship to one saved address at another. */
 export async function moveOrdersToAddress(
   brandId: string,

@@ -21,7 +21,7 @@ import { useVocabulary } from "@/hooks/use-vocabulary";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Order, OrderItem } from "@/features/orders/types";
 import type { OrderDetailData } from "@/features/orders/hooks/use-order-detail-data";
-import { courierCompleteDelivery, invalidateOrders, updateOrder } from "@/lib/data/orders";
+import { courierCompleteDelivery, invalidateOrders, setOrderStage } from "@/lib/data/orders";
 import { invalidateActivityLogs } from "@/lib/data/activity-logs";
 import { workshopActionLabels } from "@/lib/store-vocabulary";
 import { renderDoneAction } from "@/features/orders/components/order-done-actions";
@@ -98,12 +98,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
       if (error) throw error;
       return;
     }
-    await updateOrder(brandId, order.id, {
-      fulfillment_status: "COMPLETED",
-      status: "completed",
-      delivered_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    });
+    await setOrderStage(order.id, "COMPLETED");
   };
 
   /** Every step is in the order's activity trail, as the packing, shipping and completion steps were. */
@@ -142,11 +137,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
     };
     const plainSend = async (offerTell = false) => {
       try {
-        await updateOrder(brandId, order.id, {
-          status: "sent_to_tailor",
-          fulfillment_status: "SENT_TO_TAILOR",
-          updated_at: new Date().toISOString(),
-        });
+        await setOrderStage(order.id, "SENT_TO_TAILOR");
         await afterSend(offerTell);
       } catch (err: unknown) {
         toast.error(
@@ -195,11 +186,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
     };
     const plainReceive = async () => {
       try {
-        await updateOrder(brandId, order.id, {
-          status: "received_from_tailor",
-          fulfillment_status: "RECEIVED_FROM_TAILOR",
-          updated_at: new Date().toISOString(),
-        });
+        await setOrderStage(order.id, "RECEIVED_FROM_TAILOR");
         await afterReceive();
       } catch (err: unknown) {
         toast.error(
@@ -231,11 +218,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
         className="bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-md transition-transform hover:scale-[1.02] active:scale-95"
         onClick={async () => {
           try {
-            await updateOrder(brandId, order.id, {
-              status: "packing",
-              fulfillment_status: "PACKING",
-              updated_at: new Date().toISOString(),
-            });
+            await setOrderStage(order.id, "PACKING");
             toast.success(lang === "ar" ? "بدء تعبئة وتغليف الطلب الجاهز" : "Start packing order");
             await logActivity({
               action: "status_change",
@@ -268,11 +251,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
         className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md transition-transform hover:scale-[1.02] active:scale-95"
         onClick={async () => {
           try {
-            await updateOrder(brandId, order.id, {
-              status: "ready_for_pickup",
-              fulfillment_status: "READY_FOR_PICKUP",
-              updated_at: new Date().toISOString(),
-            });
+            await setOrderStage(order.id, "READY_FOR_PICKUP");
             toast.success(
               lang === "ar" ? "تم تجهيز الطلب للاستلام في المحل" : "Marked ready for pickup",
             );
@@ -307,11 +286,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
         className="bg-sky-600 hover:bg-sky-700 text-white font-bold shadow-md transition-transform hover:scale-[1.02] active:scale-95"
         onClick={async () => {
           try {
-            await updateOrder(brandId, order.id, {
-              status: "shipped",
-              fulfillment_status: "SHIPPED",
-              updated_at: new Date().toISOString(),
-            });
+            await setOrderStage(order.id, "SHIPPED");
             toast.success(
               lang === "ar" ? "تم شحن الطلب وتسليمه للمندوب" : "Marked shipped / in transit",
             );
@@ -350,12 +325,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
         className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md transition-transform hover:scale-[1.02] active:scale-95"
         onClick={async () => {
           try {
-            await updateOrder(brandId, order.id, {
-              status: "completed",
-              fulfillment_status: "COMPLETED",
-              delivered_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            });
+            await setOrderStage(order.id, "COMPLETED");
             toast.success(
               lang === "ar" ? "تم تسليم الطلب وإتمامه بنجاح" : "Order completed successfully",
             );
@@ -390,10 +360,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
         className="bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-md transition-transform hover:scale-[1.02] active:scale-95"
         onClick={async () => {
           try {
-            await updateOrder(brandId, order.id, {
-              fulfillment_status: "ASSIGNED",
-              updated_at: new Date().toISOString(),
-            });
+            await setOrderStage(order.id, "ASSIGNED");
             toast.success(
               lang === "ar" ? "تم جاهزية الطلب وتعيينه للمندوب" : "Packed & Assigned to Courier",
             );
@@ -425,10 +392,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
         className="bg-sky-600 hover:bg-sky-700 text-white font-bold shadow-md transition-transform hover:scale-[1.02] active:scale-95"
         onClick={async () => {
           try {
-            await updateOrder(brandId, order.id, {
-              fulfillment_status: "SHIPPED",
-              updated_at: new Date().toISOString(),
-            });
+            await setOrderStage(order.id, "SHIPPED");
             toast.success(
               lang === "ar"
                 ? "تم استلام الشحنة من المندوب وخرجت للتوصيل"
@@ -528,10 +492,7 @@ export function renderOrderPrimaryAction(ctx: OrderPrimaryActionContext) {
         className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md transition-transform hover:scale-[1.02] active:scale-95"
         onClick={async () => {
           try {
-            await updateOrder(brandId, order.id, {
-              fulfillment_status: "READY_FOR_PICKUP",
-              updated_at: new Date().toISOString(),
-            });
+            await setOrderStage(order.id, "READY_FOR_PICKUP");
             toast.success(lang === "ar" ? "تم تجهيز الطلب للاستلام" : "Ready for pickup");
             await record("Prepared the order for pickup", "تجهيز الطلب للاستلام");
             await orderQ.refetch();

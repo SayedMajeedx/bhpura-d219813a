@@ -31,7 +31,7 @@ import { getFulfillmentBadgeDetails } from "@/lib/status-labels";
 import { orderRequiresCourier } from "@/lib/order-fulfillment";
 import { useVocabulary } from "@/hooks/use-vocabulary";
 import { useAddons } from "@/components/addons/AddonsProvider";
-import { invalidateOrders, ordersKeys, ordersQueries } from "@/lib/data/orders";
+import { invalidateOrders, ordersKeys, ordersQueries, setOrderStage } from "@/lib/data/orders";
 
 import { OrderQuickInspectSheet } from "@/features/orders/components/OrderQuickInspectSheet";
 import { OrderImporterModal } from "@/features/orders/components/OrderImporterModal";
@@ -55,9 +55,9 @@ import { OrderBatchActionsBar } from "@/features/orders/components/OrderBatchAct
 import { OrderListPagination } from "@/features/orders/components/OrderListPagination";
 import { OrderFulfillmentModal } from "@/features/orders/components/OrderFulfillmentModal";
 import { CashCollectionModal } from "@/features/orders/components/CashCollectionModal";
-import { authenticatedJsonHeaders, copyInvoiceLink } from "@/features/orders/actions/order-links";
+import { copyInvoiceLink } from "@/features/orders/actions/order-links";
+import { batchOutcome, batchStageMessage } from "@/features/orders/lib/batch-stage";
 import { invalidateActivityLogs } from "@/lib/data/activity-logs";
-import { arNounOblique } from "@/lib/arabic-count";
 import { useOrderNumberFormat } from "@/hooks/use-order-number";
 import { AppConfirm } from "@/components/ui/app-confirm";
 import { getFriendlyErrorMessage } from "@/lib/utils";
@@ -281,56 +281,38 @@ function OrdersList() {
       return;
     }
     try {
-      const res = await fetch("/api/orders/status", {
-        method: "PATCH",
-        headers: await authenticatedJsonHeaders(),
-        body: JSON.stringify({
-          id: orderId,
-          fulfillment_status: "ASSIGNED",
-          assigned_to: courierId,
-        }),
-      });
-      if (!res.ok) throw new Error("Failed to assign courier");
+      await setOrderStage(orderId, "ASSIGNED", { courierId });
       toast.success(lang === "ar" ? "تم تعيين المندوب بنجاح!" : "Courier assigned successfully!");
       const courierObj = (couriersQ.data ?? []).find((c: any) => c.id === courierId);
       if (targetOrder && courierObj) {
         setWaModalState({ isOpen: true, order: targetOrder, courier: courierObj });
       }
       invalidateOrders(qc, brandId);
-    } catch {
-      toast.error(lang === "ar" ? "فشل تعيين المندوب" : "Failed to assign courier");
+    } catch (error) {
+      toast.error(
+        getFriendlyErrorMessage(
+          error,
+          lang === "ar" ? "فشل تعيين المندوب" : "Failed to assign courier",
+        ),
+      );
     }
   };
 
   const [isBatchUpdating, setIsBatchUpdating] = useState(false);
 
-  const handleBatchFulfillmentUpdate = async (
-    newFulfillmentStatus: string,
-    newOrderStatus?: string,
-  ) => {
+  const handleBatchFulfillmentUpdate = async (newFulfillmentStatus: string) => {
     const orderIds = [...selectedOrderIds];
     if (orderIds.length === 0) return;
     setIsBatchUpdating(true);
     try {
-      const headers = await authenticatedJsonHeaders();
-      const updates = orderIds.map((id) =>
-        fetch("/api/orders/status", {
-          method: "PATCH",
-          headers,
-          body: JSON.stringify({
-            id,
-            fulfillment_status: newFulfillmentStatus,
-            ...(newOrderStatus ? { status: newOrderStatus } : {}),
-            admin_override: true,
-          }),
-        }),
+      const outcome = batchOutcome(
+        await Promise.allSettled(orderIds.map((id) => setOrderStage(id, newFulfillmentStatus))),
       );
-      await Promise.all(updates);
-      toast.success(
-        lang === "ar"
-          ? `تم تحديث حالة ${arNounOblique(orderIds.length, "order")} بنجاح`
-          : `Updated fulfillment status for ${orderIds.length} orders`,
-      );
+      const message = batchStageMessage(outcome, lang === "ar" ? "ar" : "en", {
+        ar: (orders) => `تم تحديث حالة ${orders} بنجاح`,
+        en: (orders) => `Updated fulfillment status for ${orders}`,
+      });
+      toast[message.kind](message.text);
       setSelectedOrderIds(new Set());
       await invalidateOrders(qc, brandId);
     } catch (error: any) {
@@ -350,24 +332,16 @@ function OrdersList() {
     if (orderIds.length === 0) return;
     setIsBatchUpdating(true);
     try {
-      const headers = await authenticatedJsonHeaders();
-      const updates = orderIds.map((id) =>
-        fetch("/api/orders/status", {
-          method: "PATCH",
-          headers,
-          body: JSON.stringify({
-            id,
-            fulfillment_status: "ASSIGNED",
-            assigned_to: courierId,
-          }),
-        }),
+      const outcome = batchOutcome(
+        await Promise.allSettled(
+          orderIds.map((id) => setOrderStage(id, "ASSIGNED", { courierId })),
+        ),
       );
-      await Promise.all(updates);
-      toast.success(
-        lang === "ar"
-          ? `تم تعيين المندوب لـ ${arNounOblique(orderIds.length, "order")} بنجاح`
-          : `Courier assigned to ${orderIds.length} orders`,
-      );
+      const message = batchStageMessage(outcome, lang === "ar" ? "ar" : "en", {
+        ar: (orders) => `تم تعيين المندوب لـ ${orders} بنجاح`,
+        en: (orders) => `Courier assigned to ${orders}`,
+      });
+      toast[message.kind](message.text);
       setSelectedOrderIds(new Set());
       await invalidateOrders(qc, brandId);
     } catch (error: any) {

@@ -13,6 +13,7 @@ import {
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { stageMenuEntries, type StageKey } from "@/features/orders/lib/stage-menu";
+import type { StageOrder } from "@/lib/order-stage-rules";
 import type { useVocabulary } from "@/hooks/use-vocabulary";
 
 type Lang = "ar" | "en";
@@ -73,24 +74,30 @@ const ICON: Record<StageKey, { icon: LucideIcon; tone: string }> = {
  * the current one ticked. Choosing one asks the caller to confirm it.
  */
 export function OrderStageMenuItems({
+  admin = false,
   currentStage,
   lang,
   method,
   onChoose,
+  order = {},
   vocabulary,
   workshop,
 }: {
+  /** An admin is offered reopening a closed order. */
+  admin?: boolean;
   currentStage: string | null | undefined;
   lang: Lang;
   method: string | null | undefined;
   onChoose: (status: string, fulfillmentStatus: string) => void;
+  /** The order's state, payment and kind: what the database weighs a move against. */
+  order?: StageOrder;
   vocabulary: ReturnType<typeof useVocabulary>["vocabulary"];
   workshop: boolean;
 }) {
   const kind = String(method ?? "delivery").toLowerCase();
   const entries = stageMenuEntries(
-    { fulfillment_method: kind, fulfillment_status: currentStage },
-    { workshop },
+    { ...order, fulfillment_method: kind, fulfillment_status: currentStage },
+    { workshop, admin },
   );
   return (
     <>

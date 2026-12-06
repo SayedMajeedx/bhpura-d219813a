@@ -11,6 +11,7 @@ const r2 = vi.hoisted(() => ({ deleted: [] as string[] }));
 const mocks = vi.hoisted(() => ({
   logActivity: vi.fn(async () => undefined),
   updateOrder: vi.fn(async () => undefined),
+  setOrderStage: vi.fn(async (..._args: unknown[]) => ({})),
   courierCompleteDelivery: vi.fn(async () => null as unknown),
   toastSuccess: vi.fn(),
 }));
@@ -35,6 +36,7 @@ vi.mock("@/lib/private-r2.server", (io) => privateR2(io));
 const ordersData = {
   courierCompleteDelivery: mocks.courierCompleteDelivery,
   updateOrder: mocks.updateOrder,
+  setOrderStage: mocks.setOrderStage,
   invalidateOrders: vi.fn(async () => undefined),
 };
 vi.mock("../src/lib/data/orders", () => ordersData);

@@ -10,6 +10,7 @@ import type { Order } from "../src/features/orders/types";
 
 const data = vi.hoisted(() => ({
   updateOrder: vi.fn(async () => undefined),
+  setOrderStage: vi.fn(async () => ({})),
   invalidateOrders: vi.fn(),
   logActivity: vi.fn(async () => undefined),
   toast: { success: vi.fn(), error: vi.fn() },
@@ -17,6 +18,7 @@ const data = vi.hoisted(() => ({
 const orders = async (importOriginal: () => Promise<object>) => ({
   ...(await importOriginal()),
   updateOrder: data.updateOrder,
+  setOrderStage: data.setOrderStage,
   invalidateOrders: data.invalidateOrders,
 });
 vi.mock("../src/lib/data/orders", (io) => orders(io));
@@ -119,7 +121,7 @@ describe("the status menu", () => {
   it("sets a new order's status in the editor, to save with the order", async () => {
     const { handler, setOrder } = change("new");
     await handler("confirmed", "NEEDS_PACKING");
-    expect(data.updateOrder).not.toHaveBeenCalled();
+    expect(data.setOrderStage).not.toHaveBeenCalled();
     const apply = setOrder.mock.calls[0][0] as (current: Order) => Order;
     expect(apply(order("new"))).toMatchObject({
       status: "confirmed",
@@ -128,10 +130,15 @@ describe("the status menu", () => {
     expect(data.toast.success).toHaveBeenCalledWith("The status will be saved with the order");
   });
 
-  it("writes a saved order's status straight away", async () => {
+  it("moves a saved order's stage straight away, through the database's function", async () => {
     const { handler, setOrder } = change("5d0c7a52-1f3e-4b7a-9d2b-2f6f8c1a9e11");
     await handler("confirmed", "NEEDS_PACKING");
-    expect(data.updateOrder).toHaveBeenCalledTimes(1);
+    expect(data.setOrderStage).toHaveBeenCalledWith(
+      "5d0c7a52-1f3e-4b7a-9d2b-2f6f8c1a9e11",
+      "NEEDS_PACKING",
+      {},
+    );
+    expect(data.updateOrder).not.toHaveBeenCalled();
     expect(setOrder).not.toHaveBeenCalled();
   });
 });

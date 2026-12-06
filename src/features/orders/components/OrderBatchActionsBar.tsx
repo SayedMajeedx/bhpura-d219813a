@@ -133,7 +133,7 @@ export function OrderBatchActionsBar({
                   </>
                 )}
                 <DropdownMenuItem
-                  onClick={() => handleBatchFulfillmentUpdate("COMPLETED", "completed")}
+                  onClick={() => handleBatchFulfillmentUpdate("COMPLETED")}
                   className="text-xs cursor-pointer font-semibold text-emerald-600 dark:text-emerald-400"
                 >
                   {appointmentsOnly

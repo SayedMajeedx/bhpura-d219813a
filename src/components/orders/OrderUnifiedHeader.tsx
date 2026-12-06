@@ -41,6 +41,10 @@ import { cn } from "@/lib/utils";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { useOrderNumber } from "@/hooks/use-order-number";
 import { AppConfirm } from "@/components/ui/app-confirm";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useProfileOptional } from "@/lib/profile-context";
+import { reopensOrder } from "@/lib/order-stage-rules";
 import { orderMoneyLine } from "@/features/orders/lib/order-money-line";
 
 interface OrderUnifiedHeaderProps {
@@ -71,7 +75,11 @@ interface OrderUnifiedHeaderProps {
   onPrintA4: () => void;
   onCopyLink: () => void;
   onOpenPaymentModal?: () => void;
-  onUpdateOrderStatus?: (status: string, fulfillmentStatus: string) => Promise<void> | void;
+  onUpdateOrderStatus?: (
+    status: string,
+    fulfillmentStatus: string,
+    reason?: string,
+  ) => Promise<void> | void;
   renderPrimaryAction: () => React.ReactNode;
   children?: React.ReactNode;
 }
@@ -116,13 +124,28 @@ export const OrderUnifiedHeader: React.FC<OrderUnifiedHeaderProps> = ({
     fulfillmentStatus: string;
   } | null>(null);
   const [confirmingStatus, setConfirmingStatus] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const isAdmin = useProfileOptional()?.isAdmin ?? false;
+  // Reopening a completed or cancelled order needs an admin and a reason (set_order_stage).
+  const reopening = pendingStatus
+    ? reopensOrder(order ?? {}, pendingStatus.fulfillmentStatus)
+    : false;
 
   const confirmStatusChange = async () => {
     if (!pendingStatus || !onUpdateOrderStatus) return;
     setConfirmingStatus(true);
     try {
-      await onUpdateOrderStatus(pendingStatus.status, pendingStatus.fulfillmentStatus);
+      if (reopening) {
+        await onUpdateOrderStatus(
+          pendingStatus.status,
+          pendingStatus.fulfillmentStatus,
+          reopenReason.trim(),
+        );
+      } else {
+        await onUpdateOrderStatus(pendingStatus.status, pendingStatus.fulfillmentStatus);
+      }
       setPendingStatus(null);
+      setReopenReason("");
     } catch {
       // Keep the confirmation open so the user can retry or go back.
     } finally {
@@ -279,6 +302,8 @@ export const OrderUnifiedHeader: React.FC<OrderUnifiedHeaderProps> = ({
                   <DropdownMenuSeparator />
 
                   <OrderStageMenuItems
+                    admin={isAdmin}
+                    order={order ?? {}}
                     currentStage={order?.fulfillment_status}
                     lang={lang}
                     method={order?.fulfillment_method}
@@ -410,7 +435,11 @@ export const OrderUnifiedHeader: React.FC<OrderUnifiedHeaderProps> = ({
 
       <AppConfirm
         open={Boolean(pendingStatus)}
-        onOpenChange={(open) => !open && setPendingStatus(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setPendingStatus(null);
+          setReopenReason("");
+        }}
         title={isAr ? "تأكيد تغيير حالة الطلب" : "Confirm order status change"}
         description={
           isAr
@@ -433,6 +462,7 @@ export const OrderUnifiedHeader: React.FC<OrderUnifiedHeaderProps> = ({
         }
         destructive={pendingStatus?.fulfillmentStatus === "CANCELLED"}
         busy={confirmingStatus}
+        confirmDisabled={reopening && reopenReason.trim().length < 3}
         cancelLabel={isAr ? "رجوع" : "Go Back"}
         confirmLabel={
           confirmingStatus
@@ -448,6 +478,25 @@ export const OrderUnifiedHeader: React.FC<OrderUnifiedHeaderProps> = ({
           return false;
         }}
       >
+        {reopening && (
+          <div className="space-y-1.5">
+            <Label htmlFor="order-reopen-reason">
+              {isAr ? "سبب إعادة فتح الطلب" : "Why is the order reopened?"}
+            </Label>
+            <Textarea
+              id="order-reopen-reason"
+              value={reopenReason}
+              onChange={(event) => setReopenReason(event.target.value)}
+              rows={2}
+              maxLength={300}
+            />
+            <p className="text-xs text-muted-foreground">
+              {isAr
+                ? "يُحفظ السبب في سجل نشاط الطلب."
+                : "The reason is kept in the order's activity."}
+            </p>
+          </div>
+        )}
         {pendingStatusWarning && (
           <p
             role="alert"

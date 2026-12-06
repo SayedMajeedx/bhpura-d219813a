@@ -24,11 +24,10 @@ import { PartnerPickupNotice } from "@/features/orders/components/PartnerPickupN
 import { Loader2 } from "lucide-react";
 import { cn, getFriendlyErrorMessage } from "@/lib/utils";
 import { getOrderCustomerName, getOrderCustomerPhone } from "@/lib/order-customer-snapshot";
-import { invalidateOrders } from "@/lib/data/orders";
+import { invalidateOrders, setOrderStage } from "@/lib/data/orders";
 
 import { DeliveryAddressSnapshot } from "@/features/orders/components/DeliveryAddressSnapshot";
 import { useBrandCouriers } from "@/features/orders/hooks/use-brand-couriers";
-import { authenticatedJsonHeaders } from "@/features/orders/actions/order-links";
 import type { Dispatch, SetStateAction } from "react";
 
 import type { Order } from "@/features/orders/types";
@@ -319,22 +318,10 @@ export function OrderFulfillmentModal({
                 if (!selectedFulfillOrder) return;
                 setIsFulfilling(true);
                 try {
-                  const res = await fetch("/api/orders/status", {
-                    method: "PATCH",
-                    headers: await authenticatedJsonHeaders(),
-                    body: JSON.stringify({
-                      id: selectedFulfillOrder.id,
-                      fulfillment_status: "ASSIGNED",
-                      assigned_to: selectedCourierId === "unassigned" ? null : selectedCourierId,
-                      delivery_notes: fulfillNotes,
-                      admin_override: ["cash", "cod"].includes(
-                        String(selectedFulfillOrder.payment_method || "").toLowerCase(),
-                      ),
-                    }),
+                  await setOrderStage(selectedFulfillOrder.id, "ASSIGNED", {
+                    courierId: selectedCourierId === "unassigned" ? null : selectedCourierId,
+                    deliveryNotes: fulfillNotes,
                   });
-                  const data = await res.json<{ error?: string; error_ar?: string }>();
-                  if (!res.ok)
-                    throw new Error(data.error_ar && lang === "ar" ? data.error_ar : data.error);
                   toast.success(
                     lang === "ar"
                       ? "تم تأكيد تعبئة الطلب وتجهيزه للشحن!"
