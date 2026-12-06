@@ -121,6 +121,16 @@ const CODES: Record<string, Words> = {
     ar: "لم يصل بعد ما يجب دفعه مقدمًا لهذا الطلب، فلا يُجهَّز ولا يُشحن.",
     en: "What this order owes up front has not arrived, so it is not prepared or shipped.",
   },
+  // record_failed_delivery (migration 20270105100000).
+  NOT_OUT_FOR_DELIVERY: {
+    ar: "يُسجَّل تعذّر التوصيل لطلب في الطريق فقط.",
+    en: "A failed delivery is recorded only for an order on its way.",
+  },
+  INVALID_REASON: {
+    ar: "اختر سبب تعذّر التوصيل.",
+    en: "Choose why it could not be delivered.",
+  },
+  NOTE_REQUIRED: { ar: "اكتب السبب.", en: "Write the reason." },
   ORDER_STAGE_THROUGH_FUNCTION: {
     ar: "تغيّرت طريقة تحديث الطلبات. حدّث الصفحة وحاول مرة أخرى.",
     en: "Orders are updated a new way. Reload the page and try again.",

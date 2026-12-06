@@ -54,7 +54,7 @@ const GIANT_FILES_BUDGETS: Record<string, number> = {
   "src/lib/addons/addon-showcase-data.ts": 1859,
   "src/components/super/SuperPlansManager.tsx": 1716,
   "src/addons/size-guides/components/admin/SizeGuideStudioPage.tsx": 1690,
-  "src/lib/public-api/public-api-router.server.ts": 1271,
+  "src/lib/public-api/public-api-router.server.ts": 1260,
   "src/routes/_authenticated/admin.brands.tsx": 791,
   "src/routes/_authenticated/admin.b.$slug.integrations.tsx": 1004,
   "src/routes/onboard.tsx": 1051,

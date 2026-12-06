@@ -6019,6 +6019,54 @@ export type Database = {
           },
         ];
       };
+      order_delivery_attempts: {
+        Row: {
+          brand_id: string;
+          courier_id: string | null;
+          created_at: string;
+          id: string;
+          note: string | null;
+          order_id: string;
+          reason: string;
+          recorded_by: string | null;
+        };
+        Insert: {
+          brand_id: string;
+          courier_id?: string | null;
+          created_at?: string;
+          id?: string;
+          note?: string | null;
+          order_id: string;
+          reason: string;
+          recorded_by?: string | null;
+        };
+        Update: {
+          brand_id?: string;
+          courier_id?: string | null;
+          created_at?: string;
+          id?: string;
+          note?: string | null;
+          order_id?: string;
+          reason?: string;
+          recorded_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_delivery_attempts_brand_id_fkey";
+            columns: ["brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_delivery_attempts_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       order_email_events: {
         Row: {
           attempts: number;
@@ -12763,6 +12811,10 @@ export type Database = {
           p_step: number;
         };
         Returns: undefined;
+      };
+      record_failed_delivery: {
+        Args: { p_note?: string; p_order_id: string; p_reason: string };
+        Returns: Json;
       };
       record_incubator_payment: {
         Args: {
