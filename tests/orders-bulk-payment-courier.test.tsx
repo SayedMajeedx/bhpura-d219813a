@@ -13,13 +13,23 @@ const receipts = vi.hoisted(() => ({
 }));
 const r2 = vi.hoisted(() => ({ deleted: [] as string[] }));
 const server = vi.hoisted(() => ({ admin: null as unknown }));
+// set_order_stage as the database answers it: for the route (as the person) and the list.
+const stage = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  set: vi.fn(),
+}));
 vi.mock("sonner", () => ({ toast }));
 
 // Server functions run for real (recording createServerFn); screens get stubs.
 vi.mock("@tanstack/react-start", async () =>
   (await import("./helpers/server-fn")).serverFnModule(),
 );
-const guards = { requireSupabaseAuth: { guard: "authenticated" } };
+const guards = {
+  requireSupabaseAuth: { guard: "authenticated" },
+  userSupabaseClient: async (token: string) => ({
+    rpc: (...args: unknown[]) => stage.rpc(token, ...args),
+  }),
+};
 vi.mock("../src/integrations/supabase/auth-middleware", () => guards);
 vi.mock("@/integrations/supabase/auth-middleware", () => guards);
 const safeguard = { enforceMutationSafeguard: vi.fn(async () => undefined) };
@@ -32,6 +42,11 @@ const privateR2 = async (importOriginal: () => Promise<object>) => ({
 vi.mock("../src/lib/private-r2.server", (io) => privateR2(io));
 vi.mock("@/lib/private-r2.server", (io) => privateR2(io));
 vi.mock("../src/lib/benefit-receipt.functions", () => receipts);
+const mutations = async (importOriginal: () => Promise<object>) => ({
+  ...(await importOriginal()),
+  setOrderStage: stage.set,
+});
+vi.mock("../src/lib/data/orders/mutations", (io) => mutations(io));
 vi.mock("@/lib/benefit-receipt.functions", () => receipts);
 // The status API route reads with the service-role client.
 const adminClient = {
@@ -172,52 +187,53 @@ describe("orders list payment and courier rules", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("rejects courier assignment to non-delivery orders on the server", async () => {
-    const patch = (order: Record<string, unknown>, body: Record<string, unknown>) => {
-      const db = fakeSupabase({
-        rows: {
-          profiles: { role: "brand_admin", status: "active", brand_id: BRAND, permissions: [] },
-          orders: { id: ORDER_A, brand_id: BRAND, payment_status: "paid", ...order },
-        },
+  it("hands a stage or a courier to the database as the person who sent it", async () => {
+    const patch = (body: Record<string, unknown>, token = "token") =>
+      statusRoute.options.server.handlers.PATCH({
+        request: new Request("https://boutq.test/api/orders/status", {
+          method: "PATCH",
+          headers: token ? { authorization: `Bearer ${token}` } : {},
+          body: JSON.stringify({ id: ORDER_A, ...body }),
+        }),
       });
-      server.admin = {
-        ...db.supabase,
-        auth: { getUser: async () => ({ data: { user: { id: "u1" } }, error: null }) },
-      };
-      const request = new Request("https://boutq.test/api/orders/status", {
-        method: "PATCH",
-        headers: { authorization: "Bearer token" },
-        body: JSON.stringify({ id: ORDER_A, ...body }),
-      });
-      return { response: statusRoute.options.server.handlers.PATCH({ request }), db };
-    };
 
-    const pickup = patch({ fulfillment_method: "pickup" }, { assigned_to: "courier-1" });
-    const refused = await pickup.response;
+    stage.rpc.mockResolvedValue({
+      data: null,
+      error: { message: "COURIER_ONLY_FOR_DELIVERY" },
+    });
+    const refused = await patch({ assigned_to: "courier-1" });
     expect(refused.status).toBe(400);
     expect(await refused.json()).toMatchObject({
-      error: "Couriers can only be assigned to delivery orders.",
+      error: "A courier is assigned to delivery orders only.",
+      error_ar: "يُعيَّن المندوب لطلبات التوصيل فقط.",
     });
-    expect(pickup.db.writes).toHaveLength(0);
+    expect(stage.rpc).toHaveBeenCalledWith("token", "set_order_stage", {
+      p_order_id: ORDER_A,
+      p_stage: "ASSIGNED",
+      p_options: { courier_id: "courier-1" },
+    });
 
-    const delivery = patch({ fulfillment_method: "delivery" }, { assigned_to: "courier-1" });
-    const accepted = await delivery.response;
+    stage.rpc.mockResolvedValue({
+      data: { order_id: ORDER_A, fulfillment_status: "PACKING", status: "packing" },
+      error: null,
+    });
+    const accepted = await patch({ fulfillment_status: "PACKING", admin_override: true });
     expect(accepted.status).toBe(200);
-    // The changed order comes back so the list can update in place.
-    expect(await accepted.json()).toMatchObject({ order: { id: ORDER_A } });
-    expect(delivery.db.writes).toEqual([
-      {
-        table: "orders",
-        values: { assigned_to: "courier-1" },
-        filters: [
-          ["id", ORDER_A],
-          ["brand_id", BRAND],
-        ],
-      },
-    ]);
+    expect(await accepted.json()).toMatchObject({ order: { fulfillment_status: "PACKING" } });
+    expect(stage.rpc).toHaveBeenLastCalledWith("token", "set_order_stage", {
+      p_order_id: ORDER_A,
+      p_stage: "PACKING",
+      p_options: { override: true },
+    });
 
-    const otherBrand = patch({ brand_id: "another-brand" }, { fulfillment_status: "PACKING" });
-    expect((await otherBrand.response).status).toBe(403);
+    stage.rpc.mockResolvedValue({ data: null, error: { message: "NOT_AUTHORIZED" } });
+    expect((await patch({ fulfillment_status: "PACKING" })).status).toBe(403);
+
+    stage.rpc.mockClear();
+    expect((await patch({ fulfillment_status: "PACKING" }, "")).status).toBe(401);
+    expect((await patch({ payment_status: "paid" })).status).toBe(400);
+    expect((await patch({ status: "confirmed" })).status).toBe(400);
+    expect(stage.rpc).not.toHaveBeenCalled();
   });
 
   it("updates a changed order in the list cache, never an open order's detail", async () => {
@@ -233,12 +249,13 @@ describe("orders list payment and courier rules", () => {
       id: ORDER_A,
       fulfillment_status: "ON_HOLD",
     });
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(JSON.stringify({ order: { id: ORDER_A, fulfillment_status: "PACKING" } })),
-      );
-    try {
+    stage.set.mockResolvedValue({
+      order_id: ORDER_A,
+      fulfillment_status: "PACKING",
+      status: "packing",
+      changed: true,
+    });
+    {
       const { handleStatusUpdate } = queueActionState(
         {
           brandId: BRAND,
@@ -251,15 +268,14 @@ describe("orders list payment and courier rules", () => {
         { ...row, status: "confirmed" } as never,
       );
       await handleStatusUpdate({ fulfillment_status: "PACKING" }, "Packing");
+      expect(stage.set).toHaveBeenCalledWith(ORDER_A, "PACKING");
       expect(qc.getQueryData(ordersKeys.list(BRAND, "office"))).toEqual([
-        { ...row, fulfillment_status: "PACKING" },
+        { ...row, fulfillment_status: "PACKING", status: "packing" },
       ]);
       expect(qc.getQueryData(ordersKeys.detail(BRAND, ORDER_A))).toMatchObject({
         fulfillment_status: "ON_HOLD",
       });
       expect(toast.success).toHaveBeenCalledWith("Packing");
-    } finally {
-      fetchSpy.mockRestore();
     }
   });
 });

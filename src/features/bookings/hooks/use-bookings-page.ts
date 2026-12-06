@@ -10,7 +10,7 @@ import { businessSettingsQueries } from "@/lib/data/business-settings";
 import {
   courierCompleteDelivery,
   invalidateOrders,
-  updateOrder,
+  setOrderStage,
 } from "@/lib/data/orders/mutations";
 import { logActivity } from "@/lib/activity-log";
 import {
@@ -144,13 +144,7 @@ export function useBookingsPage() {
         const error = await courierCompleteDelivery(plan.orderId, plan.collect, null);
         if (error) throw error;
       } else {
-        const at = new Date().toISOString();
-        await updateOrder(brand.id, plan.orderId, {
-          fulfillment_status: "COMPLETED",
-          status: "completed",
-          delivered_at: at,
-          updated_at: at,
-        });
+        await setOrderStage(plan.orderId, "COMPLETED");
       }
       await logActivity({
         action: "status_change",

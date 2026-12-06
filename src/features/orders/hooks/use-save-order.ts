@@ -25,6 +25,7 @@ import {
   createOrderWithItems,
   invalidateOrders,
   replaceOrderItems,
+  setOrderStage,
   updateOrder,
 } from "@/lib/data/orders";
 import { supplierOrderKeys } from "@/lib/data/supplier-orders";
@@ -120,14 +121,18 @@ export function useSaveOrder({
     }
 
     try {
-      await updateOrder(
-        brandId,
-        order.id,
-        orderUpdatePayload(orderPayload, initialSnapshotRef.current?.order),
-      );
+      // The stage moves through the database (set_order_stage), never as a column written here:
+      // the status follows it there, and the table refuses it written straight.
+      const {
+        status: _status,
+        fulfillment_status: stage,
+        ...columns
+      } = orderUpdatePayload(orderPayload, initialSnapshotRef.current?.order);
+      await updateOrder(brandId, order.id, columns);
+      if (stage) await setOrderStage(order.id, stage);
     } catch (oe) {
       setSaving(false);
-      return toast.error((oe as { message?: string }).message);
+      return toast.error(getFriendlyErrorMessage(oe));
     }
 
     // ── Activity log: detect changes vs saved state

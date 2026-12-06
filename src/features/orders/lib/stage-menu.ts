@@ -8,6 +8,8 @@
  * step another kind of order owns ("ready for pickup" on a delivery).
  */
 
+import { stageMoveProblem, type StageOrder } from "@/lib/order-stage-rules";
+
 export type StageKey =
   | "workshop_sent"
   | "workshop_received"
@@ -43,24 +45,38 @@ const ENTRY: Record<StageKey, StageEntry> = {
   cancel: { key: "cancel", status: "cancelled", fulfillmentStatus: "CANCELLED" },
 };
 
-/** The entries of the menu for an order, in the order they are shown. */
+/**
+ * The entries of the menu for an order, in the order they are shown: the stages of its kind that
+ * the database's `set_order_stage` takes from this person (`stageMoveProblem`). A closed order
+ * offers nothing to staff and only its reopening to an admin (who is asked why). A stage the order
+ * has not paid for yet is still offered: the database says so when it is chosen.
+ */
 export function stageMenuEntries(
-  order: { fulfillment_method?: string | null; fulfillment_status?: string | null },
-  options: { workshop: boolean },
+  order: StageOrder,
+  options: { workshop: boolean; admin?: boolean },
 ): StageEntry[] {
   const method = String(order.fulfillment_method ?? "delivery").toLowerCase();
   const stage = String(order.fulfillment_status ?? "").toUpperCase();
-  if (method === "appointment") return [ENTRY.complete, ENTRY.cancel];
-  const keys: StageKey[] = [];
-  const workshopStage = stage === "SENT_TO_TAILOR" || stage === "RECEIVED_FROM_TAILOR";
-  if (method !== "digital" && (options.workshop || workshopStage)) {
-    keys.push("workshop_sent", "workshop_received");
+  let keys: StageKey[];
+  if (method === "appointment") keys = ["complete", "cancel"];
+  else {
+    keys = [];
+    const workshopStage = stage === "SENT_TO_TAILOR" || stage === "RECEIVED_FROM_TAILOR";
+    if (method !== "digital" && (options.workshop || workshopStage)) {
+      keys.push("workshop_sent", "workshop_received");
+    }
+    if (method !== "digital") keys.push("packing");
+    if (method === "pickup") keys.push("ready_pickup");
+    if (method === "delivery") keys.push("shipped");
+    keys.push("complete", "hold", "cancel");
   }
-  if (method !== "digital") keys.push("packing");
-  if (method === "pickup") keys.push("ready_pickup");
-  if (method === "delivery") keys.push("shipped");
-  keys.push("complete", "hold", "cancel");
-  return keys.map((key) => ENTRY[key]);
+  const who = { staff: true, admin: Boolean(options.admin), courier: false };
+  return keys
+    .map((key) => ENTRY[key])
+    .filter((entry) => {
+      const problem = stageMoveProblem(order, entry.fulfillmentStatus, who, { reason: "asked" });
+      return problem === null || problem === "ORDER_UNPAID";
+    });
 }
 
 type Lang = "ar" | "en";
