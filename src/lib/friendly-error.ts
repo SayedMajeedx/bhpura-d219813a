@@ -87,6 +87,44 @@ const CODES: Record<string, Words> = {
     ar: "هذا الطلب ملغي.",
     en: "This order is cancelled.",
   },
+  // set_order_stage (migration 20270104100000): an order's stage moves by one function.
+  UNKNOWN_STAGE: { ar: "مرحلة غير معروفة.", en: "Unknown stage." },
+  STAGE_NOT_FOR_ORDER: {
+    ar: "هذه المرحلة لا تناسب طريقة تسليم هذا الطلب.",
+    en: "This stage does not fit how this order reaches the customer.",
+  },
+  COURIER_ONLY_FOR_DELIVERY: {
+    ar: "يُعيَّن المندوب لطلبات التوصيل فقط.",
+    en: "A courier is assigned to delivery orders only.",
+  },
+  COURIER_NOT_IN_STORE: {
+    ar: "هذا المندوب ليس من فريق المتجر.",
+    en: "This courier is not on the store's team.",
+  },
+  ORDER_HANDED_OVER: {
+    ar: "الطلب سُلِّم للعميل، فلا يُلغى: سجّل إرجاعًا بدلًا من ذلك.",
+    en: "This order was handed over, so it is not cancelled: record a return instead.",
+  },
+  REOPEN_ON_HOLD: {
+    ar: "الطلب الملغى يُعاد فتحه على «قيد الانتظار» أولًا.",
+    en: "A cancelled order reopens on hold first.",
+  },
+  ORDER_CLOSED: {
+    ar: "الطلب مغلق. يعيد فتحه المدير فقط، مع ذكر السبب.",
+    en: "This order is closed. Only an admin reopens it, with a reason.",
+  },
+  REASON_REQUIRED: {
+    ar: "اكتب سبب إعادة فتح الطلب.",
+    en: "Say why the order is reopened.",
+  },
+  ORDER_UNPAID: {
+    ar: "لم يصل بعد ما يجب دفعه مقدمًا لهذا الطلب، فلا يُجهَّز ولا يُشحن.",
+    en: "What this order owes up front has not arrived, so it is not prepared or shipped.",
+  },
+  ORDER_STAGE_THROUGH_FUNCTION: {
+    ar: "تغيّرت طريقة تحديث الطلبات. حدّث الصفحة وحاول مرة أخرى.",
+    en: "Orders are updated a new way. Reload the page and try again.",
+  },
   ORDER_LINE_HAS_ALTERATION: {
     ar: "على هذا السطر تعديل قائم. ألغِ التعديل أولاً.",
     en: "This line has an alteration. Cancel the alteration first.",

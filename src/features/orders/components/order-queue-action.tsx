@@ -13,6 +13,7 @@ import {
   approveBenefitPayment,
   invalidateOrders,
   ordersKeys,
+  setOrderStage,
   type OrderListRow,
 } from "@/lib/data/orders";
 import {
@@ -21,7 +22,6 @@ import {
   transferRefusedMessage,
 } from "@/features/orders/lib/transfer-approval";
 
-import { authenticatedJsonHeaders } from "@/features/orders/actions/order-links";
 import { orderItemFromRow } from "@/features/orders/lib/order-editor";
 import {
   ReceiveFromTailorButton,
@@ -99,37 +99,28 @@ export function queueActionState(ctx: OrderQueueActionContext, o: Order) {
   const isDigital = String(o.fulfillment_method || "").toLowerCase() === "digital";
   const isAppointment = String(o.fulfillment_method || "").toLowerCase() === "appointment";
 
-  const handleStatusUpdate = async (payload: Record<string, any>, successMsg: string) => {
+  /**
+   * Moves the order to the stage its next step names, through the database's `set_order_stage`
+   * (the status follows the stage there; an order not paid up front is refused, with no override
+   * from the list). The list's row takes the stage and status the database wrote.
+   */
+  const handleStatusUpdate = async (
+    payload: { fulfillment_status: string; status?: string },
+    successMsg: string,
+  ) => {
     setUpdatingOrderId(o.id);
     try {
-      const res = await fetch("/api/orders/status", {
-        method: "PATCH",
-        headers: await authenticatedJsonHeaders(),
-        body: JSON.stringify({ id: o.id, admin_override: true, ...payload }),
-      });
-      const data = await res.json<{
-        error?: string;
-        error_ar?: string;
-        order?: Record<string, any>;
-      }>();
-      if (!res.ok) throw new Error(data.error_ar && lang === "ar" ? data.error_ar : data.error);
-      if (data.order) {
-        qc.setQueriesData<OrderListRow[]>({ queryKey: ordersKeys.lists(brandId) }, (current) =>
-          current?.map((item) =>
-            item.id === o.id
-              ? {
-                  ...item,
-                  ...data.order,
-                  customers: item.customers,
-                  order_items: item.order_items,
-                }
-              : item,
-          ),
-        );
-      }
+      const result = await setOrderStage(o.id, payload.fulfillment_status);
+      qc.setQueriesData<OrderListRow[]>({ queryKey: ordersKeys.lists(brandId) }, (current) =>
+        current?.map((item) =>
+          item.id === o.id
+            ? { ...item, fulfillment_status: result.fulfillment_status, status: result.status }
+            : item,
+        ),
+      );
       toast.success(successMsg);
       await invalidateOrders(qc, brandId);
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error(getFriendlyErrorMessage(err, "Failed to update order status"));
     } finally {
       setUpdatingOrderId(null);

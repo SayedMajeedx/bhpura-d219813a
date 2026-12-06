@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   ),
   courierCompleteDelivery: vi.fn(async () => null as unknown),
   updateOrder: vi.fn(async () => undefined),
+  setOrderStage: vi.fn(async (..._args: unknown[]) => ({})),
   invalidateOrders: vi.fn(async () => undefined),
   logActivity: vi.fn(async () => undefined),
   toastSuccess: vi.fn(),
@@ -30,6 +31,7 @@ const ordersData = {
   approveBenefitPayment: mocks.approveBenefitPayment,
   courierCompleteDelivery: mocks.courierCompleteDelivery,
   updateOrder: mocks.updateOrder,
+  setOrderStage: mocks.setOrderStage,
   invalidateOrders: mocks.invalidateOrders,
   ordersKeys: { lists: (brandId: string) => ["orders", brandId, "list"] },
 };
@@ -108,9 +110,8 @@ const listRow = (patch: Record<string, unknown> = {}) =>
     </>,
   );
 
-/** The bodies sent to the status route. */
-const statusRequests = () =>
-  mocks.fetch.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+/** The stage moves handed to the database's set_order_stage. */
+const stageMoves = () => mocks.setOrderStage.mock.calls;
 
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockClear());
@@ -139,7 +140,7 @@ describe("'Validate payment' on the orders list", () => {
 
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
     expect(mocks.approveBenefitPayment).toHaveBeenCalledWith(transferOrder.id);
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.setOrderStage).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).toHaveBeenCalledWith(
       "Advance approved; the balance is collected on delivery",
     );
@@ -155,7 +156,7 @@ describe("'Validate payment' on the orders list", () => {
     expect(mocks.toastError).toHaveBeenCalledWith(
       "Only an admin of this store can approve a payment",
     );
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.setOrderStage).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
   });
 
@@ -163,11 +164,10 @@ describe("'Validate payment' on the orders list", () => {
     listRow({ fulfillment_method: "pickup" });
     fireEvent.click(screen.getByRole("button", { name: /validate & prepare/i }));
 
-    await waitFor(() => expect(mocks.fetch).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.setOrderStage).toHaveBeenCalled());
     expect(mocks.approveBenefitPayment).toHaveBeenCalledWith(transferOrder.id);
-    expect(statusRequests()).toEqual([
-      { id: transferOrder.id, admin_override: true, fulfillment_status: "READY_FOR_PICKUP" },
-    ]);
+    // No override: the approval just recorded the payment, and the database checks it.
+    expect(stageMoves()).toEqual([[transferOrder.id, "READY_FOR_PICKUP"]]);
   });
 
   it("for a pickup: a refused approval prepares nothing", async () => {
@@ -176,7 +176,7 @@ describe("'Validate payment' on the orders list", () => {
     fireEvent.click(screen.getByRole("button", { name: /validate & prepare/i }));
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.setOrderStage).not.toHaveBeenCalled();
   });
 
   it("is not offered again once the advance is approved", () => {
@@ -195,7 +195,7 @@ describe("'Validate payment' on the orders list", () => {
       undefined,
       "Service completed",
     );
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.setOrderStage).not.toHaveBeenCalled();
   });
 });
 
@@ -219,12 +219,6 @@ describe("handing an order over from its own page", () => {
       </>,
     );
   const collected = () => mocks.courierCompleteDelivery.mock.calls;
-  const completedWithoutPayment = {
-    fulfillment_status: "COMPLETED",
-    status: "completed",
-    delivered_at: expect.any(String),
-    updated_at: expect.any(String),
-  };
 
   it("a delivery with a balance records what was collected", async () => {
     primary({ fulfillment_status: "SHIPPED" });
@@ -259,7 +253,8 @@ describe("handing an order over from its own page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark Delivered" }));
 
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
-    expect(mocks.updateOrder).toHaveBeenCalledWith("b1", transferOrder.id, completedWithoutPayment);
+    expect(stageMoves()).toEqual([[transferOrder.id, "COMPLETED"]]);
+    expect(mocks.updateOrder).not.toHaveBeenCalled();
     expect(collected()).toEqual([]);
   });
 

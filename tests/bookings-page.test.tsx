@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   createStaffBooking: vi.fn(async () => ({})),
   courierCompleteDelivery: vi.fn(async () => null),
   updateOrder: vi.fn(async () => undefined),
+  setOrderStage: vi.fn(async (..._args: unknown[]) => ({})),
   logActivity: vi.fn(async () => undefined),
   reminded: new Map<string, string>(),
   rescheduleBooking: vi.fn(async (_input: unknown) => ({})),
@@ -96,6 +97,7 @@ vi.mock("@/lib/data/bookings", () => bookingsData);
 const ordersData = {
   courierCompleteDelivery: state.courierCompleteDelivery,
   updateOrder: state.updateOrder,
+  setOrderStage: state.setOrderStage,
   invalidateOrders: vi.fn(async () => undefined),
 };
 vi.mock("../src/lib/data/orders/mutations", () => ordersData);
@@ -432,13 +434,8 @@ describe("finishing and cancelling a booking", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Service done" }));
-    await waitFor(() =>
-      expect(state.updateOrder).toHaveBeenCalledWith(
-        "b1",
-        "o1",
-        expect.objectContaining({ status: "completed", fulfillment_status: "COMPLETED" }),
-      ),
-    );
+    await waitFor(() => expect(state.setOrderStage).toHaveBeenCalledWith("o1", "COMPLETED"));
+    expect(state.updateOrder).not.toHaveBeenCalled();
     expect(state.courierCompleteDelivery).not.toHaveBeenCalled();
   });
 

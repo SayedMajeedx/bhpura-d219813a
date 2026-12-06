@@ -1,7 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { orderRequiresCourier } from "@/lib/order-fulfillment";
-import { fulfillmentPaymentBlock } from "@/lib/payments/charge-plan";
-import { orderChargePlan } from "@/lib/payments/booking-deposit.server";
+import { friendlyError } from "@/lib/friendly-error";
+import type { Json } from "@/integrations/supabase/types";
+
+/**
+ * Moves an order's stage for a page that still calls the server for it (one left open across the
+ * release of migration 20270104100000). The screens now call the database's `set_order_stage`
+ * themselves; this route only hands the request to it, as the person who sent it, so the same
+ * rules hold: who may, the order's kind, a closed order stays closed, payment first (an admin's
+ * override is the database's to weigh), and the status set from the stage. It once wrote the
+ * columns itself with the service role, with its own copy of some of those rules.
+ *
+ * A payment status is never set here: a transfer is approved by approve_benefit_payment and a
+ * balance collected by courier_complete_delivery, each recording the amount.
+ */
+
+const json = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 export const Route = createFileRoute("/api/orders/status")({
   server: {
@@ -9,16 +23,10 @@ export const Route = createFileRoute("/api/orders/status")({
       PATCH: async ({ request }) => {
         try {
           const authHeader = request.headers.get("authorization");
-          const accessToken = authHeader?.startsWith("Bearer ")
+          const token = authHeader?.startsWith("Bearer ")
             ? authHeader.slice("Bearer ".length).trim()
             : "";
-
-          if (!accessToken) {
-            return new Response(JSON.stringify({ error: "Unauthorized" }), {
-              status: 401,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
+          if (!token) return json({ error: "Unauthorized" }, 401);
 
           const body = await request.json<{
             id?: string;
@@ -29,238 +37,65 @@ export const Route = createFileRoute("/api/orders/status")({
             delivery_notes?: string | null;
             admin_override?: boolean;
           }>();
-          const {
-            id,
-            payment_status,
-            fulfillment_status,
-            status,
-            assigned_to,
-            delivery_notes,
-            admin_override,
-          } = body;
 
-          if (!id) {
-            return new Response(JSON.stringify({ error: "Missing order id" }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
+          if (!body.id) return json({ error: "Missing order id" }, 400);
 
-          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-          const {
-            data: { user },
-            error: authError,
-          } = await supabaseAdmin.auth.getUser(accessToken);
-
-          if (authError || !user) {
-            return new Response(JSON.stringify({ error: "Unauthorized" }), {
-              status: 401,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          const { data: profile, error: profileError } = await (
-            supabaseAdmin.from("profiles") as any
-          )
-            .select("role, status, brand_id, permissions")
-            .eq("id", user.id)
-            .maybeSingle();
-
-          if (profileError || !profile || profile.status !== "active") {
-            return new Response(JSON.stringify({ error: "Forbidden" }), {
-              status: 403,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          const role = String(profile.role || "");
-          const permissions = Array.isArray(profile.permissions) ? profile.permissions : [];
-          const isSuperAdmin = role === "super_admin";
-          const isAdmin = ["admin", "brand_admin"].includes(role);
-
-          // 1. Fetch current order status details
-          const { data: order, error: fetchErr } = await (supabaseAdmin.from("orders") as any)
-            .select(
-              "id, brand_id, status, payment_status, payment_method, fulfillment_method, fulfillment_status, delivery_notes, assigned_to, total, advance_paid, gift_card_paid",
-            )
-            .eq("id", id)
-            .maybeSingle();
-
-          if (fetchErr || !order) {
-            return new Response(JSON.stringify({ error: "Order not found" }), {
-              status: 404,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          if (!isSuperAdmin && (!profile.brand_id || order.brand_id !== profile.brand_id)) {
-            return new Response(JSON.stringify({ error: "Forbidden" }), {
-              status: 403,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          const isAssignedCourier = role === "courier" && order.assigned_to === user.id;
-          const canManageOrders =
-            isSuperAdmin || isAdmin || permissions.includes("manage_orders") || isAssignedCourier;
-
-          if (!canManageOrders) {
-            return new Response(JSON.stringify({ error: "Forbidden" }), {
-              status: 403,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          if (
-            isAssignedCourier &&
-            (payment_status !== undefined || status !== undefined || assigned_to !== undefined)
-          ) {
-            return new Response(JSON.stringify({ error: "Forbidden" }), {
-              status: 403,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          // Payment is not set here. A transfer is approved by approve_benefit_payment (which
-          // records the advance or the whole total, and who verified it) and a balance is
-          // collected by courier_complete_delivery (which records the amount). This route once
-          // took any payment status from any staff member, and the list's "Validate payment"
-          // used it to mark an order that had only paid its advance as paid in full.
-          if (payment_status !== undefined) {
-            return new Response(
-              JSON.stringify({
+          if (body.payment_status !== undefined) {
+            return json(
+              {
                 error:
                   "Payment is recorded by approving the transfer or collecting the balance, not by a status change. Reload the page and try again.",
                 error_ar:
                   "يُسجَّل الدفع باعتماد التحويل أو تحصيل المتبقي، وليس بتغيير الحالة. حدّث الصفحة وحاول مرة أخرى.",
-              }),
-              { status: 400, headers: { "Content-Type": "application/json" } },
+              },
+              400,
             );
           }
 
-          // Only an admin can override the payment check. The flag from anyone else is ignored,
-          // not refused: the order list sends it with every change, and refusing the request
-          // stopped a courier (and staff who are not admins) from changing a stage at all.
-          const adminOverride = Boolean(admin_override) && (isSuperAdmin || isAdmin);
-
-          if (assigned_to !== undefined && !orderRequiresCourier(order)) {
-            return new Response(
-              JSON.stringify({
-                error: "Couriers can only be assigned to delivery orders.",
-                error_ar: "يمكن تعيين المندوب لطلبات التوصيل فقط.",
-              }),
-              { status: 400, headers: { "Content-Type": "application/json" } },
+          // A courier assigned with no stage named is the "assigned" step.
+          const stage =
+            body.fulfillment_status ?? (body.assigned_to !== undefined ? "ASSIGNED" : undefined);
+          if (!stage) {
+            return json(
+              {
+                error: "An order's status follows its stage: send the stage. Reload the page.",
+                error_ar: "حالة الطلب تتبع مرحلته: أرسل المرحلة. حدّث الصفحة.",
+              },
+              400,
             );
           }
 
-          const currentPayment = order.payment_status;
+          const { userSupabaseClient } = await import("@/integrations/supabase/auth-middleware");
+          const db = await userSupabaseClient(token);
+          if (!db) return json({ error: "Server is not configured" }, 500);
 
-          const isCod = ["cod", "cash", "cash_on_delivery", "cash on delivery"].includes(
-            String(order.payment_method || "").toLowerCase(),
-          );
+          const options: { [key: string]: Json } = {};
+          if (body.assigned_to !== undefined) options.courier_id = body.assigned_to;
+          if (body.delivery_notes !== undefined) options.delivery_notes = body.delivery_notes;
+          if (body.admin_override) options.override = true;
 
-          // Validation Rule: Ensure prepaid online orders cannot move to packing/shipping if unpaid, unless isCod or admin_override is true
-          if (
-            fulfillment_status &&
-            [
-              "NEEDS_PACKING",
-              "needs_packing",
-              "ASSIGNED",
-              "assigned",
-              "SHIPPED",
-              "shipped",
-            ].includes(fulfillment_status)
-          ) {
-            // An order paid in part goes ahead once what it owed up front is collected (its
-            // advance, or a booking's deposit): the balance is due on delivery. A lookup that
-            // fails keeps the order blocked rather than guess.
-            const partlyPaid = ["partially_paid", "partial"].includes(
-              String(currentPayment ?? "").toLowerCase(),
+          const { data, error } = await db.rpc("set_order_stage", {
+            p_order_id: body.id,
+            p_stage: stage,
+            p_options: options,
+          });
+          if (error) {
+            const refused = /NOT_AUTHORIZED|ORDER_NOT_FOUND/.test(error.message ?? "");
+            return json(
+              {
+                error: friendlyError(error, { lang: "en" }),
+                error_ar: friendlyError(error, { lang: "ar" }),
+              },
+              refused ? 403 : 400,
             );
-            const upfront =
-              partlyPaid && !isCod && !adminOverride
-                ? await orderChargePlan(supabaseAdmin, order, order.brand_id).catch(() => null)
-                : null;
-            const block = fulfillmentPaymentBlock({
-              paymentStatus: currentPayment,
-              isCod,
-              adminOverride,
-              paid: order.advance_paid,
-              upfront,
-            });
-            if (block) {
-              const paymentLabel = block === "partially_paid" ? "partially paid" : "unpaid";
-              return new Response(
-                JSON.stringify({
-                  error: `Order cannot be packaged or shipped because it is ${paymentLabel}.`,
-                  error_ar: `لا يمكن تعبئة أو شحن الطلب لأنه ${paymentLabel === "partially paid" ? "مدفوع جزئياً" : "غير مدفوع"}.`,
-                }),
-                {
-                  status: 400,
-                  headers: { "Content-Type": "application/json" },
-                },
-              );
-            }
           }
 
-          // Prepare updates payload
-          const updates: Record<string, any> = {};
-          if (fulfillment_status !== undefined) {
-            updates.fulfillment_status = fulfillment_status;
-            const normalizedFulfillment = fulfillment_status.toLowerCase();
-            if (
-              status === undefined &&
-              ["sent_to_tailor", "received_from_tailor", "packing"].includes(normalizedFulfillment)
-            ) {
-              updates.status = normalizedFulfillment;
-            }
-          }
-          if (status !== undefined) {
-            updates.status = status;
-          }
-          if (assigned_to !== undefined) {
-            updates.assigned_to = assigned_to;
-          }
-          if (delivery_notes !== undefined) {
-            updates.delivery_notes = delivery_notes;
-          }
-
-          // Execute database update
-          const { data: updatedOrder, error: updateErr } = await supabaseAdmin
-            .from("orders")
-            .update(updates as any)
-            .eq("id", id)
-            .eq("brand_id", order.brand_id)
-            .select()
-            .single();
-
-          if (updateErr) {
-            return new Response(JSON.stringify({ error: updateErr.message }), {
-              status: 500,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          return new Response(
-            JSON.stringify({
-              success: true,
-              message: "Order status updated successfully",
-              order: updatedOrder,
-            }),
-            {
-              status: 200,
-              headers: { "Content-Type": "application/json" },
-            },
+          return json(
+            { success: true, message: "Order status updated successfully", order: data },
+            200,
           );
-        } catch (err: any) {
-          return new Response(
-            JSON.stringify({ error: err.message || "An unexpected error occurred" }),
-            {
-              status: 500,
-              headers: { "Content-Type": "application/json" },
-            },
-          );
+        } catch {
+          return json({ error: "An unexpected error occurred" }, 500);
         }
       },
     },

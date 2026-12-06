@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   logActivity: vi.fn(async () => undefined),
   updateOrder: vi.fn(async () => undefined),
+  setOrderStage: vi.fn(async (..._args: unknown[]) => ({})),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -18,6 +19,7 @@ vi.mock("../src/lib/activity-log", () => activityLog);
 vi.mock("@/lib/activity-log", () => activityLog);
 const ordersData = vi.hoisted(() => ({
   updateOrder: mocks.updateOrder,
+  setOrderStage: mocks.setOrderStage,
   invalidateOrders: vi.fn(),
 }));
 vi.mock("../src/lib/data/orders", () => ordersData);
@@ -224,11 +226,7 @@ describe("right after sending the piece to the workshop", () => {
     fireEvent.click(screen.getByRole("button", { name: /send to/i }));
 
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
-    expect(mocks.updateOrder).toHaveBeenCalledWith(
-      "b1",
-      paidOrder.id,
-      expect.objectContaining({ fulfillment_status: "SENT_TO_TAILOR" }),
-    );
+    expect(mocks.setOrderStage).toHaveBeenCalledWith(paidOrder.id, "SENT_TO_TAILOR");
     const options = mocks.toastSuccess.mock.calls[0][1];
     expect(options.action.label).toBe("Tell the customer");
     options.action.onClick();

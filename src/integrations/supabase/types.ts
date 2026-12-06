@@ -13766,6 +13766,10 @@ export type Database = {
         Args: { p_date: string; p_order_id: string; p_slot: string };
         Returns: undefined;
       };
+      set_order_stage: {
+        Args: { p_options?: Json; p_order_id: string; p_stage: string };
+        Returns: Json;
+      };
       set_order_review_hidden: {
         Args: { p_hidden: boolean; p_review_id: string };
         Returns: undefined;

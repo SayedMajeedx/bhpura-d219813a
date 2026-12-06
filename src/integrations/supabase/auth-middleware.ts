@@ -160,6 +160,26 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
   };
 }
 
+/**
+ * A database client that acts as the person whose access token it carries, for a server route
+ * that must reach a function as that person (its own checks read auth.uid()). Null when the
+ * project's address or public key is not set.
+ */
+export async function userSupabaseClient(token: string) {
+  let url =
+    (await getEnvVariableAsync("SUPABASE_URL")) || (await getEnvVariableAsync("VITE_SUPABASE_URL"));
+  if (url && !url.startsWith("http://") && !url.startsWith("https://")) url = `https://${url}`;
+  const key =
+    (await getEnvVariableAsync("SUPABASE_PUBLISHABLE_KEY")) ||
+    (await getEnvVariableAsync("VITE_SUPABASE_ANON_KEY")) ||
+    (await getEnvVariableAsync("VITE_SUPABASE_PUBLISHABLE_KEY"));
+  if (!url || !key) return null;
+  return createClient<Database>(url, key, {
+    global: { fetch: createSupabaseFetch(key), headers: { Authorization: `Bearer ${token}` } },
+    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+  });
+}
+
 function createSupabaseAuthMiddleware(options?: { allowImpersonationLifecycle?: boolean }) {
   return createMiddleware({ type: "function" }).server(async ({ next }) => {
     let SUPABASE_URL =

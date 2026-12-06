@@ -14,6 +14,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   updateOrder: vi.fn(async () => undefined),
+  setOrderStage: vi.fn(async (..._args: unknown[]) => ({})),
   courierCompleteDelivery: vi.fn(async () => null as unknown),
   invalidateOrders: vi.fn(async () => undefined),
   logActivity: vi.fn(async () => undefined),
@@ -32,6 +33,7 @@ const ordersData = {
   approveBenefitPayment: vi.fn(),
   courierCompleteDelivery: mocks.courierCompleteDelivery,
   updateOrder: mocks.updateOrder,
+  setOrderStage: mocks.setOrderStage,
   invalidateOrders: mocks.invalidateOrders,
   ordersKeys: { lists: (brandId: string) => ["orders", brandId, "list"] },
 };
@@ -390,9 +392,14 @@ describe("the list's workshop and digital steps", () => {
       </>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Mark delivered" }));
-    await waitFor(() => expect(mocks.fetch).toHaveBeenCalled());
-    const body = JSON.parse(String((mocks.fetch.mock.calls[0][1] as RequestInit).body));
-    expect(body).toMatchObject({ fulfillment_status: "COMPLETED", status: "completed" });
+    // The stage goes through the database's set_order_stage, which sets the status from it.
+    await waitFor(() =>
+      expect(mocks.setOrderStage).toHaveBeenCalledWith(
+        "11111111-1111-4111-8111-111111111111",
+        "COMPLETED",
+      ),
+    );
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
   it("and from the order page, which had no button for it", async () => {
@@ -415,11 +422,11 @@ describe("the list's workshop and digital steps", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Mark digital order delivered" }));
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
-    expect(mocks.updateOrder).toHaveBeenCalledWith(
-      "b1",
+    expect(mocks.setOrderStage).toHaveBeenCalledWith(
       "11111111-1111-4111-8111-111111111111",
-      expect.objectContaining({ fulfillment_status: "COMPLETED", status: "completed" }),
+      "COMPLETED",
     );
+    expect(mocks.updateOrder).not.toHaveBeenCalled();
   });
 });
 

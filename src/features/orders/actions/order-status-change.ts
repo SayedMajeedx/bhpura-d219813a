@@ -6,14 +6,15 @@ import { getFulfillmentLabel } from "@/lib/status-labels";
 import type { Order } from "@/features/orders/types";
 import type { QueryClient } from "@tanstack/react-query";
 import type { OrderDetailData } from "@/features/orders/hooks/use-order-detail-data";
-import { invalidateOrders, updateOrder, type OrderPatch } from "@/lib/data/orders";
+import { invalidateOrders, setOrderStage } from "@/lib/data/orders";
 import { invalidateActivityLogs } from "@/lib/data/activity-logs";
 import { isSavedOrderId } from "@/features/orders/lib/order-editor";
 import type { Dispatch, SetStateAction } from "react";
 
 /**
- * Sets the order's status and fulfillment status directly (from the status
- * menu), stamps delivered_at on completion, and logs it. Rethrows on failure
+ * Moves the order to a stage chosen in the status menu, through the database's
+ * `set_order_stage` (which sets the status from the stage, stamps the hand-over,
+ * and holds who may and which moves; a reopening carries its reason), and logs it. Rethrows on failure
  * so the caller can keep its menu open. A new, unsaved order takes the
  * status in the editor and saves it with the order.
  */
@@ -32,18 +33,9 @@ export function createOrderStatusChange({
   brandId: string;
   setOrder: Dispatch<SetStateAction<Order | null>>;
 }) {
-  return async (newStatus: string, newFulfillmentStatus: string) => {
+  return async (newStatus: string, newFulfillmentStatus: string, reason?: string) => {
     if (!order) return;
     try {
-      const updatePayload: OrderPatch = {
-        status: newStatus,
-        fulfillment_status: newFulfillmentStatus,
-        updated_at: new Date().toISOString(),
-      };
-      if (newStatus === "completed") {
-        updatePayload.delivered_at = new Date().toISOString();
-      }
-
       if (!isSavedOrderId(order.id)) {
         setOrder((current) =>
           current
@@ -58,7 +50,7 @@ export function createOrderStatusChange({
         return;
       }
 
-      await updateOrder(brandId, order.id, updatePayload);
+      await setOrderStage(order.id, newFulfillmentStatus, reason ? { reason } : {});
 
       const labelAr = getFulfillmentLabel(newFulfillmentStatus, "ar");
       const labelEn = getFulfillmentLabel(newFulfillmentStatus, "en");
