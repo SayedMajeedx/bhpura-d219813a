@@ -12,7 +12,7 @@ import { fitText, textDirection } from "@/features/content-studio/engine/text-la
 import { ease, mix, presence, progress } from "@/features/content-studio/engine/timeline";
 import { CONTENT_BOTTOM, photoHeight } from "@/features/content-studio/engine/safe-area";
 import { star } from "@/features/content-studio/engine/line-art";
-import {} from "@/lib/arabic-count";
+import { countOf } from "@/lib/arabic-count";
 import { arNounOblique } from "@/lib/arabic-count";
 
 const DURATION = 7;
@@ -30,7 +30,7 @@ const LAYOUT: Record<
 };
 
 const WORDS = {
-  en: { eyebrow: "Customer favourite", from: (n: number) => `from ${n} reviews` },
+  en: { eyebrow: "Customer favourite", from: (n: number) => `from ${countOf(n, "review", "en")}` },
   ar: { eyebrow: "الأكثر حباً", from: (n: number) => `من ${arNounOblique(n, "review")}` },
 };
 

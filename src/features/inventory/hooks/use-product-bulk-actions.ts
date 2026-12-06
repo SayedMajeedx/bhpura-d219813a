@@ -4,7 +4,7 @@ import { removeProducts, updateProduct, updateProducts } from "@/lib/data/catalo
 import { deletePublicMediaUrl } from "@/lib/r2-upload";
 import type { Product } from "@/features/inventory/types";
 import { addPresetToProduct, type PresetLike } from "@/features/inventory/lib/bulk-preset";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import {
   productDeleteError,
   removedProductsMessage,
@@ -103,7 +103,7 @@ export function useProductBulkActions({
           ? catToSave
             ? `تم تحديث قسم ${arNounOblique(ids.length, "product")} بنجاح`
             : `تم تعيين ${arNounOblique(ids.length, "product")} كـ "بدون قسم" بنجاح`
-          : `Updated category for ${ids.length} products`,
+          : `Updated category for ${countOf(ids.length, "product", "en")}`,
       );
       setSelectedProductIds(new Set());
       setBulkCategoryOpen(false);
@@ -133,8 +133,8 @@ export function useProductBulkActions({
             ? `تم نشر ${arNounOblique(ids.length, "product")} في المتجر`
             : `تم إخفاء ${arNounOblique(ids.length, "product")} من المتجر`
           : isActive
-            ? `${ids.length} products published to the storefront`
-            : `${ids.length} products hidden from the storefront`,
+            ? `${countOf(ids.length, "product", "en")} published to the storefront`
+            : `${countOf(ids.length, "product", "en")} hidden from the storefront`,
       );
       setBulkVisibilityTarget(null);
       onChanged();
@@ -178,7 +178,7 @@ export function useProductBulkActions({
         ? `أُضيف إلى ${arNounOblique(added, "product")}` +
           (alreadyHad ? `، و${alreadyHad} كان عنده من قبل` : "") +
           (failed ? `، وتعذر ${failed}` : "")
-        : `Added to ${added} products` +
+        : `Added to ${countOf(added, "product", "en")}` +
           (alreadyHad ? `, ${alreadyHad} already had it` : "") +
           (failed ? `, ${failed} failed` : "");
       if (failed > 0) toast.error(summary);

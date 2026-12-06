@@ -12,7 +12,7 @@ import { useI18n } from "@/lib/i18n";
 import type { Dispatch, SetStateAction } from "react";
 
 import type { Order } from "@/features/orders/types";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 /** Orders per page and page navigation. */
 export function OrderListPagination({
   lang,
@@ -50,7 +50,7 @@ export function OrderListPagination({
         <span className="text-muted-foreground text-xs ms-2">
           {lang === "ar"
             ? `عرض ${Math.min((page - 1) * pageSize + 1, sortedOrders.length)}-${Math.min(page * pageSize, sortedOrders.length)} من ${arNounOblique(sortedOrders.length, "order")}`
-            : `Showing ${Math.min((page - 1) * pageSize + 1, sortedOrders.length)}-${Math.min(page * pageSize, sortedOrders.length)} of ${sortedOrders.length} orders`}
+            : `Showing ${Math.min((page - 1) * pageSize + 1, sortedOrders.length)}-${Math.min(page * pageSize, sortedOrders.length)} of ${countOf(sortedOrders.length, "order", "en")}`}
         </span>
       </div>
 

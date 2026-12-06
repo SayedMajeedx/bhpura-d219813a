@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { GiveawayDetail } from "../hooks/use-giveaway-detail";
 import { parseImportedComments } from "../lib/import-comments";
+import { enWord } from "@/lib/arabic-count";
 
 /**
  * A way in that does not need Instagram's comments API: paste or upload the
@@ -78,7 +79,7 @@ export function ImportCommentsCard({ detail }: { detail: GiveawayDetail }) {
             <span className="text-sm text-muted-foreground" role="status">
               {isAr
                 ? `${parsed.comments.length.toLocaleString("en-US")} تعليق مقروء، وتم تخطي ${parsed.skipped.toLocaleString("en-US")} سطر`
-                : `${parsed.comments.length.toLocaleString("en-US")} readable, ${parsed.skipped.toLocaleString("en-US")} lines skipped`}
+                : `${parsed.comments.length.toLocaleString("en-US")} readable, ${parsed.skipped.toLocaleString("en-US")} ${enWord(parsed.skipped, "line")} skipped`}
             </span>
           )}
         </div>

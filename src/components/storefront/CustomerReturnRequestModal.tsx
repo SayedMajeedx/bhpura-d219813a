@@ -36,6 +36,7 @@ import {
 import { orderNumberLabel } from "@/lib/order-number";
 import { useStorefront } from "@/lib/storefront-context";
 import { getFriendlyErrorMessage } from "@/lib/utils";
+import { countOf } from "@/lib/arabic-count";
 
 interface CustomerReturnRequestModalProps {
   open: boolean;
@@ -209,7 +210,7 @@ export function CustomerReturnRequestModal({
               <span>
                 {isAr
                   ? `فترة السماح: ${policy?.return_window_days ?? 14} يوماً من الشراء`
-                  : `Return Window: ${policy?.return_window_days ?? 14} days from purchase`}
+                  : `Return Window: ${countOf(policy?.return_window_days ?? 14, "day", "en")} from purchase`}
               </span>
               {policy?.customer_shipping_fee_borne_by === "customer" &&
                 Number(policy.return_shipping_fee) > 0 && (

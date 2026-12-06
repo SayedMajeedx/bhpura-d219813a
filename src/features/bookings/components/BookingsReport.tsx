@@ -7,7 +7,7 @@ import { bookingsQueries } from "@/lib/data/bookings";
 import { weekdayNames } from "@/lib/bookings/format";
 import { reportPeriod, summariseBookings } from "@/features/bookings/lib/booking-report";
 import type { BookingsPage } from "@/features/bookings/hooks/use-bookings-page";
-import { arNoun, arNounOblique } from "@/lib/arabic-count";
+import { arNoun, arNounOblique, countOf } from "@/lib/arabic-count";
 
 type Period = "month" | "last30" | "last90";
 
@@ -75,7 +75,7 @@ export function BookingsReport({ page }: { page: BookingsPage }) {
           hint={
             isAr
               ? `${report.bookedDays} من ${arNounOblique(report.bookableDays, "day")}`
-              : `${report.bookedDays} of ${report.bookableDays} days`
+              : `${report.bookedDays} of ${countOf(report.bookableDays, "day", "en")}`
           }
         />
         <Figure
@@ -95,7 +95,11 @@ export function BookingsReport({ page }: { page: BookingsPage }) {
         <Figure
           label={isAr ? "طلبات تحولت لحجوزات" : "Requests booked"}
           value={percent(report.requestConversion)}
-          hint={isAr ? `${arNoun(report.requests, "order")}` : `${report.requests} requests`}
+          hint={
+            isAr
+              ? `${arNoun(report.requests, "order")}`
+              : `${countOf(report.requests, "request", "en")}`
+          }
         />
       </div>
 

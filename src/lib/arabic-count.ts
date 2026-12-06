@@ -77,6 +77,10 @@ export const AR_NOUNS = {
   area: noun("منطقة واحدة", "منطقتان", "مناطق", "منطقة", "منطقة"),
   return: noun("مرتجع واحد", "مرتجعان", "مرتجعات", "مرتجعًا", "مرتجع"),
   store: noun("متجر واحد", "متجران", "متاجر", "متجرًا", "متجر"),
+  row: noun("صف واحد", "صفان", "صفوف", "صفًا", "صف"),
+  post: noun("منشور واحد", "منشوران", "منشورات", "منشورًا", "منشور"),
+  slide: noun("شريحة واحدة", "شريحتان", "شرائح", "شريحة", "شريحة"),
+  request: noun("طلب واحد", "طلبان", "طلبات", "طلبًا", "طلب"),
 } as const;
 
 export type CountedNoun = keyof typeof AR_NOUNS;
@@ -142,7 +146,20 @@ const EN_NOUNS: Record<CountedNoun, [string, string]> = {
   area: ["area", "areas"],
   return: ["return", "returns"],
   store: ["store", "stores"],
+  row: ["row", "rows"],
+  post: ["post", "posts"],
+  slide: ["slide", "slides"],
+  request: ["request", "requests"],
 };
+
+/**
+ * The English noun alone for a count already written ("product" or "products"), where the
+ * number is formatted apart (`toLocaleString`, the admin's figures). Prefer `countOf`.
+ */
+export function enWord(n: number, key: CountedNoun): string {
+  const [one, many] = EN_NOUNS[key];
+  return n === 1 ? one : many;
+}
 
 /** A count in the reader's language: "12 منتجًا" or "12 products". */
 export function countOf(n: number, key: CountedNoun, lang: "ar" | "en"): string {

@@ -5,7 +5,7 @@ import { calculateReviewMetrics, type OrderReviewAdminRow } from "@/lib/order-re
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { reviewsQueries } from "@/lib/data/reviews";
-import { arNoun } from "@/lib/arabic-count";
+import { arNoun, countOf } from "@/lib/arabic-count";
 
 export function ReviewInsightsSummary({
   brandId,
@@ -43,7 +43,7 @@ export function ReviewInsightsSummary({
               <span className="text-sm text-muted-foreground">
                 {isAr
                   ? `${arNoun(metrics.total, "review")} • ${metrics.positiveRate.toFixed(0)}% رضا`
-                  : `${metrics.total} reviews • ${metrics.positiveRate.toFixed(0)}% positive`}
+                  : `${countOf(metrics.total, "review", "en")} • ${metrics.positiveRate.toFixed(0)}% positive`}
               </span>
               {metrics.total < 5 && (
                 <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-warning/15 text-foreground">

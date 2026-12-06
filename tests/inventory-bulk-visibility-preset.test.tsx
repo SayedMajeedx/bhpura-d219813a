@@ -168,7 +168,7 @@ describe("bulk preset", () => {
     });
     await act(() => result.current.applyBulkPreset());
     expect(data.updateProduct).toHaveBeenCalledTimes(2);
-    expect(toast.error).toHaveBeenCalledWith("Added to 1 products, 1 already had it, 1 failed");
+    expect(toast.error).toHaveBeenCalledWith("Added to 1 product, 1 already had it, 1 failed");
     // The dialog stays open so it can be run again for the one that failed.
     expect(result.current.bulkPresetOpen).toBe(true);
     data.updateProduct.mockImplementation(async () => undefined);

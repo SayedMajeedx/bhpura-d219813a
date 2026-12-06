@@ -37,7 +37,7 @@ import {
 } from "@/features/inventory/lib/bulk-variants";
 import { prefetchOptionTranslations } from "@/features/inventory/lib/option-translations";
 import { getCurrentUser } from "@/lib/auth/session";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import { becameMessage, firstSizes, leftoverMessage } from "@/features/inventory/lib/first-sizes";
 import { FirstSizePiecesPicker } from "@/features/inventory/components/FirstSizePiecesPicker";
 import { getFriendlyErrorMessage } from "@/lib/utils";
@@ -280,10 +280,10 @@ export function BulkVariantDialog({
           variants.length === 0
             ? isAr
               ? `تمت إضافة ${arNounOblique(rows.length, "variant")} وتفعيل المنتج تلقائياً.`
-              : `${rows.length} variants added and the product was activated automatically.`
+              : `${countOf(rows.length, "variant", "en")} added and the product was activated automatically.`
             : isAr
               ? `تمت إضافة ${arNounOblique(rows.length, "variant")}`
-              : `${rows.length} variants added`,
+              : `${countOf(rows.length, "variant", "en")} added`,
         );
       }
       setOpen(false);
@@ -582,7 +582,7 @@ export function BulkVariantDialog({
                 : "Saving..."
               : isAr
                 ? `حفظ ${arNounOblique(rows.length, "variant")}`
-                : `Save ${rows.length} variants`}
+                : `Save ${countOf(rows.length, "variant", "en")}`}
           </Button>
         </AppDialogFooter>
       </AppDialog>

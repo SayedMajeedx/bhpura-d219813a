@@ -3,7 +3,7 @@ import { BellRing, CalendarDays, Clock, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatMoney } from "@/lib/format";
-import { arCount } from "@/lib/arabic-count";
+import { arCount, countOf } from "@/lib/arabic-count";
 import type { Booking } from "@/lib/data/bookings";
 import {
   BOOKING_STATUS_TEXT,
@@ -54,7 +54,7 @@ export function BookingsAgenda({
             ? `${arCount(toRemind, { one: "حجز واحد", two: "حجزان", few: "حجوزات", many: "حجزاً" })} غداً بانتظار التذكير.`
             : toRemind === 1
               ? "1 booking tomorrow still to remind."
-              : `${toRemind} bookings tomorrow still to remind.`}
+              : `${countOf(toRemind, "booking", "en")} tomorrow still to remind.`}
         </p>
       )}
       {total === 0 && (

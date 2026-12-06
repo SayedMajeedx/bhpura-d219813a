@@ -13,7 +13,7 @@ import {
   glanceEnd,
   type GlanceBooking,
 } from "@/features/bookings/lib/bookings-glance";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import { waitingCount } from "@/features/bookings/lib/waiting-on-store";
 
 /**
@@ -107,7 +107,7 @@ export function BookingsGlanceCard({
       value: `${Math.round(glance.occupancy * 100)}%`,
       hint: isAr
         ? `${glance.bookedDays} من ${arNounOblique(glance.bookableDays, "day")}`
-        : `${glance.bookedDays} of ${glance.bookableDays} days`,
+        : `${glance.bookedDays} of ${countOf(glance.bookableDays, "day", "en")}`,
     },
   ];
 

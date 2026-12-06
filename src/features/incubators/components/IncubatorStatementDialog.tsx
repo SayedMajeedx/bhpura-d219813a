@@ -14,7 +14,7 @@ import {
   statementPeriod,
   type StatementPreset,
 } from "@/features/incubators/lib/statement";
-import { arNoun, arNounOblique } from "@/lib/arabic-count";
+import { arNoun, arNounOblique, countOf } from "@/lib/arabic-count";
 import {
   AppDialog,
   AppDialogBody,
@@ -169,7 +169,7 @@ export function IncubatorStatementDialog({ page }: { page: IncubatorsPageState }
           <p className="text-xs text-muted-foreground">
             {isAr
               ? `يتضمن الكشف المطبوع ${arNounOblique(statement.sales.length, "sale")} و${arNoun(statement.payments.length, "payment")} بالتفصيل. المبيعات الملغاة لا تُحتسب.`
-              : `The printed statement lists ${statement.sales.length} sales and ${statement.payments.length} payments in detail. Reversed sales are not counted.`}
+              : `The printed statement lists ${countOf(statement.sales.length, "sale", "en")} and ${countOf(statement.payments.length, "payment", "en")} in detail. Reversed sales are not counted.`}
           </p>
         </div>
       </AppDialogBody>

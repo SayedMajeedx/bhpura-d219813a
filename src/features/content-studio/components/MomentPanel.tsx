@@ -13,7 +13,7 @@ import {
 import { cn } from "@/lib/utils";
 import { promoOffer } from "@/features/content-studio/lib/moments";
 import type { ContentStudio } from "@/features/content-studio/hooks/use-content-studio";
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 
 /** "No code" in the code picker (a Select item needs a value). */
 const NO_CODE = "none";
@@ -212,7 +212,7 @@ export function MomentPanel({ studio }: { studio: ContentStudio }) {
             : reviewSummary
               ? isAr
                 ? `${reviewSummary.average} من 5، من ${arNounOblique(reviewSummary.count, "review")}. لا يظهر اسم أي عميل.`
-                : `${reviewSummary.average} out of 5, from ${reviewSummary.count} reviews. No customer is named.`
+                : `${reviewSummary.average} out of 5, from ${countOf(reviewSummary.count, "review", "en")}. No customer is named.`
               : isAr
                 ? "لا توجد تقييمات بعد: تظهر القطعة بدون نجوم."
                 : "No reviews yet: the piece shows without stars."

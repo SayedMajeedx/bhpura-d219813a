@@ -29,7 +29,7 @@ import {
 } from "../lib/margins";
 import { accountingFigure } from "../lib/statement";
 import { downloadWorkbook, workbookFileName } from "../lib/workbook";
-import { arNoun } from "@/lib/arabic-count";
+import { arNoun, countOf } from "@/lib/arabic-count";
 import { ReportEmpty } from "@/components/reports/ReportEmpty";
 
 const SORT_WORDS: Record<MarginSort, { en: string; ar: string }> = {
@@ -355,7 +355,9 @@ function MarginRowView({
           {(line.category || line.products !== undefined) && (
             <span className="line-clamp-2 block break-words text-xs font-normal text-muted-foreground">
               {line.category ??
-                (isAr ? arNoun(line.products ?? 0, "product") : `${line.products} products`)}
+                (isAr
+                  ? arNoun(line.products ?? 0, "product")
+                  : countOf(line.products ?? 0, "product", "en"))}
               {line.partnerUnits > 0 &&
                 ` · ${isAr ? `${line.partnerUnits} في المحلات الشريكة (${money(line.partnerSales)})` : `${line.partnerUnits} at partner shops (${money(line.partnerSales)})`}`}
             </span>

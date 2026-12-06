@@ -1,4 +1,4 @@
-import { arNounOblique } from "@/lib/arabic-count";
+import { arNounOblique, countOf } from "@/lib/arabic-count";
 import { AppConfirm } from "@/components/ui/app-confirm";
 
 /** Confirms publishing the selected products to the storefront, or hiding them from it. */
@@ -30,10 +30,10 @@ export function BulkVisibilityDialog({
         publish
           ? isAr
             ? `نشر ${arNounOblique(count, "product")} في المتجر؟`
-            : `Publish ${count} products to the storefront?`
+            : `Publish ${countOf(count, "product", "en")} to the storefront?`
           : isAr
             ? `إخفاء ${arNounOblique(count, "product")} من المتجر؟`
-            : `Hide ${count} products from the storefront?`
+            : `Hide ${countOf(count, "product", "en")} from the storefront?`
       }
       description={
         publish

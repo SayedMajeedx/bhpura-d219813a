@@ -51,7 +51,7 @@ import {
   type MergeableDraft,
 } from "@/features/instagram-import";
 import { useMoneyLabel } from "@/hooks/use-store-currency";
-import { arNoun, arNounOblique } from "@/lib/arabic-count";
+import { arNoun, arNounOblique, countOf } from "@/lib/arabic-count";
 import { AppDialog, AppDialogBody, AppDialogHeader } from "@/components/ui/app-dialog";
 
 export interface InstagramImporterModalProps {
@@ -200,14 +200,14 @@ export function InstagramImporterModal({
         toast.warning(
           isAr
             ? `تعذر نسخ صور ${outcome.rehostFailedPosts} منشور. أعد رفع الصور من بطاقاتها.`
-            : `Pictures of ${outcome.rehostFailedPosts} posts could not be copied. Retry them from their cards.`,
+            : `Pictures of ${countOf(outcome.rehostFailedPosts, "post", "en")} could not be copied. Retry ${outcome.rehostFailedPosts === 1 ? "it from its card" : "them from their cards"}.`,
         );
       }
       if (outcome.analysisFailedPosts > 0) {
         toast.warning(
           isAr
             ? `تعذرت قراءة ${outcome.analysisFailedPosts} منشور بالذكاء الاصطناعي. أكمل بياناتها يدوياً.`
-            : `${outcome.analysisFailedPosts} posts could not be read by the AI. Fill them in by hand.`,
+            : `${countOf(outcome.analysisFailedPosts, "post", "en")} could not be read by the AI. Fill ${outcome.analysisFailedPosts === 1 ? "it" : "them"} in by hand.`,
         );
       }
     } catch (err: any) {

@@ -165,7 +165,7 @@ describe("customers and inventory bulk selection", () => {
     await act(() => result.current.deleteSelectedCustomers());
     expect(data.deleteCustomers).toHaveBeenCalledWith("b1", ["c1"]);
     expect(result.current.selectedCustomerIds.size).toBe(0);
-    expect(toast.success).toHaveBeenCalledWith("1 customers deleted");
+    expect(toast.success).toHaveBeenCalledWith("1 customer deleted");
 
     await act(() => result.current.deleteCustomer("c9"));
     expect(data.deleteCustomers).toHaveBeenLastCalledWith("b1", ["c9"]);

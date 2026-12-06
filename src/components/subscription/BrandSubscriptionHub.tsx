@@ -54,7 +54,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { PayPalSubscriptionButton } from "./PayPalSubscriptionButton";
 import { purchasablePlans } from "@/lib/saas-billing/purchasable-plans";
 import { systemSettingsQueries } from "@/lib/data/system-settings";
-import { arNoun } from "@/lib/arabic-count";
+import { arNoun, countOf } from "@/lib/arabic-count";
 import {
   AppDialog,
   AppDialogBody,
@@ -546,7 +546,7 @@ export function BrandSubscriptionHub({ brandId, brandSlug }: BrandSubscriptionHu
               <span>
                 {isAr
                   ? `أنت حالياً في الفترة التجريبية المجانية (${trialDaysRemaining !== null ? `متبقي ${arNoun(trialDaysRemaining, "day")}` : "3 أيام"}). جميع مزايا المنصة متاحة لك بالكامل.`
-                  : `You are currently in your free trial (${trialDaysRemaining !== null ? `${trialDaysRemaining} days remaining` : "3 days"}). All platform features are unlocked.`}
+                  : `You are currently in your free trial (${trialDaysRemaining !== null ? `${countOf(trialDaysRemaining, "day", "en")} remaining` : "3 days"}). All platform features are unlocked.`}
               </span>
             </div>
           )}

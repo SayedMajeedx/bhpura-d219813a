@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { CartItem, CustomFieldValue } from "./storefront-context";
+import { countOf } from "@/lib/arabic-count";
 
 export type CompactCustomField = {
   k: string; // key
@@ -254,7 +255,7 @@ export function buildWhatsAppShareUrl(options: {
   const { shareUrl, brandName, itemCount, totalFormatted, isAr } = options;
   const message = isAr
     ? `🛒 تفضل سلة المشتريات المختارة من *${brandName}* (${itemCount} ${itemCount === 1 ? "منتج" : "منتجات"} - ${totalFormatted}):\n\nاضغط على الرابط لإكمال الطلب مباشرة:\n${shareUrl}`
-    : `🛒 Here is the curated shopping cart from *${brandName}* (${itemCount} items - ${totalFormatted}):\n\nClick the link to complete your order:\n${shareUrl}`;
+    : `🛒 Here is the curated shopping cart from *${brandName}* (${countOf(itemCount, "item", "en")} - ${totalFormatted}):\n\nClick the link to complete your order:\n${shareUrl}`;
 
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }
