@@ -6449,6 +6449,78 @@ export type Database = {
           },
         ];
       };
+      order_refunds: {
+        Row: {
+          amount: number;
+          brand_id: string;
+          created_at: string;
+          created_by: string | null;
+          currency: string | null;
+          failure: string | null;
+          id: string;
+          method: string;
+          note: string | null;
+          order_id: string;
+          provider_refund_id: string | null;
+          provider_status: string | null;
+          reference: string | null;
+          request_id: string | null;
+          settled_at: string | null;
+          status: string;
+        };
+        Insert: {
+          amount: number;
+          brand_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          currency?: string | null;
+          failure?: string | null;
+          id?: string;
+          method: string;
+          note?: string | null;
+          order_id: string;
+          provider_refund_id?: string | null;
+          provider_status?: string | null;
+          reference?: string | null;
+          request_id?: string | null;
+          settled_at?: string | null;
+          status?: string;
+        };
+        Update: {
+          amount?: number;
+          brand_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          currency?: string | null;
+          failure?: string | null;
+          id?: string;
+          method?: string;
+          note?: string | null;
+          order_id?: string;
+          provider_refund_id?: string | null;
+          provider_status?: string | null;
+          reference?: string | null;
+          request_id?: string | null;
+          settled_at?: string | null;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_refunds_brand_id_fkey";
+            columns: ["brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_refunds_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       order_review_requests: {
         Row: {
           brand_id: string;
@@ -6662,6 +6734,7 @@ export type Database = {
           promo_code_id: string | null;
           public_invoice_token: string;
           reconciliation_status: string | null;
+          refunded_amount: number;
           related_order_id: string | null;
           relation: string | null;
           request_hash: string | null;
@@ -6752,6 +6825,7 @@ export type Database = {
           promo_code_id?: string | null;
           public_invoice_token?: string;
           reconciliation_status?: string | null;
+          refunded_amount?: number;
           related_order_id?: string | null;
           relation?: string | null;
           request_hash?: string | null;
@@ -6842,6 +6916,7 @@ export type Database = {
           promo_code_id?: string | null;
           public_invoice_token?: string;
           reconciliation_status?: string | null;
+          refunded_amount?: number;
           related_order_id?: string | null;
           relation?: string | null;
           request_hash?: string | null;
@@ -11310,6 +11385,10 @@ export type Database = {
         Returns: Json;
       };
       booking_calendar_feed: { Args: { p_token: string }; Returns: Json };
+      begin_order_tap_refund: {
+        Args: { p_amount: number; p_note?: string; p_order_id: string; p_request_id?: string };
+        Returns: Json;
+      };
       booking_day_state: {
         Args: {
           p_day: string;
@@ -11948,6 +12027,16 @@ export type Database = {
           p_store_done?: boolean;
         };
         Returns: undefined;
+      };
+      finish_order_tap_refund: {
+        Args: {
+          p_failure?: string;
+          p_ok: boolean;
+          p_provider_refund_id?: string;
+          p_provider_status?: string;
+          p_refund_id: string;
+        };
+        Returns: Json;
       };
       format_currency_amount: {
         Args: { p_amount: number; p_currency: string };
@@ -12851,6 +12940,17 @@ export type Database = {
         Args: { p_code: string; p_order_id: string };
         Returns: string;
       };
+      record_order_refund: {
+        Args: {
+          p_amount: number;
+          p_method: string;
+          p_note?: string;
+          p_order_id: string;
+          p_reference?: string;
+          p_request_id?: string;
+        };
+        Returns: Json;
+      };
       record_order_whatsapp_opt_in: {
         Args: { p_confirmation_token: string; p_order_id: string };
         Returns: boolean;
@@ -13101,6 +13201,10 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      resolve_pending_order_refund: {
+        Args: { p_reference?: string; p_refund_id: string; p_refunded: boolean };
+        Returns: Json;
       };
       restore_product: { Args: { p_product_id: string }; Returns: undefined };
       restore_product_variant: {

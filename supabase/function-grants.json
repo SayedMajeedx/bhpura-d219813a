@@ -1060,6 +1060,21 @@
       "anon": false,
       "authenticated": true,
       "reason": "Signed-in staff: the function checks the caller (can_access_brand)"
+    },
+    "begin_order_tap_refund(p_order_id uuid, p_amount numeric, p_note text, p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Order staff starting a card refund through Tap: the function checks the caller (can_access_brand with manage_orders, or admin), that the order is cancelled and was paid online by card, and holds the amount as pending so it is never more than was collected; the server then asks Tap and records the answer with the service-role-only finish_order_tap_refund"
+    },
+    "record_order_refund(p_order_id uuid, p_amount numeric, p_method text, p_reference text, p_note text, p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Order staff recording money given back on a cancelled order: the function checks the caller (can_access_brand with manage_orders, or admin), that the order is cancelled, the method (never tap) and that the amount is not more than was collected less what was refunded; one request id writes once"
+    },
+    "resolve_pending_order_refund(p_refund_id uuid, p_refunded boolean, p_reference text)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "An admin settling a card refund Tap left unanswered, after checking the Tap dashboard: the function checks the caller is an admin of the refund's store and that the refund is still pending"
     }
   }
 }
