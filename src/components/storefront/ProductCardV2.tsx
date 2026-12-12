@@ -3,10 +3,12 @@ import { CardFactLine } from "@/components/storefront/CardFactLine";
 import { ProductPhotoPlaceholder } from "@/components/storefront/ProductPhotoPlaceholder";
 import { productCover } from "@/lib/product-photo";
 import { hoverPhoto } from "@/lib/card-hover";
+import { cardPhotos } from "@/lib/card-photos";
 import { useCardHover } from "@/components/storefront/use-card-hover";
+import { useScreenCanHover } from "@/components/storefront/use-seen-idle";
+import { CardPhotos } from "@/components/storefront/CardPhotos";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { ResponsiveImage } from "@/components/responsive-media";
 import { ColorDots } from "@/components/storefront/ColorDots";
 import { QuickAddPopover } from "@/components/storefront/QuickAddPopover";
 import { useStorefront, formatPrice } from "@/lib/storefront-context";
@@ -43,10 +45,6 @@ export interface ProductCardV2Props {
   className?: string;
   onOpenQuickView?: () => void;
 }
-
-/** The width a card's photo is drawn at, for the browser's choice of file. */
-const CARD_SIZES =
-  "(min-width: 1280px) 20vw, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw";
 
 export function ProductCardV2({
   product,
@@ -98,6 +96,8 @@ export function ProductCardV2({
     : [];
   const primaryImage = productCover(product);
   const secondaryImage = hoverPhoto(mediaList, variants, primaryImage);
+  // A phone swipes through them (src/lib/card-photos.ts).
+  const photos = cardPhotos(mediaList, variants, primaryImage);
   // What a shopper can buy now, its own discount and the store's offers (one rule:
   // src/lib/offer-price.ts over src/lib/product-price.ts).
   const offers = useLiveOffers();
@@ -180,11 +180,11 @@ export function ProductCardV2({
   // or, with no second photo, the photo grows a touch; its buttons follow. Only after a rest
   // (`HOVER_INTENT_MS`), with the photo fetched ahead and shown once decoded: it once waited on
   // the network at the first touch and then snapped in (src/lib/card-hover.ts). A finger's tap
-  // also "enters" the card, so a phone never shows it.
+  // also "enters" the card, so a phone never shows it: it swipes the photos instead.
   const hoverImage =
     settings?.product_card_hover_image !== false && secondaryImage ? secondaryImage : null;
-  const hover = useCardHover(revealRef, Boolean(hoverImage));
-  const [hoverReady, setHoverReady] = useState<string | null>(null);
+  const canHover = useScreenCanHover();
+  const hover = useCardHover(revealRef, Boolean(hoverImage), canHover);
 
   return (
     <div
@@ -261,42 +261,16 @@ export function ProductCardV2({
             </span>
           )}
 
-          {/* Primary / Secondary Image */}
+          {/* Its photos: swiped on a phone, the second faded in on a laptop's rest. */}
           {primaryImage ? (
-            <>
-              <ResponsiveImage
-                src={primaryImage}
-                preset="card"
-                sizes={CARD_SIZES}
-                alt={displayName}
-                className={`w-full h-full object-cover transition-[scale] duration-(--motion-linger) ease-(--motion-ease-smooth) ${hoverImage ? "" : "group-data-hover:scale-[1.025]"}`}
-                loading="lazy"
-                decoding="async"
-                quality={78}
-              />
-              {/* Fetched ahead (`hover.warm`), shown once decoded and the mouse has rested. */}
-              {hoverImage && hover.warm && (
-                <ResponsiveImage
-                  src={hoverImage}
-                  preset="card"
-                  sizes={CARD_SIZES}
-                  alt=""
-                  aria-hidden="true"
-                  data-shown={hover.hovered && hoverReady === hoverImage}
-                  className="sf-hover-photo absolute inset-0 w-full h-full object-cover"
-                  fadeInOnLoad={false}
-                  fetchPriority="low"
-                  loading="eager"
-                  decoding="async"
-                  quality={78}
-                  onLoad={(event) => {
-                    const img = event.currentTarget;
-                    const shown = () => setHoverReady(hoverImage);
-                    void (img.decode ? img.decode().then(shown, shown) : shown());
-                  }}
-                />
-              )}
-            </>
+            <CardPhotos
+              photos={photos}
+              hoverPhoto={hoverImage}
+              hover={hover}
+              canHover={canHover}
+              alt={displayName}
+              swipeable={!isOos}
+            />
           ) : (
             <ProductPhotoPlaceholder />
           )}

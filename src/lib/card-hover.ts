@@ -6,6 +6,8 @@
  * once decoded, and crossfaded slowly; the buttons follow the photo.
  */
 
+import { cardPhotos } from "@/lib/card-photos";
+
 /**
  * How long a mouse rests on a card before it changes: a pointer sweeping across a grid on its
  * way somewhere changes nothing (every card it crossed swapped its photo).
@@ -31,26 +33,16 @@ export function screenCanHover(
   return typeof matchMedia === "function" && matchMedia(HOVER_SCREEN_QUERY).matches;
 }
 
-interface MediaItem {
-  type?: string | null;
-  url?: string | null;
-}
-
 /**
- * The photo a card shows on a rest: the product's first gallery picture that is not its cover
- * (a video's own entry is skipped), else a size's own picture that is not the cover; none when
- * there is no other picture. It once took the gallery's second entry whatever it was, so a
- * product whose cover was that entry changed to the same photo.
+ * The photo a card shows on a rest: its photos' second (`cardPhotos`: the gallery's first picture
+ * that is not its cover, a video's entry skipped, else a size's own picture); none when there is
+ * no other picture. It once took the gallery's second entry whatever it was, so a product whose
+ * cover was that entry changed to the same photo. A phone swipes through the same photos.
  */
 export function hoverPhoto(
-  media: readonly MediaItem[] | null | undefined,
-  variants: readonly { image_url?: string | null }[] | null | undefined,
+  media: Parameters<typeof cardPhotos>[0],
+  variants: Parameters<typeof cardPhotos>[1],
   cover: string | null,
 ): string | null {
-  const other = (url: string | null | undefined): url is string => Boolean(url) && url !== cover;
-  const fromGallery = (media ?? []).find(
-    (item) => (item?.type === "image" || !item?.type) && other(item?.url),
-  );
-  if (fromGallery?.url) return fromGallery.url;
-  return (variants ?? []).find((variant) => other(variant?.image_url))?.image_url ?? null;
+  return cardPhotos(media, variants, cover)[1] ?? null;
 }
