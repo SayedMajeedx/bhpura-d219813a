@@ -76,6 +76,26 @@
   }
 }
 
+/* A phone swipes a card's photos (CardPhotos, src/lib/card-photos.ts). Once a visit the first
+   card with photos to swipe hints at it: its photos move a sixth of the way towards the next one,
+   rest, and come back, evenly, never by scrolling (the snapping would fight it). The next photo
+   lies to the reading end, so the move is the other way in Arabic. */
+.sf-card-track {
+  --sf-peek-x: -16%;
+}
+[dir="rtl"] .sf-card-track {
+  --sf-peek-x: 16%;
+}
+.sf-card-track[data-peek] > * {
+  animation: sf-card-peek calc(var(--motion-linger) * 2) var(--motion-ease-in-out);
+}
+@keyframes sf-card-peek {
+  40%,
+  60% {
+    translate: var(--sf-peek-x) 0;
+  }
+}
+
 /* What sticks under the store's header sits under what is shown of it: the header's height, or
    0 while it is away (StoreShell's `data-header-hidden`). Set here, on these few, so the header
    leaving restyles them alone and not every element of the page. */

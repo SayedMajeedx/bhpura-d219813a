@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { publicSettingsFromPageData } from "../src/features/storefront-shell/lib/public-settings";
-import { HOVER_INTENT_MS } from "../src/lib/card-hover";
+import { HOVER_INTENT_MS, HOVER_SCREEN_QUERY } from "../src/lib/card-hover";
 import type { Brand } from "../src/lib/storefront-context";
 
 // Where each engine-scoped setting is honoured: the settings screens hide what
@@ -231,8 +231,21 @@ describe("a card on a mouse's rest does one thing, calmly", () => {
     return container.querySelector("[data-product-id='p2']") as HTMLElement;
   };
 
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  // A laptop's screen: a phone swipes the photos instead (tests/card-swipe.test.tsx).
+  const phoneScreen = window.matchMedia;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === HOVER_SCREEN_QUERY,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as never;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    window.matchMedia = phoneScreen;
+  });
 
   it("fades its second photo in only after a rest, once it has loaded, and out on leaving", async () => {
     const card = mount();

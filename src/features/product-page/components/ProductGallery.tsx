@@ -6,10 +6,10 @@ import { isLikelyImageUrl } from "@/lib/media-delivery";
 import { type StorefrontProductDetail as Product } from "@/lib/data/storefront";
 import { ImageZoom } from "@/components/storefront/ImageZoom";
 import { ProductPhotoPlaceholder } from "@/components/storefront/ProductPhotoPlaceholder";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import type { PdpMediaItem } from "@/features/product-page/types";
-import { productPhotoName } from "@/lib/motion/view-transition";
+import { productPhotoName, tappedPhotoFor } from "@/lib/motion/view-transition";
 /** Product images and videos: main view with swipe, thumbnails and badges. */
 export function ProductGallery({
   displayName,
@@ -37,6 +37,18 @@ export function ProductGallery({
   settings: ReturnType<typeof useStorefront>["settings"];
   t: ReturnType<typeof useStorefront>["t"];
 }) {
+  // Opened from a card, the page shows the photo the shopper was looking at on it (a phone's
+  // swipe, a laptop's second photo), before the first paint so the photo travels to itself. Once
+  // per product: a choice made on the page moves the gallery afterwards.
+  const openedFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (openedFor.current === product.id) return;
+    openedFor.current = product.id;
+    const tapped = tappedPhotoFor(product.id);
+    const at = tapped ? media.findIndex((item) => item.url === tapped) : -1;
+    if (at > 0) setMediaIdx(at);
+  }, [product.id, media, setMediaIdx]);
+
   // On a wide screen the photos stay in view under what is shown of the header while the options,
   // details and reviews beside them scroll (they scrolled away with the page).
   return (
