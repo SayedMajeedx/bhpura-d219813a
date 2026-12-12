@@ -165,11 +165,34 @@ export function readyChoiceGone(variants: Variant[], selection: VariantSelection
  * colour picked, no size yet): the first fitting one with a photo, one in
  * stock first. None until something is chosen, so the page opens on the
  * product's own photos.
+ *
+ * When nothing that fits the whole choice has a photo, the chosen colour's
+ * photo shows, whatever size is chosen: a photo is the colour's. A product
+ * with one size has it chosen for the shopper, and a colour sold only to
+ * measure has no size, so "black, 56" fitted nothing and choosing black never
+ * showed black's own photo (Pura's بنين, 2026-12-12).
  */
 export function previewVariant(variants: Variant[], selection: VariantSelection): Variant | null {
   if (!Object.values(selection).some(Boolean)) return null;
-  const withPhoto = matchingVariantsFor(variants, selection).filter((v) => Boolean(v.image_url));
-  return withPhoto.find((v) => unitsOf(v) > 0) ?? withPhoto[0] ?? null;
+  const withPhoto = (list: Variant[]) => list.filter((v) => Boolean(v.image_url));
+  const fitting = withPhoto(matchingVariantsFor(variants, selection));
+  const shown =
+    fitting.length || !selection.color
+      ? fitting
+      : withPhoto(variants.filter((v) => v.color === selection.color));
+  return shown.find((v) => unitsOf(v) > 0) ?? shown[0] ?? null;
+}
+
+/**
+ * The photo the gallery turns to for the shopper's choice: the chosen variant's own, else the
+ * photo `previewVariant` finds for it (a chosen size with no photo of its own shows its colour's).
+ */
+export function shownVariantImage(
+  variant: Variant | null | undefined,
+  variants: Variant[],
+  selection: VariantSelection,
+): string | null {
+  return variant?.image_url || previewVariant(variants, selection)?.image_url || null;
 }
 
 /**

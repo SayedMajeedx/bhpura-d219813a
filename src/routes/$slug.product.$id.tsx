@@ -37,7 +37,7 @@ import {
   matchingVariantsFor,
   offeredSizes,
   outOfStockByValue,
-  previewVariant,
+  shownVariantImage,
   choiceUnavailable,
   readyChoiceGone,
   unchosenOptions,
@@ -69,6 +69,7 @@ import {
   useProductRecommendations,
 } from "@/features/product-page/hooks/use-product-recommendations";
 import {
+  buyBarVariant,
   cartTargetVariant,
   productCartLine,
   productSelectionError,
@@ -349,8 +350,8 @@ function ProductDetail({ splatId }: { splatId?: string } = {}) {
     }),
     [selectedSize, selectedColor, selectedFabric, selectedOptionFour, selectedOptionFive],
   );
-  // The chosen variant's photo, or while the choice is partial (a colour, no size yet) a fitting one's.
-  const shownImage = (variant ?? previewVariant(variants, optionSelection))?.image_url;
+  // The chosen variant's photo, else a fitting one's, else the chosen colour's (see previewVariant).
+  const shownImage = shownVariantImage(variant, variants, optionSelection);
   const media = useMemo(() => productMediaList(product, shownImage), [product, shownImage]);
   useEffect(() => {
     if (!shownImage) return;
@@ -623,6 +624,15 @@ function ProductDetail({ splatId }: { splatId?: string } = {}) {
       t,
     });
 
+  // The piece the cart gets; the phone's bar names it once nothing is left to choose.
+  const targetVariant = cartTargetVariant({
+    isTailoringActive,
+    variant,
+    matchingVariants,
+    variants,
+    selectedColor,
+  });
+
   const doAdd = (thenBuy = false): boolean => {
     if (isCatalogMode(settings)) return false;
     const err = validate();
@@ -632,13 +642,6 @@ function ProductDetail({ splatId }: { splatId?: string } = {}) {
       scrollToOptions();
       return false;
     }
-    const targetVariant = cartTargetVariant({
-      isTailoringActive,
-      variant,
-      matchingVariants,
-      variants,
-      selectedColor,
-    });
 
     if (!targetVariant && hasVariants && !isTailoringActive) {
       const msg = t("يرجى اختيار خيار أولاً", "Please select an option first");
@@ -969,7 +972,7 @@ function ProductDetail({ splatId }: { splatId?: string } = {}) {
             sizeMode={sizeMode}
             stickyCtaRef={stickyCtaRef}
             t={t}
-            variant={variant}
+            variant={buyBarVariant(targetVariant, variant, unchosenLabels)}
             vocabulary={vocabulary}
           />
         )}

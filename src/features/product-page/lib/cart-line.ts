@@ -132,6 +132,20 @@ export function cartTargetVariant({
     : variant;
 }
 
+/**
+ * The piece the phone's buy bar names: once nothing is left to choose, the piece the cart will
+ * carry (`cartTargetVariant`), else the chosen variant (none while a choice is open). Tailoring
+ * asks no size, so no variant was chosen and the bar asked to "choose an option" after the colour
+ * of a tailored piece was chosen (2026-12-12).
+ */
+export function buyBarVariant(
+  target: Variant | null | undefined,
+  variant: Variant | null | undefined,
+  unchosen: readonly unknown[],
+): Variant | null {
+  return (unchosen.length ? variant : target) ?? null;
+}
+
 /** The cart line for the current choice (the caller has already validated it). */
 export function productCartLine({
   showSizeModeToggle,
