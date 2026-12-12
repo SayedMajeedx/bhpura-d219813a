@@ -56,6 +56,26 @@
   }
 }
 
+/* A product card's second photo (ProductCardV2, rules in src/lib/card-hover.ts): it fades in
+   slowly over the first and settles from a touch larger as it does, then fades out quicker. The
+   settle is an animation, so leaving never scales a photo still on screen. The fade is even
+   (ease-in-out): an ease-out did three quarters of it in its first 150ms, and still read as a
+   snap however long it lasted. */
+.sf-hover-photo {
+  opacity: 0;
+  transition: opacity var(--motion-slow) var(--motion-ease-in-out);
+}
+.sf-hover-photo[data-shown="true"] {
+  opacity: 1;
+  transition-duration: var(--motion-linger);
+  animation: sf-hover-settle var(--motion-linger) var(--motion-ease-smooth);
+}
+@keyframes sf-hover-settle {
+  from {
+    scale: 1.03;
+  }
+}
+
 /* What sticks under the store's header sits under what is shown of it: the header's height, or
    0 while it is away (StoreShell's `data-header-hidden`). Set here, on these few, so the header
    leaving restyles them alone and not every element of the page. */

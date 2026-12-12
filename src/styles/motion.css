@@ -17,6 +17,8 @@
   --motion-medium: 350ms;
   --motion-slow: 400ms;
   --motion-very-slow: 500ms;
+  /* A photo changing under a resting pointer (a product card's second photo): calm on purpose. */
+  --motion-linger: 700ms;
 
   --motion-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-in-out: ease-in-out;

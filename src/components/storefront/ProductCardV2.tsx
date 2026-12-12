@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { CardFactLine } from "@/components/storefront/CardFactLine";
 import { ProductPhotoPlaceholder } from "@/components/storefront/ProductPhotoPlaceholder";
 import { productCover } from "@/lib/product-photo";
-import { cardHoverPointer } from "@/lib/card-hover";
+import { hoverPhoto } from "@/lib/card-hover";
+import { useCardHover } from "@/components/storefront/use-card-hover";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { ResponsiveImage } from "@/components/responsive-media";
@@ -81,10 +82,6 @@ export function ProductCardV2({
     disabled: settings?.motion_enabled === false,
   });
 
-  // Hover image swap state (loaded on the mouse's first rest)
-  const [isHovered, setIsHovered] = useState(false);
-  const [hasHoveredOnce, setHasHoveredOnce] = useState(false);
-
   // Variants & Pricing
   const variants: any[] = Array.isArray(product.product_variants) ? product.product_variants : [];
 
@@ -100,10 +97,7 @@ export function ProductCardV2({
     ? product.media.filter((m: any) => m && m.url)
     : [];
   const primaryImage = productCover(product);
-  const secondaryImage =
-    mediaList.length > 1
-      ? mediaList.find((m, i) => i > 0 && (m.type === "image" || !m.type))?.url || null
-      : variants.find((v) => v.image_url && v.image_url !== primaryImage)?.image_url || null;
+  const secondaryImage = hoverPhoto(mediaList, variants, primaryImage);
   // What a shopper can buy now, its own discount and the store's offers (one rule:
   // src/lib/offer-price.ts over src/lib/product-price.ts).
   const offers = useLiveOffers();
@@ -182,33 +176,24 @@ export function ProductCardV2({
   // animation, so a card below the fold faded in unseen, vanished and faded in again).
   const staggerClass = typeof index === "number" ? `sf-stagger-${(index % 8) + 1}` : "";
 
-  // A mouse only: a finger's tap also "enters" the card, so on a phone the second photo flashed
-  // in on the same tap that opened the product.
-  const handlePointerEnter = (event: React.PointerEvent) => {
-    if (!cardHoverPointer(event.pointerType)) return;
-    setIsHovered(true);
-    if (!hasHoveredOnce) {
-      setHasHoveredOnce(true);
-    }
-  };
-
-  const handlePointerLeave = () => {
-    setIsHovered(false);
-  };
-
-  // On a mouse's rest the card does one thing: its second photo fades in over the first (it was
-  // swapped in a jump), or, with no second photo, the photo grows a touch. The card no longer
-  // lifts, deepens its shadow and recolours its name as well.
+  // On a mouse's rest the card does one thing: its second photo fades in slowly over the first,
+  // or, with no second photo, the photo grows a touch; its buttons follow. Only after a rest
+  // (`HOVER_INTENT_MS`), with the photo fetched ahead and shown once decoded: it once waited on
+  // the network at the first touch and then snapped in (src/lib/card-hover.ts). A finger's tap
+  // also "enters" the card, so a phone never shows it.
   const hoverImage =
     settings?.product_card_hover_image !== false && secondaryImage ? secondaryImage : null;
+  const hover = useCardHover(revealRef, Boolean(hoverImage));
+  const [hoverReady, setHoverReady] = useState<string | null>(null);
 
   return (
     <div
       ref={revealRef}
       data-product-id={product.id}
+      data-hover={hover.hovered || undefined}
       className={`group relative flex flex-col sf-reveal sf-cv-card ${staggerClass} ${className || "w-full"}`}
-      onPointerEnter={handlePointerEnter}
-      onPointerLeave={handlePointerLeave}
+      onPointerEnter={hover.onPointerEnter}
+      onPointerLeave={hover.onPointerLeave}
     >
       {/* Quick View Button (Desktop) */}
       {showQuickView && (
@@ -218,7 +203,7 @@ export function ProductCardV2({
           size="icon-touch"
           onClick={handleTriggerQuickView}
           aria-label={t("معاينة سريعة", "Quick view")}
-          className="group/icon absolute end-11 top-1 z-20 hidden rounded-full bg-transparent shadow-none transition-opacity duration-(--motion-fast) hover:bg-transparent pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100 md:inline-flex"
+          className="group/icon absolute end-11 top-1 z-20 hidden rounded-full bg-transparent shadow-none transition-opacity duration-(--motion-fast) hover:bg-transparent pointer-fine:opacity-0 pointer-fine:group-data-hover:opacity-100 pointer-fine:focus-visible:opacity-100 md:inline-flex"
         >
           <span className="grid size-8 place-items-center rounded-full bg-background/85 text-foreground shadow-xs backdrop-blur-xs transition-transform duration-(--motion-quick) group-hover/icon:scale-110">
             <Eye className="h-4 w-4" />
@@ -241,7 +226,7 @@ export function ProductCardV2({
         className={`group/icon absolute end-1 top-1 z-20 rounded-full bg-transparent shadow-none transition-opacity duration-(--motion-fast) hover:bg-transparent ${
           wished
             ? ""
-            : "pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100"
+            : "pointer-fine:opacity-0 pointer-fine:group-data-hover:opacity-100 pointer-fine:focus-visible:opacity-100"
         }`}
       >
         <span className="grid size-8 place-items-center rounded-full bg-background/85 text-foreground shadow-xs backdrop-blur-xs transition-transform duration-(--motion-quick) group-hover/icon:scale-110">
@@ -284,23 +269,31 @@ export function ProductCardV2({
                 preset="card"
                 sizes={CARD_SIZES}
                 alt={displayName}
-                className={`w-full h-full object-cover transition-transform duration-(--motion-very-slow) ease-(--motion-ease-smooth) ${hoverImage ? "" : "group-hover:scale-[1.02]"}`}
+                className={`w-full h-full object-cover transition-[scale] duration-(--motion-linger) ease-(--motion-ease-smooth) ${hoverImage ? "" : "group-data-hover:scale-[1.025]"}`}
                 loading="lazy"
                 decoding="async"
                 quality={78}
               />
-              {/* Fetched on the first rest of the pointer, then faded in and out. */}
-              {hoverImage && hasHoveredOnce && (
+              {/* Fetched ahead (`hover.warm`), shown once decoded and the mouse has rested. */}
+              {hoverImage && hover.warm && (
                 <ResponsiveImage
                   src={hoverImage}
                   preset="card"
                   sizes={CARD_SIZES}
                   alt=""
                   aria-hidden="true"
-                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-(--motion-very-slow) ease-(--motion-ease-smooth) ${isHovered ? "opacity-100" : "opacity-0"}`}
-                  loading="lazy"
+                  data-shown={hover.hovered && hoverReady === hoverImage}
+                  className="sf-hover-photo absolute inset-0 w-full h-full object-cover"
+                  fadeInOnLoad={false}
+                  fetchPriority="low"
+                  loading="eager"
                   decoding="async"
                   quality={78}
+                  onLoad={(event) => {
+                    const img = event.currentTarget;
+                    const shown = () => setHoverReady(hoverImage);
+                    void (img.decode ? img.decode().then(shown, shown) : shown());
+                  }}
                 />
               )}
             </>
@@ -399,7 +392,8 @@ export function ProductCardV2({
           <div
             className={`${PRODUCT_PHOTO_CLASS[productCardRatio(settings)]} pointer-events-none absolute inset-x-0 top-0 z-20`}
           >
-            <div className="absolute bottom-2 inset-x-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-(--motion-fast) ease-(--motion-ease-smooth) pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto">
+            {/* It follows the photo: in after it, rising a little; out at once. */}
+            <div className="absolute bottom-2 inset-x-2 translate-y-(--motion-distance-small) opacity-0 transition-[opacity,translate] duration-(--motion-quick) ease-(--motion-ease-smooth) pointer-events-none group-data-hover:translate-y-0 group-data-hover:opacity-100 group-data-hover:duration-(--motion-fast) group-data-hover:delay-(--motion-fast) group-data-hover:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-focus-within:pointer-events-auto">
               <QuickAddPopover product={product} variants={variants} plan={quickAddPlan} />
             </div>
             {/* A phone or a tablet has no hover: one bag button opens the sheet with the same

@@ -1,8 +1,9 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { publicSettingsFromPageData } from "../src/features/storefront-shell/lib/public-settings";
+import { HOVER_INTENT_MS } from "../src/lib/card-hover";
 import type { Brand } from "../src/lib/storefront-context";
 
 // Where each engine-scoped setting is honoured: the settings screens hide what
@@ -209,7 +210,7 @@ describe("Storefront 2.0 respects catalog (inquiry-only) mode", () => {
   });
 });
 
-describe("a card on a mouse's rest does one thing", () => {
+describe("a card on a mouse's rest does one thing, calmly", () => {
   const product = {
     id: "p2",
     name: "Linen Abaya",
@@ -223,38 +224,61 @@ describe("a card on a mouse's rest does one thing", () => {
     product_variants: [{ id: "v1", size: "52", selling_price: 30, stock_main: 3 }],
   };
   const photos = () => Array.from(document.querySelectorAll("img"));
-
-  it("fades its second photo in over the first, and neither lifts nor recolours", () => {
+  const backPhoto = () => document.querySelector("img.sf-hover-photo") as HTMLImageElement | null;
+  const mount = (item: object = product) => {
     storefront.settings = { storefront_design_version: 2 };
-    const { container } = withI18n(<ProductCardV2 product={product} />);
+    const { container } = withI18n(<ProductCardV2 product={item} />);
+    return container.querySelector("[data-product-id='p2']") as HTMLElement;
+  };
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("fades its second photo in only after a rest, once it has loaded, and out on leaving", async () => {
+    const card = mount();
     expect(photos()).toHaveLength(1);
-    const card = container.querySelector("[data-product-id='p2']") as HTMLElement;
     fireEvent.pointerEnter(card, { pointerType: "mouse" });
-    const [front, back] = photos();
-    expect(front.getAttribute("src")).toContain("front.jpg");
-    expect(back.getAttribute("src")).toContain("back.jpg");
-    expect(back.className).toContain("opacity-100");
+    // Fetched at once, shown only after the rest.
+    expect(backPhoto()?.getAttribute("src")).toContain("back.jpg");
+    expect(card).not.toHaveAttribute("data-hover");
+    act(() => vi.advanceTimersByTime(HOVER_INTENT_MS));
+    expect(card).toHaveAttribute("data-hover");
+    // Never shown half drawn: it waits for its picture.
+    expect(backPhoto()).toHaveAttribute("data-shown", "false");
+    await act(async () => {
+      fireEvent.load(backPhoto()!);
+    });
+    expect(backPhoto()).toHaveAttribute("data-shown", "true");
+    expect(photos()[0].getAttribute("src")).toContain("front.jpg");
     fireEvent.pointerLeave(card);
-    expect(photos()[1].className).toContain("opacity-0");
-    expect(container.innerHTML).not.toMatch(
+    expect(card).not.toHaveAttribute("data-hover");
+    expect(backPhoto()).toHaveAttribute("data-shown", "false");
+    expect(card.innerHTML).not.toMatch(
       /hover:-translate-y|group-hover:shadow|group-hover:text-primary/,
     );
   });
 
+  it("changes nothing when a mouse only crosses it on its way somewhere", () => {
+    const card = mount();
+    fireEvent.pointerEnter(card, { pointerType: "mouse" });
+    act(() => vi.advanceTimersByTime(HOVER_INTENT_MS / 2));
+    fireEvent.pointerLeave(card);
+    act(() => vi.advanceTimersByTime(HOVER_INTENT_MS * 3));
+    expect(card).not.toHaveAttribute("data-hover");
+  });
+
   it("keeps its first photo under a finger: a tap opens the product, nothing else", () => {
-    storefront.settings = { storefront_design_version: 2 };
-    const { container } = withI18n(<ProductCardV2 product={product} />);
-    const card = container.querySelector("[data-product-id='p2']") as HTMLElement;
+    const card = mount();
     fireEvent.pointerEnter(card, { pointerType: "touch" });
     fireEvent.pointerEnter(card, { pointerType: "pen" });
+    act(() => vi.advanceTimersByTime(HOVER_INTENT_MS * 3));
     expect(photos()).toHaveLength(1);
-    expect(photos()[0].getAttribute("src")).toContain("front.jpg");
+    expect(card).not.toHaveAttribute("data-hover");
   });
 
   it("with one photo, lets it grow a touch instead", () => {
-    storefront.settings = { storefront_design_version: 2 };
-    withI18n(<ProductCardV2 product={{ ...product, media: [] }} />);
-    expect(photos()[0].className).toContain("group-hover:scale-[1.02]");
+    mount({ ...product, media: [] });
+    expect(photos()[0].className).toContain("group-data-hover:scale-[1.025]");
   });
 });
 
