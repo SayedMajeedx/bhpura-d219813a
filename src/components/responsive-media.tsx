@@ -14,6 +14,8 @@ type ResponsiveImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "srcSet"> 
   quality?: number;
   /** Phone-specific cut, chosen by the browser via <picture> below 640px. */
   mobileSrc?: string | null;
+  /** False for a photo that keeps its own fade (a card's hover photo): no fade on load. */
+  fadeInOnLoad?: boolean;
 };
 
 /**
@@ -35,6 +37,7 @@ export function ResponsiveImage({
   onError,
   onLoad,
   mobileSrc,
+  fadeInOnLoad = true,
   ...props
 }: ResponsiveImageProps) {
   const [fallback, setFallback] = useState(false);
@@ -104,7 +107,7 @@ export function ResponsiveImage({
       fetchPriority={isHighPriority ? "high" : props.fetchPriority}
       loading={isHighPriority ? "eager" : (props.loading ?? "lazy")}
       decoding={isHighPriority ? "sync" : (props.decoding ?? "async")}
-      ref={isHighPriority ? undefined : waitToFadeIn}
+      ref={isHighPriority || !fadeInOnLoad ? undefined : waitToFadeIn}
       onLoad={(event) => {
         if (event.currentTarget.dataset.photo === "loading") {
           event.currentTarget.dataset.photo = "loaded";
