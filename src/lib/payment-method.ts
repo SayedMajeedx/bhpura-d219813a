@@ -68,3 +68,63 @@ export function getStoredPaymentMethodPresentation(
     rawValue: null,
   };
 }
+
+/** The part of an order a gift card paid, read beside its total. */
+export type GiftCardPaidOrder = {
+  gift_card_paid?: number | string | null;
+  total?: number | string | null;
+};
+
+function amount(value: number | string | null | undefined): number {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * How much of an order gift cards paid: none, all of it, or part. A card is a payment, not a
+ * method the order keeps (`payment_method` stays what it was, or empty for an order typed in the
+ * admin), so a screen that reads the method alone said "Not recorded", or "Cash on delivery" for a
+ * storefront order the card paid in full.
+ */
+export function giftCardShare(order: GiftCardPaidOrder): "none" | "all" | "part" {
+  const paid = amount(order.gift_card_paid);
+  if (paid <= 0) return "none";
+  return paid >= amount(order.total) - 0.0005 ? "all" : "part";
+}
+
+function giftCardWord(lang: "en" | "ar"): string {
+  return lang === "ar" ? "بطاقة هدية" : "Gift card";
+}
+
+/**
+ * An order's payment method named with its gift card: "Gift card" when a card paid it all,
+ * "Benefit + Gift card" when it paid part, the method's own name otherwise (empty stays empty).
+ */
+export function withGiftCard(
+  methodLabel: string,
+  order: GiftCardPaidOrder,
+  lang: "en" | "ar",
+): string {
+  const share = giftCardShare(order);
+  if (share === "all") return giftCardWord(lang);
+  if (share === "part") {
+    return methodLabel ? `${methodLabel} + ${giftCardWord(lang)}` : giftCardWord(lang);
+  }
+  return methodLabel;
+}
+
+/** The orders list's payment method, gift cards included (see `withGiftCard`). */
+export function getOrderPaymentPresentation(
+  order: GiftCardPaidOrder & { payment_method?: string | null },
+  lang: "en" | "ar",
+): { label: string; recognized: boolean; rawValue: string | null } {
+  const stored = getStoredPaymentMethodPresentation(order.payment_method, lang);
+  const share = giftCardShare(order);
+  if (share === "none") return stored;
+  const method = share === "part" && stored.rawValue ? stored.label : "";
+  return {
+    label: withGiftCard(method, order, lang),
+    recognized: share === "all" || stored.recognized || !stored.rawValue,
+    rawValue: stored.rawValue,
+  };
+}

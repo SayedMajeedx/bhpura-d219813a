@@ -26,6 +26,7 @@ import type { OrderDetailData } from "@/features/orders/hooks/use-order-detail-d
 
 import { SummaryRow } from "@/features/orders/components/SummaryRow";
 import { tPayment } from "@/features/orders/lib/payment-labels";
+import { withGiftCard } from "@/lib/payment-method";
 import { BenefitReceiptReview } from "@/features/orders/components/BenefitReceiptReview";
 import { grossProfitLabel } from "@/lib/order-profit-label";
 import { lineCosts, unknownCostNote } from "@/features/orders/lib/line-costs";
@@ -188,7 +189,8 @@ export function OrderFinancialCard({
             </button>
           </div>
           <span className="font-bold text-foreground block mt-0.5">
-            {tPayment(order.payment_method, lang) || (lang === "ar" ? "غير محدد" : "Not specified")}
+            {withGiftCard(tPayment(order.payment_method, lang), order, lang) ||
+              (lang === "ar" ? "غير محدد" : "Not specified")}
           </span>
         </div>
         {getPaymentGatewayReference(order) && (

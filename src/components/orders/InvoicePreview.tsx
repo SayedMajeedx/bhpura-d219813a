@@ -10,6 +10,7 @@ import {
   getOrderCustomerEmail,
 } from "@/lib/order-customer-snapshot";
 import { getPaymentGatewayReference } from "@/lib/payment-reference";
+import { giftCardShare, withGiftCard } from "@/lib/payment-method";
 import { getReadableTextColor } from "@/lib/color-utils";
 import { effectiveFulfillmentStatus, getInvoiceStatusLabel } from "@/lib/status-labels";
 import { lineDescription } from "@/lib/made-to-measure";
@@ -517,9 +518,10 @@ export default function InvoicePreview({
               <p className="text-xs mt-2" style={{ opacity: 0.75 }}>
                 {L.date}: {invoiceDate(order.created_at ?? order.order_date, invoiceLang)}
               </p>
-              {order.payment_method && (
+              {(order.payment_method || giftCardShare(order) !== "none") && (
                 <p className="text-xs" style={{ opacity: 0.75 }}>
-                  {L.paymentMethod}: {tPayment(order.payment_method, invoiceLang)}
+                  {L.paymentMethod}:{" "}
+                  {withGiftCard(tPayment(order.payment_method, invoiceLang), order, invoiceLang)}
                 </p>
               )}
               {getPaymentGatewayReference(order) && (

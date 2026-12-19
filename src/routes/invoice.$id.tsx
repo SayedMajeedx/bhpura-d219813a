@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatMoney } from "@/lib/format";
 import { formatAddressDetailed, regionLabel, type StructuredAddress } from "@/lib/bahrain-regions";
 import { resolvePaymentStatus, PAYMENT_BADGE_LABEL } from "@/lib/payment-status";
+import { giftCardShare, withGiftCard } from "@/lib/payment-method";
 import {
   displayPhone,
   invoiceDate,
@@ -451,9 +452,16 @@ function PublicInvoice() {
                 <p className="text-xs mt-2" style={{ opacity: 0.75 }}>
                   {L.date}: {invoiceDate(order.created_at ?? order.order_date, lang)}
                 </p>
-                {order.payment_method && (
+                {(order.payment_method || giftCardShare(order) !== "none") && (
                   <p className="text-xs mt-0.5" style={{ opacity: 0.75 }}>
-                    {L.payment}: {PAY[order.payment_method]?.[lang] ?? order.payment_method}
+                    {L.payment}:{" "}
+                    {withGiftCard(
+                      order.payment_method
+                        ? (PAY[order.payment_method]?.[lang] ?? order.payment_method)
+                        : "",
+                      order,
+                      lang,
+                    )}
                   </p>
                 )}
               </div>
