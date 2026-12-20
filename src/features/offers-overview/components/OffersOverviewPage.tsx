@@ -265,7 +265,11 @@ export function OffersOverviewPage() {
           {ar ? "كيف يجتمع كل هذا عند الدفع" : "How it adds up at checkout"}
         </h2>
         <ul className="list-disc space-y-1 ps-5 text-xs text-muted-foreground">
-          {addsUpLines(combine, lang).map((line) => (
+          {addsUpLines(
+            combine,
+            lang,
+            live.some((offer) => offer.kind === "bundle_price"),
+          ).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>

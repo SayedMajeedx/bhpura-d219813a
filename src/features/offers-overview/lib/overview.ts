@@ -439,13 +439,28 @@ export function bookingOfferLines(
 
 // ── How it adds up ──────────────────────────────────────────────────────────────────────────
 
-/** The store-wide rules a shopper meets at checkout, in the order they apply. */
-export function addsUpLines(combine: OffersCombine | null | undefined, lang: Lang): string[] {
+/**
+ * The store-wide rules a shopper meets at checkout, in the order they apply. `bundles`: a "pieces
+ * for one price" offer is on, whose sets and the percentages share an order (migration
+ * 20270108100000).
+ */
+export function addsUpLines(
+  combine: OffersCombine | null | undefined,
+  lang: Lang,
+  bundles = false,
+): string[] {
   const ar = lang === "ar";
   return [
     ar
       ? "كل قطعة تأخذ أفضل عرض نسبة يشملها، لا عرضين."
       : "Each piece takes the best percentage offer that reaches it, never two.",
+    ...(bundles
+      ? [
+          ar
+            ? "عرض القطع بسعر واحد يأخذ أغلى القطع، والقطع الباقية تأخذ عرض النسبة، بالتقسيم الذي يوفّر أكثر."
+            : "A pieces-for-one-price offer takes the dearest pieces and the rest take their percentage, split the way that saves most.",
+        ]
+      : []),
     combineSentence(combine, lang),
     ar ? "نقاط الولاء خصم قبل الضريبة." : "Loyalty points are a discount, taken before VAT.",
     ar

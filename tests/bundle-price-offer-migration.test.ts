@@ -5,11 +5,13 @@ import area from "../supabase/migrations/20261205100000_free_delivery_by_area.sq
 import byKind from "../supabase/migrations/20261208100000_offers_by_kind_of_piece.sql?raw";
 import wording from "../supabase/migrations/20261209100000_offer_own_wording.sql?raw";
 import migration from "../supabase/migrations/20270107100000_bundle_price_offers.sql?raw";
+import withPercent from "../supabase/migrations/20270108100000_bundle_offer_with_percentages.sql?raw";
 
 // "Any N pieces for a set price" (migration 20270107100000), in a real Postgres over the offers
 // engine: the dearest pieces make the sets, a set that saves nothing is not taken, leftover pieces
-// pay their price, max_sets caps it; it stands alone against the pieces' percentages and the
-// shopper gets whichever saves more, never both; the order builder's step and the checkout's
+// pay their price, max_sets caps it. With the store's percentages (migration 20270108100000) one
+// order is split the best way: sets of the dearest pieces, every other piece its percentage, never
+// both on one piece, as two orders would have been. The order builder's step and the checkout's
 // preview give it as they give every offer, and a visitor reads its set.
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
 
@@ -121,6 +123,7 @@ beforeAll(async () => {
   await db.exec(byKind);
   await db.exec(wording);
   await db.exec(migration);
+  await db.exec(withPercent);
 });
 
 type Offer = Record<string, unknown>;
@@ -237,7 +240,7 @@ describe("any two for 41", () => {
 });
 
 describe("against the store's 30%", () => {
-  it("gives the shopper whichever saves more, never both", async () => {
+  it("gives two pieces whichever saves more, never both on one piece", async () => {
     await setOffers([thirty, pair]);
     // 35 + 33: the pair saves 27, 30% saves 20.4.
     expect(await outcome([{ price: 35 }, { price: 33 }])).toMatchObject({
@@ -251,6 +254,39 @@ describe("against the store's 30%", () => {
     });
     // One piece: no pair, so 30%.
     expect((await outcome([{ price: 35 }])).offer_discount).toBe(10.5);
+  });
+
+  it("puts the pieces left after the sets at 30%, as two orders would", async () => {
+    await setOffers([thirty, pair]);
+    // 35 + 33 at 41 (27 off), 22 at 30% (6.6 off): 33.6, where 30% on all three saves 27.
+    expect(await outcome([{ price: 22 }, { price: 35 }, { price: 33 }])).toMatchObject({
+      offer_discount: 33.6,
+      applied: [
+        ["Any two for 41", 27],
+        ["30% off", 6.6],
+      ],
+    });
+    // Four: one pair and two at 30% (27 + 13.8) beats two pairs (32) and 30% on all (34.2).
+    const four = [{ price: 35 }, { price: 33 }, { price: 24 }, { price: 22 }];
+    expect((await outcome(four)).offer_discount).toBe(40.8);
+  });
+
+  it("takes no set that saves less than the pieces' 30%", async () => {
+    await setOffers([thirty, pair]);
+    // 35 + 22 as a set saves 16, the two at 30% 17.1: all three at 30% (23.7) is best.
+    expect(await outcome([{ price: 22 }, { price: 22 }, { price: 35 }])).toMatchObject({
+      offer_discount: 23.7,
+      applied: [["30% off", 23.7]],
+    });
+  });
+
+  it("keeps each percentage offer under its own most, and pieces the set cannot take", async () => {
+    await setOffers([{ ...thirty, max_discount: 5 }, pair]);
+    expect((await outcome([{ price: 22 }, { price: 35 }, { price: 33 }])).offer_discount).toBe(32);
+    // A tailored abaya is not in the pair (ready pieces only), nor in this 30%: it pays its price.
+    await setOffers([thirty, pair]);
+    const cart = [{ price: 35 }, { price: 33 }, { price: 30, madeToOrder: true }];
+    expect((await outcome(cart)).offer_discount).toBe(27);
   });
 
   it("is weighed against a typed code like any offer", async () => {
@@ -296,30 +332,51 @@ describe("the order builder's step, the checkout's preview and what a visitor re
       [id, ABAYA, variantOf(ABAYA), ABAYA_2, variantOf(ABAYA_2)],
     );
     await db.query("SELECT public.apply_store_offers($1, 'pickup', 'BH')", [id]);
+    const pairOnly = await db.query<{ offer_discount: string }>(
+      "SELECT offer_discount FROM public.orders WHERE id = $1",
+      [id],
+    );
+    expect(Number(pairOnly.rows[0].offer_discount)).toBe(27);
+    // a third abaya: the pair and 30% on it, both written on the order
+    await db.query(
+      `INSERT INTO public.order_items (order_id, product_id, variant_id, quantity, line_total, location)
+       VALUES ($1, $2, $3, 1, 35, 'main')`,
+      [id, ABAYA, variantOf(ABAYA)],
+    );
+    await db.query(
+      "UPDATE public.orders SET subtotal = 103, total = 103, discount = 0 WHERE id = $1",
+      [id],
+    );
+    await db.query("SELECT public.apply_store_offers($1, 'pickup', 'BH')", [id]);
     const row = await db.query<{
       discount: string;
       offer_discount: string;
       applied_offers: Applied[];
     }>("SELECT discount, offer_discount, applied_offers FROM public.orders WHERE id = $1", [id]);
-    expect(Number(row.rows[0].offer_discount)).toBe(27);
-    expect(Number(row.rows[0].discount)).toBe(27);
+    // the pair takes the two 35s (29 off), 33 at 30% (9.9 off)
+    expect(Number(row.rows[0].offer_discount)).toBe(38.9);
+    expect(Number(row.rows[0].discount)).toBe(38.9);
     expect(row.rows[0].applied_offers).toEqual([
       expect.objectContaining({ kind: "bundle_price", name_en: "Any two for 41" }),
+      expect.objectContaining({ kind: "discount", name_en: "30% off" }),
     ]);
   });
 
   it("previews it for a cart of ready sizes", async () => {
-    await setOffers([pair]);
+    await setOffers([thirty, pair]);
     const r = await db.query<{ r: Outcome }>(
       "SELECT public.storefront_offers_preview('store', $1::jsonb, NULL, 'pickup', 'BH', NULL) AS r",
       [
         JSON.stringify([
           { variant_id: variantOf(ABAYA), quantity: 1, line_total: 35, tailored: false },
           { variant_id: variantOf(ABAYA_2), quantity: 1, line_total: 33, tailored: false },
+          { variant_id: variantOf(DRESS), quantity: 1, line_total: 8, tailored: false },
+          { variant_id: variantOf(ABAYA), quantity: 1, line_total: 35, tailored: false },
         ]),
       ],
     );
-    expect(Number(r.rows[0].r.offer_discount)).toBe(27);
+    // the two 35s at 41 (29 off), 33 at 30% (9.9 off), the dress at its price
+    expect(Number(r.rows[0].r.offer_discount)).toBe(38.9);
   });
 
   it("tells a visitor the set", async () => {

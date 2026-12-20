@@ -58,8 +58,8 @@ export function BundlePriceFields({
       {example && <p className="text-xs text-foreground">{example}</p>}
       <p className="text-xs text-muted-foreground">
         {isAr
-          ? "تُحسب أغلى القطع في السلة أولًا، ويتكرر العرض بقدر ما تسمح السلة. لا يُطبّق على قطع سعرها معًا أقل من سعر العرض، والقطع الزائدة بسعرها."
-          : "The dearest pieces in the cart are counted first, as many times as the cart allows. It never applies to pieces that cost less together than the offer, and pieces left over pay their own price."}
+          ? "تُحسب أغلى القطع في السلة أولًا، ويتكرر العرض بقدر ما تسمح السلة. لا يُطبّق على قطع سعرها معًا أقل من سعر العرض. القطع الزائدة تأخذ عرض النسبة الذي يشملها إن وُجد، وإلا فبسعرها."
+          : "The dearest pieces in the cart are counted first, as many times as the cart allows. It never applies to pieces that cost less together than the offer. Pieces left over take a percentage offer that covers them, if there is one, else their own price."}
       </p>
       <div className="space-y-1.5 sm:max-w-xs">
         <Label htmlFor={`${id}-sets`}>

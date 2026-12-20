@@ -237,6 +237,16 @@ describe("how a code meets the offers", () => {
     expect(rules.combineSentence("together", "en")).toContain("both apply");
     expect(rules.combineSentence("best", "ar")).toContain("الأوفر");
   });
+
+  it("says how a pieces-for-one-price offer shares an order with the percentages, only while one is on", () => {
+    expect(rules.addsUpLines("best", "en")).toHaveLength(4);
+    const withBundle = rules.addsUpLines("best", "en", true);
+    expect(withBundle).toHaveLength(5);
+    expect(withBundle[1]).toBe(
+      "A pieces-for-one-price offer takes the dearest pieces and the rest take their percentage, split the way that saves most.",
+    );
+    expect(rules.addsUpLines("best", "ar", true)[1]).toContain("أغلى القطع");
+  });
 });
 
 describe("loyalty", () => {
