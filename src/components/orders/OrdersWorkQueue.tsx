@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { getStoredPaymentMethodPresentation } from "@/lib/payment-method";
+import { getOrderPaymentPresentation } from "@/lib/payment-method";
 import { orderRequiresCourier } from "@/lib/order-fulfillment";
 import { maskPhoneForList } from "@/lib/privacy";
 import {
@@ -166,7 +166,7 @@ export const OrdersWorkQueue: React.FC<OrdersWorkQueueProps> = ({
                 (c) => c.id === order.assigned_to || c.user_id === order.assigned_to,
               );
 
-              const paymentMethod = getStoredPaymentMethodPresentation(order.payment_method, lang);
+              const paymentMethod = getOrderPaymentPresentation(order, lang);
               const isDelivery = orderRequiresCourier(order);
 
               return (

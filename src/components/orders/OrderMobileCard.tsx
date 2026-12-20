@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/format";
 import { getOrderCustomerContact } from "@/lib/order-customer-snapshot";
 import { UserX, Phone, ExternalLink, CalendarClock } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { getStoredPaymentMethodPresentation } from "@/lib/payment-method";
+import { getOrderPaymentPresentation } from "@/lib/payment-method";
 import { maskPhoneForList } from "@/lib/privacy";
 import type { OrderListRow } from "@/lib/data/orders";
 import { OrderAppointmentLine } from "@/components/orders/OrderAppointmentLine";
@@ -45,7 +45,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
   const customerName = contact.name;
   const customerPhone = contact.phone;
   const isGuest = !customerName;
-  const paymentMethod = getStoredPaymentMethodPresentation(order.payment_method, lang);
+  const paymentMethod = getOrderPaymentPresentation(order, lang);
   const items = orderItemsLine(order.order_items, lang);
   const when = orderCardWhen(order.created_at, lang);
   // The day (and window) the customer asked for, when the store lets them pick.
