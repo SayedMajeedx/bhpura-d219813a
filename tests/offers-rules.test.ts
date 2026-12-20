@@ -312,3 +312,75 @@ describe("free delivery for chosen areas", () => {
     expect(draftOffer(form).regions).toEqual(["sadad", "karzakan"]);
   });
 });
+
+describe("any N pieces for a set price (migration 20270107100000)", () => {
+  const pair = offer({
+    kind: "bundle_price",
+    discount_type: null,
+    discount_value: null,
+    bundle_quantity: 2,
+    bundle_price: 41,
+    pieces: "ready",
+  });
+
+  it("reads as the set, in each language, with Arabic counted nouns", () => {
+    expect(offerTerms(pair, "en", money)).toBe("Any 2 for 41.000 BHD on ready-made pieces");
+    expect(offerTerms(pair, "ar", money)).toBe("أي قطعتين بـ 41.000 BHD على القطع الجاهزة");
+    const three = offer({ ...pair, bundle_quantity: 3, bundle_price: 60, pieces: "any" });
+    expect(offerTerms(three, "ar", money)).toBe("أي 3 قطع بـ 60.000 BHD");
+  });
+
+  it("saves its set and nothing another kind uses", () => {
+    const form = {
+      ...emptyOfferForm("bundle_price"),
+      bundle_price: "41",
+      min_subtotal: "50",
+      min_items: "3",
+      discount_value: "10",
+    };
+    expect(rowFromForm(form)).toMatchObject({
+      kind: "bundle_price",
+      bundle_quantity: 2,
+      bundle_price: 41,
+      min_subtotal: null,
+      min_items: null,
+      discount_type: null,
+      discount_value: null,
+      buy_quantity: null,
+    });
+    // Another kind never carries a set.
+    expect(rowFromForm(emptyOfferForm("discount"))).toMatchObject({
+      bundle_quantity: null,
+      bundle_price: null,
+    });
+  });
+
+  it("refuses a set the table would refuse", () => {
+    const form = emptyOfferForm("bundle_price");
+    expect(offerFormProblem(form, false)).toBe("Write what the pieces cost together.");
+    expect(offerFormProblem({ ...form, bundle_price: "41", bundle_quantity: "1" }, true)).toBe(
+      "اكتب عدد قطع العرض رقمًا صحيحًا من 2 إلى 100.",
+    );
+    expect(offerFormProblem({ ...form, bundle_price: "41", max_sets: "0" }, false)).toBe(
+      "Write the most times as a whole number.",
+    );
+    expect(offerFormProblem({ ...form, bundle_price: "41" }, false)).toBeNull();
+  });
+
+  it("opens as it was saved", () => {
+    const row = {
+      ...rowFromForm({ ...emptyOfferForm("bundle_price"), bundle_price: "41", max_sets: "2" }),
+      id: "o",
+      brand_id: "b",
+      created_at: "",
+      updated_at: "",
+    } as StoreOfferRow;
+    expect(formFromRow(row)).toMatchObject({
+      kind: "bundle_price",
+      bundle_quantity: "2",
+      bundle_price: "41",
+      max_sets: "2",
+    });
+    expect(offerTerms(draftOffer(formFromRow(row)), "en", money)).toBe("Any 2 for 41.000 BHD");
+  });
+});

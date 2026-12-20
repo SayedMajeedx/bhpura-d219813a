@@ -35,6 +35,9 @@ export interface OfferForm {
   get_category_slugs: string[];
   get_percent: string;
   max_sets: string;
+  /** A bundle: how many pieces make a set, and what a set costs. */
+  bundle_quantity: string;
+  bundle_price: string;
   local_only: boolean;
   /** Free delivery: whether it is only for chosen areas, and which (`bahrain-regions` values). */
   for_areas: boolean;
@@ -68,6 +71,8 @@ export function emptyOfferForm(kind: OfferKind): OfferForm {
     get_category_slugs: [],
     get_percent: "100",
     max_sets: "",
+    bundle_quantity: "2",
+    bundle_price: "",
     local_only: true,
     for_areas: false,
     regions: [],
@@ -126,6 +131,8 @@ export function formFromRow(row: StoreOfferRow): OfferForm {
     get_category_slugs: row.get_category_slugs,
     get_percent: text(row.get_percent) || "100",
     max_sets: text(row.max_sets),
+    bundle_quantity: text(row.bundle_quantity) || "2",
+    bundle_price: text(row.bundle_price),
     local_only: row.local_only,
     for_areas: (row.regions ?? []).length > 0,
     regions: row.regions ?? [],
@@ -203,6 +210,17 @@ export function offerFormProblem(form: OfferForm, isAr: boolean): string | null 
         "Choose the products or categories the given pieces come from.",
       );
   }
+  if (form.kind === "bundle_price") {
+    if (!wholeIn(form.bundle_quantity, 2, 100))
+      return say(
+        "اكتب عدد قطع العرض رقمًا صحيحًا من 2 إلى 100.",
+        "Write the pieces in a set as a whole number from 2 to 100.",
+      );
+    if (!positive(form.bundle_price))
+      return say("اكتب سعر القطع معًا.", "Write what the pieces cost together.");
+    if (form.max_sets.trim() && !wholeIn(form.max_sets, 1, 100))
+      return say("اكتب أقصى عدد للمرات رقمًا صحيحًا.", "Write the most times as a whole number.");
+  }
   return null;
 }
 
@@ -220,7 +238,8 @@ export function rowFromForm(form: OfferForm): NewStoreOffer {
     starts_at: moment(form.starts_at),
     ends_at: moment(form.ends_at),
     min_subtotal: n(form.min_subtotal),
-    min_items: form.kind === "buy_x_get_y" ? null : n(form.min_items),
+    min_items:
+      form.kind === "buy_x_get_y" || form.kind === "bundle_price" ? null : n(form.min_items),
     product_ids: form.product_ids,
     category_slugs: form.category_slugs,
     exclude_sale_items: form.exclude_sale_items,
@@ -237,6 +256,8 @@ export function rowFromForm(form: OfferForm): NewStoreOffer {
     get_category_slugs: [],
     get_percent: null,
     max_sets: null,
+    bundle_quantity: null,
+    bundle_price: null,
     local_only: form.local_only,
     regions: [],
   };
@@ -261,6 +282,15 @@ export function rowFromForm(form: OfferForm): NewStoreOffer {
       get_product_ids: form.get_other ? form.get_product_ids : [],
       get_category_slugs: form.get_other ? form.get_category_slugs : [],
       get_percent: n(form.get_percent),
+      max_sets: n(form.max_sets),
+    };
+  }
+  if (form.kind === "bundle_price") {
+    return {
+      ...base,
+      min_subtotal: null,
+      bundle_quantity: n(form.bundle_quantity),
+      bundle_price: n(form.bundle_price),
       max_sets: n(form.max_sets),
     };
   }
@@ -304,6 +334,8 @@ export function asStoreOffer(row: StoreOfferRow): StoreOffer {
     get_category_slugs: row.get_category_slugs,
     get_percent: row.get_percent,
     max_sets: row.max_sets,
+    bundle_quantity: row.bundle_quantity,
+    bundle_price: row.bundle_price,
     local_only: row.local_only,
     regions: row.regions ?? [],
   };
