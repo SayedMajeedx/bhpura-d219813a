@@ -9759,6 +9759,8 @@ export type Database = {
       store_offers: {
         Row: {
           brand_id: string;
+          bundle_price: number | null;
+          bundle_quantity: number | null;
           buy_quantity: number | null;
           category_slugs: string[];
           created_at: string;
@@ -9790,6 +9792,8 @@ export type Database = {
         };
         Insert: {
           brand_id: string;
+          bundle_price?: number | null;
+          bundle_quantity?: number | null;
           buy_quantity?: number | null;
           category_slugs?: string[];
           created_at?: string;
@@ -9821,6 +9825,8 @@ export type Database = {
         };
         Update: {
           brand_id?: string;
+          bundle_price?: number | null;
+          bundle_quantity?: number | null;
           buy_quantity?: number | null;
           category_slugs?: string[];
           created_at?: string;

@@ -150,6 +150,27 @@ describe("the Discounts page's automatic offers", () => {
     );
   });
 
+  it("makes an offer of any two pieces for one price", async () => {
+    state.offers = [];
+    withQuery(<StoreOffersSection brandId="b1" isAr={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: /New offer/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Pieces for one price/ }));
+    // A bundle asks no least amount or pieces of its own: its set is what it asks.
+    expect(within(dialog).queryByLabelText("Least order amount (optional)")).toBeNull();
+    expect(within(dialog).getByText("Write what the pieces cost together.")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Price together"), { target: { value: "41" } });
+    expect(within(dialog).getByText(/A shopper pays BHD 41.000 for any 2 pieces/)).toBeTruthy();
+    expect(within(dialog).getByText(/Shoppers read: Any 2 for/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save offer" }));
+    await waitFor(() =>
+      expect(state.create).toHaveBeenCalledWith(
+        "b1",
+        expect.objectContaining({ kind: "bundle_price", bundle_quantity: 2, bundle_price: 41 }),
+      ),
+    );
+  });
+
   it("offers real categories only, never an automatic collection", async () => {
     state.offers = [];
     withQuery(<StoreOffersSection brandId="b1" isAr={false} />);
@@ -197,6 +218,7 @@ describe("what a shopper sees", () => {
       live({ id: "a", kind: "buy_x_get_y", buy_quantity: 2, get_quantity: 1, get_percent: 100 }),
       live({ id: "b", category_slugs: ["dresses"] }),
       live({ id: "c", kind: "free_delivery", min_subtotal: 30 }),
+      live({ id: "d", kind: "bundle_price", bundle_quantity: 2, bundle_price: 41 }),
     ];
     const product = {
       id: "p1",
@@ -205,6 +227,7 @@ describe("what a shopper sees", () => {
     } as unknown as ProductProp;
     withQuery(<ProductOffers product={product} />);
     expect(await screen.findByText("Buy 2, get 1 free")).toBeTruthy();
+    expect(screen.getByText("Any 2 for BHD 41.000")).toBeTruthy();
     expect(screen.getByText(/Free local delivery on orders of/)).toBeTruthy();
     expect(screen.queryByText(/10% off/)).toBeNull();
   });

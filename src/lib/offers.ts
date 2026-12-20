@@ -3,13 +3,14 @@ import { regionLabel } from "@/lib/bahrain-regions";
 
 /**
  * A store's automatic offers as a shopper reads them (`storefront_active_offers`): a discount with
- * no code, buy X get Y, and free delivery over an amount or to chosen areas. What an order actually gets is the
+ * no code, buy X get Y, any N pieces for a set price, and free delivery over an amount or to chosen
+ * areas. What an order actually gets is the
  * database's (`store_offers_outcome`, applied by the order builder and previewed for checkout by
  * `storefront_offers_preview`); this file only says which offers reach a product, how an offer
  * reads, and how far a cart is from free delivery.
  */
 
-export type OfferKind = "discount" | "free_delivery" | "buy_x_get_y";
+export type OfferKind = "discount" | "free_delivery" | "buy_x_get_y" | "bundle_price";
 
 export interface StoreOffer {
   id: string;
@@ -31,6 +32,9 @@ export interface StoreOffer {
   get_category_slugs: string[];
   get_percent: number | null;
   max_sets: number | null;
+  /** A bundle: how many pieces make a set, and what a set costs (migration 20270107100000). */
+  bundle_quantity?: number | null;
+  bundle_price?: number | null;
   local_only: boolean;
   /** The areas of Bahrain a free-delivery offer is for (`bahrain-regions` values); none = all. */
   regions?: string[] | null;
@@ -123,6 +127,15 @@ function buyGetTerms(offer: StoreOffer, lang: Lang): string {
     : `Buy ${buy}, get ${get} at ${percent(offer.get_percent ?? 0)} off`;
 }
 
+/** "Any 2 for 41.000 BHD" / "أي قطعتين بـ 41.000 د.ب". */
+function bundleTerms(offer: StoreOffer, lang: Lang, money: Money): string {
+  const pieces = offer.bundle_quantity ?? 2;
+  const price = money(Number(offer.bundle_price ?? 0));
+  return lang === "ar"
+    ? `أي ${arNounOblique(pieces, "piece")} بـ ${price}`
+    : `Any ${pieces} for ${price}`;
+}
+
 /** What it asks: "on orders over 40.000 BHD", "when you buy 3 pieces or more". */
 function conditionTerms(offer: StoreOffer, lang: Lang, money: Money): string {
   const parts: string[] = [];
@@ -145,13 +158,18 @@ function conditionTerms(offer: StoreOffer, lang: Lang, money: Money): string {
 
 /**
  * An offer's terms in the shopper's language: "10% off on orders of 40.000 BHD or more",
- * "Buy 2, get 1 free", "Free local delivery on orders of 30.000 BHD or more".
+ * "Buy 2, get 1 free", "Any 2 for 41.000 BHD", "Free local delivery on orders of 30.000 BHD or more".
  */
 export function offerTerms(offer: StoreOffer, lang: Lang, money: Money): string {
-  const condition = offer.kind === "buy_x_get_y" ? "" : conditionTerms(offer, lang, money);
+  const condition =
+    offer.kind === "buy_x_get_y" || offer.kind === "bundle_price"
+      ? ""
+      : conditionTerms(offer, lang, money);
   let head: string;
   if (offer.kind === "buy_x_get_y") {
     head = buyGetTerms(offer, lang);
+  } else if (offer.kind === "bundle_price") {
+    head = bundleTerms(offer, lang, money);
   } else if (offer.kind === "free_delivery" && forAreas(offer)) {
     const areas = areasText(offer.regions ?? [], lang);
     head = lang === "ar" ? `توصيل مجاني إلى ${areas}` : `Free delivery to ${areas}`;

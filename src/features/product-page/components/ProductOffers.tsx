@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Gift, Percent, Truck } from "lucide-react";
+import { Gift, Layers, Percent, Truck } from "lucide-react";
 import { offersQueries } from "@/lib/data/offers";
 import {
   offerCountdown,
@@ -18,6 +18,7 @@ import type { StorefrontProductDetail as Product } from "@/lib/data/storefront";
 const ICONS: Record<StoreOffer["kind"], typeof Percent> = {
   discount: Percent,
   buy_x_get_y: Gift,
+  bundle_price: Layers,
   free_delivery: Truck,
 };
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import type { ReactNode } from "react";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -239,6 +239,13 @@ function wrapper(products: ProductRow[], bestSellerCount = 8) {
 describe("the menus' categories", () => {
   beforeEach(() => {
     mocks.state.offers = [];
+    // The hooks read the clock; the products are dated from NOW. Only Date is frozen, so
+    // React Query's timers and waitFor still run.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("leave the sale out of a menu while nothing is on sale, and keep it for a page's lookup", async () => {

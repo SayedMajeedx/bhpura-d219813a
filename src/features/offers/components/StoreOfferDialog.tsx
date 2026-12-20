@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Gift, Percent, Truck } from "lucide-react";
+import { Gift, Layers, Percent, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { formatMoney } from "@/lib/format";
 import { type OfferKind } from "@/lib/offers";
 import { cn } from "@/lib/utils";
+import { BundlePriceFields } from "@/features/offers/components/BundlePriceFields";
 import { OfferAreasField } from "@/features/offers/components/OfferAreasField";
 import {
   OfferScopeFields,
@@ -47,6 +48,14 @@ const KINDS: Array<{
     en: "Buy X get Y",
     hintAr: "قطع مجانية أو مخفضة مع الشراء",
     hintEn: "Pieces free or reduced with a purchase",
+  },
+  {
+    kind: "bundle_price",
+    icon: Layers,
+    ar: "قطع بسعر واحد",
+    en: "Pieces for one price",
+    hintAr: "مثل: أي قطعتين بـ 41",
+    hintEn: "Such as any 2 for 41",
   },
   {
     kind: "free_delivery",
@@ -126,7 +135,7 @@ export function StoreOfferDialog({
             <div
               role="group"
               aria-label={isAr ? "نوع العرض" : "Kind of offer"}
-              className="grid gap-2 sm:grid-cols-3"
+              className="grid gap-2 sm:grid-cols-2"
             >
               {KINDS.map(({ kind, icon: Icon, ar, en, hintAr, hintEn }) => (
                 <Button
@@ -339,6 +348,10 @@ export function StoreOfferDialog({
             </fieldset>
           )}
 
+          {form.kind === "bundle_price" && (
+            <BundlePriceFields form={form} patch={patch} isAr={isAr} money={money} />
+          )}
+
           {form.kind === "free_delivery" && (
             <OfferAreasField form={form} patch={patch} isAr={isAr} />
           )}
@@ -383,7 +396,7 @@ export function StoreOfferDialog({
             {isAr ? "لا يشمل القطع المخفضة" : "Leave out pieces already on sale"}
           </Label>
 
-          {form.kind !== "buy_x_get_y" && (
+          {form.kind !== "buy_x_get_y" && form.kind !== "bundle_price" && (
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor={field("min")}>
