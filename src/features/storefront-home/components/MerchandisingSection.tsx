@@ -1,4 +1,5 @@
 import { useStorefront } from "@/lib/storefront-context";
+import { useReveal } from "@/lib/motion/use-reveal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ResponsiveImage } from "@/components/responsive-media";
 import { ProductCard } from "@/components/storefront/product-card";
@@ -8,26 +9,37 @@ import { SECTION_BANNER, resolveBannerSize } from "@/lib/banner-size";
 import { RAIL_CARD, RAIL_CONTAINER, railLayout, railPhoneAlign } from "@/lib/rail-layout";
 import { PRODUCT_PHOTO_CLASS, productCardRatio } from "@/lib/brand-templates/design-presets";
 
-/** A home page section heading with bilingual fallbacks. */
+/**
+ * A home page section's title: one size for every section (a rail with no banner drew its title
+ * at 30px, the products' at 24px), in the store's heading face.
+ */
+export const SECTION_TITLE = "font-display text-2xl sm:text-3xl font-semibold tracking-tight";
+
+/**
+ * A home page section heading with bilingual fallbacks, and the section's count at its end when
+ * given ("25 منتجًا", where the grid once drew a bar of its own for it). It rises in as it comes
+ * on screen, as the cards under it do.
+ */
 export function SectionHeading({
   title,
   fallbackAr,
   fallbackEn,
+  count,
 }: {
   title?: string | null;
   fallbackAr: string;
   fallbackEn: string;
+  count?: string | null;
 }) {
-  const { lang } = useStorefront();
+  const { lang, settings } = useStorefront();
+  const { ref } = useReveal<HTMLDivElement>({ disabled: settings?.motion_enabled === false });
   return (
-    <div className="mb-4 sm:mb-6 flex items-end justify-between">
-      <h2
-        className="font-display text-xl sm:text-2xl font-semibold"
-        style={{ color: "var(--sf-heading)" }}
-      >
+    <div ref={ref} className="sf-reveal mb-4 sm:mb-6 flex items-baseline gap-4">
+      <h2 className={SECTION_TITLE} style={{ color: "var(--sf-heading)" }}>
         {title || (lang === "ar" ? fallbackAr : fallbackEn)}
       </h2>
-      <div className="h-px flex-1 bg-neutral-100 ms-4" />
+      <div className="h-px flex-1 self-center bg-border" />
+      {count && <span className="shrink-0 text-xs text-muted-foreground">{count}</span>}
     </div>
   );
 }
@@ -176,10 +188,7 @@ export function MerchandisingSection({
         </SecondaryBannerParallax>
       ) : (
         <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 sm:pt-14">
-          <h2
-            className="font-display text-3xl font-semibold"
-            style={{ color: "var(--sf-heading)" }}
-          >
+          <h2 className={SECTION_TITLE} style={{ color: "var(--sf-heading)" }}>
             {title || (lang === "ar" ? label[0] : label[1])}
           </h2>
         </div>

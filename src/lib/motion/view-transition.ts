@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 /**
  * A product's photo travels from its card to its page: the router starts a view transition
  * when the card's link says `viewTransition` (after the page's data has loaded, so nothing
@@ -9,6 +11,21 @@
  */
 export function productPhotoName(productId: string): string {
   return `product-img-${productId.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+}
+
+/**
+ * The class both photos of the move carry, so the CSS can keep their crop as the frame changes
+ * shape (`::view-transition-old(*.product-photo)` in motion.css): a card's portrait photo opening
+ * a wider gallery was stretched for the move's length.
+ */
+export const PRODUCT_PHOTO_TRANSITION = "product-photo";
+
+/** The product page's photo, named and classed to receive the card's. */
+export function productPhotoStyle(productId: string): CSSProperties {
+  return {
+    viewTransitionName: productPhotoName(productId),
+    viewTransitionClass: PRODUCT_PHOTO_TRANSITION,
+  };
 }
 
 const RELEASE_AFTER_MS = 1200;
@@ -32,8 +49,10 @@ export function nameTappedPhoto(card: Element | null, productId: string, now = D
   tapped = url ? { productId, url, at: now } : null;
   if (!photo) return;
   photo.style.viewTransitionName = productPhotoName(productId);
+  photo.style.viewTransitionClass = PRODUCT_PHOTO_TRANSITION;
   window.setTimeout(() => {
     photo.style.viewTransitionName = "";
+    photo.style.viewTransitionClass = "";
   }, RELEASE_AFTER_MS);
 }
 

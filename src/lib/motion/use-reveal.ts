@@ -44,6 +44,9 @@ function getPooledObserver(threshold: number, rootMargin: string): ObserverPoolE
   return poolEntry;
 }
 
+/** How far below the screen an element starts rising in: a share of the screen's height. */
+export const REVEAL_AHEAD = "15%";
+
 /** Whether an element is on the screen, or within a screen's height below it, as it mounts. */
 export function startsOnScreen(node: Element, viewportHeight = window.innerHeight): boolean {
   const box = node.getBoundingClientRect();
@@ -58,8 +61,14 @@ export function startsOnScreen(node: Element, viewportHeight = window.innerHeigh
 export function useReveal<T extends HTMLElement = HTMLDivElement>(options: UseRevealOptions = {}) {
   // Shown as it comes on screen, and the whole width of the screen beside it: a card in a
   // sideways rail is already shown when it is swiped to (it waited, a blank grey box, until it
-  // was 40px inside the screen).
-  const { threshold = 0.1, rootMargin = "0px 100% 0px 100%", disabled = false } = options;
+  // was 40px inside the screen). It starts a little below the screen too (`REVEAL_AHEAD`), so it
+  // is rising as it comes into sight: scrolled at a phone's usual pace, the grid under the
+  // first row was a white band until each card was a tenth inside the screen.
+  const {
+    threshold = 0.1,
+    rootMargin = `0px 100% ${REVEAL_AHEAD} 100%`,
+    disabled = false,
+  } = options;
   const ref = useRef<T | null>(null);
   const [isRevealed, setIsRevealed] = useState(false);
 

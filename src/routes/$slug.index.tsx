@@ -30,6 +30,7 @@ import { HeroBanner } from "@/features/storefront-home/components/HeroBanner";
 import { Categories } from "@/features/storefront-home/components/Categories";
 import { BookingInvite } from "@/features/storefront-booking/components/BookingEntryPoints";
 import { isCatalogMode } from "@/lib/storefront-mode";
+import { catalogCount } from "@/lib/catalog-count";
 import {
   PRODUCT_PHOTO_CLASS,
   productCardRatio,
@@ -70,7 +71,7 @@ export const Route = createFileRoute("/$slug/")({
 });
 
 function StoreHome() {
-  const { brand, settings, t } = useStorefront();
+  const { brand, settings, t, lang } = useStorefront();
   const modules = useStoreModules();
   const loaderData = Route.useLoaderData();
   const { cat } = Route.useSearch();
@@ -288,6 +289,11 @@ function StoreHome() {
             title={activeCat ? undefined : null}
             fallbackAr="كل المنتجات"
             fallbackEn="All products"
+            count={
+              filtered.length > 0
+                ? catalogCount(filtered.length, { lang: lang === "ar" ? "ar" : "en" })
+                : null
+            }
           />
           <Categories
             products={products ?? []}
@@ -299,6 +305,7 @@ function StoreHome() {
             products={homeGrid.shown}
             total={filtered.length}
             loading={isLoading}
+            bar={false}
             categoryEmpty={activeCat !== null}
             onViewAll={() => setActiveCategorySlugs([])}
             footer={

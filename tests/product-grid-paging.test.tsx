@@ -18,6 +18,9 @@ vi.mock("../src/components/storefront/product-card", () => ({
 const { ProductGrid, PAGE_SIZE, SHOW_ALL_UP_TO } =
   await import("../src/components/storefront/product-grid");
 
+const { SectionHeading, SECTION_TITLE } =
+  await import("../src/features/storefront-home/components/MerchandisingSection");
+
 const products = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ id: `p${i}` })) as unknown as ProductRow[];
 const grid = (n: number) => (
@@ -50,5 +53,38 @@ describe("a long product list", () => {
     first.unmount();
     render(grid(SHOW_ALL_UP_TO + 14));
     expect(screen.getAllByTestId("card")).toHaveLength(PAGE_SIZE * 2);
+  });
+});
+
+describe("the home page's products (the storefront review of 2026-12-21)", () => {
+  it("draws no bar over the grid: no count and no column switch", () => {
+    render(
+      <ProductGrid
+        products={products(8)}
+        loading={false}
+        categoryEmpty={false}
+        onViewAll={vi.fn()}
+        bar={false}
+        total={25}
+      />,
+    );
+    expect(screen.getAllByTestId("card")).toHaveLength(8);
+    expect(screen.queryByRole("button", { name: /column/i })).toBeNull();
+    expect(screen.queryByText("25 products")).toBeNull();
+  });
+
+  it("keeps the bar on any other page", () => {
+    render(grid(8));
+    expect(screen.getByRole("button", { name: /column/i })).toBeInTheDocument();
+  });
+
+  it("says the count beside the section's heading, in the one heading size", () => {
+    render(
+      <SectionHeading fallbackAr="كل المنتجات" fallbackEn="All products" count="25 products" />,
+    );
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading.textContent).toBe("All products");
+    expect(heading.className).toBe(SECTION_TITLE);
+    expect(screen.getByText("25 products")).toBeInTheDocument();
   });
 });

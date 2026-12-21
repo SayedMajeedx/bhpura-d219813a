@@ -9,7 +9,7 @@ import { ProductPhotoPlaceholder } from "@/components/storefront/ProductPhotoPla
 import { useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import type { PdpMediaItem } from "@/features/product-page/types";
-import { productPhotoName, tappedPhotoFor } from "@/lib/motion/view-transition";
+import { productPhotoStyle, tappedPhotoFor } from "@/lib/motion/view-transition";
 /** Product images and videos: main view with swipe, thumbnails and badges. */
 export function ProductGallery({
   displayName,
@@ -106,7 +106,7 @@ export function ProductGallery({
                   alt={displayName}
                   className="w-full h-full max-w-full"
                   aspectRatio="w-full h-full"
-                  style={{ viewTransitionName: productPhotoName(product.id) }}
+                  style={productPhotoStyle(product.id)}
                 />
               ) : (
                 <ResponsiveImage
@@ -115,7 +115,7 @@ export function ProductGallery({
                   sizes="(min-width: 1024px) 55vw, 100vw"
                   alt={displayName}
                   className="w-full h-full object-cover max-w-full"
-                  style={{ viewTransitionName: productPhotoName(product.id) }}
+                  style={productPhotoStyle(product.id)}
                   fetchPriority="high"
                   loading="eager"
                 />
