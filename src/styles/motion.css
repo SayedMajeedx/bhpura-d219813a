@@ -732,6 +732,22 @@
   animation-duration: var(--motion-slow);
   animation-timing-function: var(--motion-ease-smooth);
 }
+/* The photo keeps its crop as its frame changes shape (a card's portrait to the gallery's), and
+   is clipped to its frame, rounded as a card's photo is; the page under it fades out quicker, so
+   the eye follows the photo. Browsers without view transition classes move it as before. */
+::view-transition-group(*.product-photo) {
+  overflow: clip;
+  border-radius: var(--radius-xl, 0.75rem);
+}
+::view-transition-old(*.product-photo),
+::view-transition-new(*.product-photo) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+::view-transition-old(root) {
+  animation-duration: var(--motion-quick);
+}
 
 /* ---------------------------------------------------------------- Reduced motion */
 /* Every snippet's own guard, and one rule for everything else: the library's open and close

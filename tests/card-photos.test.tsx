@@ -12,7 +12,12 @@ import {
   slideAt,
 } from "../src/lib/card-photos";
 import { hoverPhoto } from "../src/lib/card-hover";
-import { nameTappedPhoto, tappedPhotoFor } from "../src/lib/motion/view-transition";
+import {
+  PRODUCT_PHOTO_TRANSITION,
+  nameTappedPhoto,
+  productPhotoStyle,
+  tappedPhotoFor,
+} from "../src/lib/motion/view-transition";
 import { ProductGallery } from "../src/features/product-page/components/ProductGallery";
 import type { PdpMediaItem } from "../src/features/product-page/types";
 
@@ -209,5 +214,14 @@ describe("the product page opens on the photo the card showed", () => {
       />,
     );
     expect(untouched).not.toHaveBeenCalled();
+  });
+});
+
+describe("the photo's move from its card to its page", () => {
+  it("names and classes the page's photo, so its crop is kept as its frame changes shape", () => {
+    expect(productPhotoStyle("p 1")).toEqual({
+      viewTransitionName: "product-img-p_1",
+      viewTransitionClass: PRODUCT_PHOTO_TRANSITION,
+    });
   });
 });
