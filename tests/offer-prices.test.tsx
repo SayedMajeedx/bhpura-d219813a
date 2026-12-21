@@ -43,6 +43,7 @@ const { lowersThePrice, offeredCardPrice, offeredShownPrice, pieceSaving } =
   await import("../src/lib/offer-price");
 const { offerCountdown } = await import("../src/lib/offers");
 const { ProductCardV2 } = await import("../src/components/storefront/ProductCardV2");
+const { OfferTag } = await import("../src/components/storefront/OfferTag");
 const { I18nProvider } = await import("../src/lib/i18n");
 
 const offer = (fields: Partial<StoreOffer> = {}): StoreOffer => ({
@@ -249,8 +250,9 @@ describe("a card in the store", () => {
     expect(screen.getByText(/118\.400/)).toBeInTheDocument();
     expect(screen.getByText(/160\.000/)).toHaveClass("line-through");
     // In the store's own badge colour (Settings → Palette), never the error red.
-    expect(screen.getByText("-26%").className).toContain("--badge-accent-bg");
-    expect(screen.getByText("-26%")).not.toHaveClass("bg-destructive");
+    const badge = screen.getByText("-26%").parentElement as HTMLElement;
+    expect(badge.className).toContain("--badge-accent-bg");
+    expect(badge).not.toHaveClass("bg-destructive");
   });
 
   it("wears Offer, with its price as it is, for an offer with terms", () => {
@@ -285,6 +287,27 @@ describe("a card's name and badges", () => {
     state.offers = [offer()];
     withQuery(<ProductCardV2 product={card} />);
     expect(screen.getByText("-26%").getAttribute("dir")).toBe("ltr");
+  });
+
+  it("keeps the percentage badge at the page's start, clear of the heart and quick view", () => {
+    // A dir="ltr" on the placed badge turned its `start-2.5` into the left edge on an Arabic
+    // page, under the heart and the eye at the card's end (the owner's report of 2026-12-21).
+    localStorage.setItem("lang", "ar");
+    state.offers = [offer()];
+    withQuery(<ProductCardV2 product={card} />);
+    const placed = screen.getByText("-26%").parentElement as HTMLElement;
+    expect(placed.className).toContain("start-2.5");
+    expect(placed.hasAttribute("dir")).toBe(false);
+  });
+
+  it("keeps an offer tag's margin on the page's own side", () => {
+    const { container } = render(
+      <OfferTag badge={{ kind: "discount", percent: 20 }} className="ms-2" />,
+    );
+    const tag = container.firstElementChild as HTMLElement;
+    expect(tag.hasAttribute("dir")).toBe(false);
+    expect(tag.textContent).toBe("-20%");
+    expect(screen.getByText("-20%").getAttribute("dir")).toBe("ltr");
   });
 
   it("names the piece, its kind small above it", () => {

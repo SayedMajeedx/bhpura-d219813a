@@ -251,13 +251,14 @@ export function ProductCardV2({
         >
           {/* Badge */}
           {badgeLabel && (
+            // The badge sits at the page's start (the heart and quick view are at its end); only
+            // its words read left to right, or "-20%" would carry the badge to the other side.
             <span
-              dir={badgeIsNumber ? "ltr" : undefined}
               className={`absolute start-2.5 top-2.5 z-10 rounded-md px-2 py-0.5 text-xs font-semibold shadow-xs select-none ${badgeStyle} ${
                 isAr && !badgeIsNumber ? "font-display leading-none" : "tracking-wider uppercase"
               }`}
             >
-              {badgeLabel}
+              <span dir={badgeIsNumber ? "ltr" : undefined}>{badgeLabel}</span>
             </span>
           )}
 
