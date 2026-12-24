@@ -104,7 +104,7 @@ export async function fetchContentStudioProducts(brandId: string) {
     supabase
       .from("products")
       .select(
-        "id,name,name_ar,name_en,description,description_ar,image_url,media,base_price,fabric_type,occasion,category,is_active,is_made_to_order,created_at",
+        "id,name,name_ar,name_en,description,description_ar,image_url,media,base_price,fabric_type,occasion,category,is_active,is_made_to_order,created_at,item_kind,made_to_order_available,made_to_order_paused_at,unavailable_until,category_unavailable_until",
         { count: "exact" },
       )
       .eq("brand_id", brandId)

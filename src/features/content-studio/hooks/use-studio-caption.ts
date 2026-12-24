@@ -44,7 +44,8 @@ export function useStudioCaption({
   making: string | null | undefined;
   brandId: string;
   isAr: boolean;
-  override?: string | null;
+  /** A template's own caption; written with the store's way of saying "you" when it needs it. */
+  override?: string | ((voice: CaptionVoice) => string | null) | null;
 }) {
   const [copiedCaption, setCopiedCaption] = useState(false);
 
@@ -113,7 +114,8 @@ export function useStudioCaption({
     isAr,
     voice,
   ]);
-  const captionText = override ?? productCaption;
+  const captionText =
+    (typeof override === "function" ? override(voice) : override) ?? productCaption;
 
   const handleCopyCaption = async () => {
     if (!captionText) return;

@@ -1,5 +1,6 @@
 import type { FORMATS } from "@/features/content-studio/lib/studio-content";
 import type { OccasionId } from "@/features/content-studio/lib/occasions";
+import type { OfferDeck } from "@/features/content-studio/engine/offer-deck";
 import type { OrderStep } from "@/features/content-studio/lib/how-to-order";
 
 export type FormatKey = keyof typeof FORMATS;
@@ -116,6 +117,8 @@ export type SceneData = {
   } | null;
   /** How to Order: the store's steps, from its own settings (null outside it). */
   orderSteps?: OrderStep[] | null;
+  /** Offers Carousel: its look, its words and its slides (null outside it). */
+  offerDeck?: OfferDeck | null;
   /** Made for You: its three chapters, each a title and a line (null outside it). */
   making?: { beats: Array<{ title: string; line: string }> } | null;
   /**
@@ -163,6 +166,11 @@ export type StudioTemplate<S extends BaseScene = SceneData> = {
    * slide's settled frame, one PNG per time.
    */
   slideTimes?: (scene: S) => number[];
+  /**
+   * A carousel first: the studio shows its slides rather than a video, and saves them at the
+   * chosen size (the Lookbook's are 4:5 whatever the video's size).
+   */
+  carousel?: boolean;
 };
 
 /** The time of a template's still: its poster frame, else one second before the end. */

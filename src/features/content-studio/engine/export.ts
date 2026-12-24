@@ -123,14 +123,22 @@ export async function exportTemplatePng<S extends BaseScene>({
 export async function exportTemplateCarousel<S extends BaseScene>({
   template,
   scene,
+  onProgress,
+  signal,
   createCanvas = makeCanvas,
 }: {
   template: StudioTemplate<S>;
   scene: S;
+  onProgress?: (fraction: number) => void;
+  signal?: AbortSignal;
   createCanvas?: CanvasFactory;
 }): Promise<Blob[]> {
   const times = template.slideTimes?.(scene) ?? [];
   const slides: Blob[] = [];
-  for (const t of times) slides.push(await exportTemplatePng({ template, scene, t, createCanvas }));
+  for (const t of times) {
+    if (signal?.aborted) throw new DOMException("Export cancelled", "AbortError");
+    slides.push(await exportTemplatePng({ template, scene, t, createCanvas }));
+    onProgress?.(slides.length / times.length);
+  }
   return slides;
 }

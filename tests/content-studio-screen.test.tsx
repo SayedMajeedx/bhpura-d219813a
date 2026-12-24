@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -946,6 +946,47 @@ describe("the content studio", () => {
       });
     } finally {
       Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
+  it("makes a carousel of the pieces on sale, and saves its slides once the photos are in", async () => {
+    const waiting: Array<() => void> = [];
+    class SlowImage {
+      onload: (() => void) | null = null;
+      set src(_url: string) {
+        waiting.push(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal("Image", SlowImage);
+    try {
+      await renderStudio();
+      fireEvent.click(screen.getByRole("radio", { name: /Offers Carousel/ }));
+      // The one product with a variant on sale: its cover, its slide and how to order.
+      const save = await screen.findByRole("button", { name: "Download slides (3)" });
+      expect(save).toBeDisabled();
+      act(() => waiting.forEach((arrive) => arrive()));
+      await waitFor(() => expect(save).toBeEnabled());
+
+      fireEvent.click(screen.getByRole("radio", { name: "Price tag" }));
+      fireEvent.change(screen.getByLabelText("Cover words"), { target: { value: "Last days" } });
+      fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
+      expect(screen.getByRole("button", { name: "Slide 2" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      fireEvent.click(save);
+      await waitFor(() => expect(exporting.deliverCreativeFiles).toHaveBeenCalled());
+      const [{ scene }] = exporting.exportTemplateCarousel.mock.lastCall as unknown as [
+        { scene: { format: string; offerDeck: Record<string, unknown> } },
+      ];
+      expect(scene.format).toBe("portrait");
+      expect(scene.offerDeck).toMatchObject({
+        look: "tag",
+        title: "Last days",
+        pieces: [{ name: "Silk Abaya", now: "39", was: "42" }],
+      });
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

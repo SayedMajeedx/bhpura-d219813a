@@ -4,7 +4,7 @@ import { postName } from "@/features/content-studio/lib/post-name";
 /** One post the studio suggests making today, with why. */
 export type TodayPost = {
   key: string;
-  templateId: "last-chance" | "price-drop" | "atelier-reveal";
+  templateId: "last-chance" | "offer-carousel" | "price-drop" | "atelier-reveal";
   productId: string;
   /** Why now, in the reader's words. */
   reason: string;
@@ -23,6 +23,8 @@ type ProductLike = {
 };
 
 const DAY = 86_400_000;
+/** From this many pieces on offer, one post shows them all. */
+const CAROUSEL_FROM = 3;
 
 /** Days from `now` to `moment` on the reader's calendar (0 today, 1 tomorrow). */
 function daysUntil(moment: Date, now: Date): number {
@@ -32,8 +34,8 @@ function daysUntil(moment: Date, now: Date): number {
 
 /**
  * What is worth posting today, from the store's own state, best first and at most three: an offer
- * that ends today or tomorrow (Last Chance), an offer that is on (Price Drop), and a piece added in
- * the last two weeks (a reveal). Each names the piece it would show. Nothing is suggested from a
+ * that ends today or tomorrow (Last Chance), an offer that is on (the offers carousel when it
+ * reaches several pieces, else Price Drop), and a piece added in the last two weeks (a reveal). Each names the piece it would show. Nothing is suggested from a
  * guess: with no offer and nothing new, the list is empty.
  */
 export function todayPosts({
@@ -70,6 +72,14 @@ export function todayPosts({
           ? `العرض ينتهي ${away === 0 ? "اليوم" : "بكرة"}`
           : `The offer ends ${away === 0 ? "today" : "tomorrow"}`,
         action: ar ? "فرصة أخيرة" : "Last chance",
+      });
+    } else if (shown.filter((product) => offerReaches(offer, product)).length >= CAROUSEL_FROM) {
+      posts.push({
+        key: `deck:${offer.id}`,
+        templateId: "offer-carousel",
+        productId: piece.id,
+        reason: ar ? "العرض شغّال على أكثر من قطعة" : "The offer is on for several pieces",
+        action: ar ? "كاروسيل العروض" : "Offers carousel",
       });
     } else {
       posts.push({

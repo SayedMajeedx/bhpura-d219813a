@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { FORMATS } from "@/features/content-studio/lib/studio-content";
 import { TemplatePlayer } from "@/features/content-studio/components/TemplatePlayer";
+import { CarouselPreview } from "@/features/content-studio/components/CarouselPreview";
+import { countOf } from "@/lib/arabic-count";
 import type { ContentStudio } from "@/features/content-studio/hooks/use-content-studio";
 import { TemplateExportActions } from "@/features/content-studio/components/TemplateExportActions";
 
@@ -39,17 +41,27 @@ export function TemplatePreview({ studio }: { studio: ContentStudio }) {
               !isAr && "uppercase tracking-[.15em]",
             )}
           >
-            {isAr ? "معاينة متحركة" : "Animated preview"}
+            {activeTemplate?.carousel
+              ? isAr
+                ? "معاينة الكاروسيل"
+                : "Carousel preview"
+              : isAr
+                ? "معاينة متحركة"
+                : "Animated preview"}
           </p>
           <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm font-semibold text-foreground">
             <span dir="ltr" className="font-mono tabular-nums">
-              {outW} × {outH} px · {duration} s
+              {outW} × {outH} px{activeTemplate?.carousel ? "" : ` · ${duration} s`}
             </span>
+            {activeTemplate?.carousel
+              ? ` · ${countOf(studio.deckSlideCount, "slide", isAr ? "ar" : "en")}`
+              : null}
           </p>
         </div>
       </div>
 
-      {activeTemplate && (
+      {activeTemplate?.carousel && <CarouselPreview studio={studio} />}
+      {activeTemplate && !activeTemplate.carousel && (
         <TemplatePlayer
           template={activeTemplate}
           buildScene={buildScene}

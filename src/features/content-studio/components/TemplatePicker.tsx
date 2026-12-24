@@ -25,6 +25,7 @@ export function TemplatePicker({ studio }: { studio: ContentStudio }) {
     occasionPreview,
     orderStepsPreview,
     makingPreview,
+    hasLiveOffer,
   } = studio;
   const [hovered, setHovered] = useState<string | null>(null);
   // Each thumbnail draws the studio's own post as a 4:5 miniature; the
@@ -66,6 +67,7 @@ export function TemplatePicker({ studio }: { studio: ContentStudio }) {
     ...templatesForStore(
       ENGINE_TEMPLATES.filter((template) => template.id !== "classic"),
       storeProfile.vertical,
+      { offerLive: hasLiveOffer },
     ).map((template) => ({
       id: template.id as TemplateId,
       name: isAr ? template.name.ar : template.name.en,
@@ -73,9 +75,13 @@ export function TemplatePicker({ studio }: { studio: ContentStudio }) {
         ? isAr
           ? `مقترح لمتجرك · ${template.goal.ar}`
           : `Suggested · ${template.goal.en}`
-        : isAr
-          ? `متحرك · ${template.goal.ar}`
-          : `Animated · ${template.goal.en}`,
+        : template.carousel
+          ? isAr
+            ? `شرائح · ${template.goal.ar}`
+            : `Slides · ${template.goal.en}`
+          : isAr
+            ? `متحرك · ${template.goal.ar}`
+            : `Animated · ${template.goal.en}`,
       animated: true,
       suggested: template.suggested,
     })),
@@ -129,7 +135,9 @@ export function TemplatePicker({ studio }: { studio: ContentStudio }) {
               <span className="flex w-full min-w-0 items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Icon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="truncate text-xs font-bold text-foreground">{option.name}</span>
+                  <span className="line-clamp-2 break-words text-xs font-bold text-foreground">
+                    {option.name}
+                  </span>
                 </span>
                 {selected && (
                   <span className="grid size-4 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">

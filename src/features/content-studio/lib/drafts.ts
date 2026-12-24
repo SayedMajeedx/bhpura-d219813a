@@ -6,6 +6,7 @@ import {
   isStyleKey,
   type StyleKey,
 } from "@/features/content-studio/lib/studio-styles";
+import { readDeckSettings, type DeckSettings } from "@/features/content-studio/lib/offer-carousel";
 import { OCCASIONS, type OccasionId } from "@/features/content-studio/lib/occasions";
 
 /**
@@ -30,6 +31,8 @@ export type DraftSettings = {
   lookbookIds: string[];
   detail: { x: number; y: number; label: string; note: string } | null;
   occasion: { id: OccasionId; greeting: string; message: string; offer: string } | null;
+  /** The offers carousel's own choices (absent in drafts from before it). */
+  deck?: DeckSettings | null;
 };
 
 const TINTS: readonly LogoTint[] = ["auto", "original", "white", "black"];
@@ -86,6 +89,7 @@ export function readDraftSettings(raw: unknown): DraftSettings {
             offer: text(occasion.offer, "", 40),
           }
         : null,
+    ...(record(s.deck) ? { deck: readDeckSettings(s.deck) } : {}),
   };
 }
 
