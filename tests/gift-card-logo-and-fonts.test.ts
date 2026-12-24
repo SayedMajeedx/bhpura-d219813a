@@ -12,7 +12,7 @@ import { DEFAULT_DESIGN, type CardDesign } from "../src/features/gift-card-desig
 import { cardSize, type Shape } from "../src/features/gift-card-design/lib/geometry";
 import { cardSvg } from "../src/features/gift-card-design/lib/svg";
 import { cardPrintHtml } from "../src/features/gift-card-design/lib/print";
-import { inkBounds } from "../src/features/gift-card-design/lib/canvas";
+import { inkBounds } from "../src/lib/ink-bounds";
 import { cardFontFamily, roughMeasure } from "../src/features/gift-card-design/lib/type";
 import { fontName } from "../src/features/gift-cards/components/CardBrandControls";
 

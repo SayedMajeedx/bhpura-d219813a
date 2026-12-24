@@ -66,15 +66,30 @@ const WORDS = {
  */
 export function slitAt(
   t: number,
-  { W, H, format, rtl, u }: { W: number; H: number; format: FormatKey; rtl: boolean; u: number },
+  {
+    W,
+    H,
+    format,
+    rtl,
+    u,
+    push = 0,
+  }: {
+    W: number;
+    H: number;
+    format: FormatKey;
+    rtl: boolean;
+    u: number;
+    /** How far a larger logo pushes the slit's top down (its foot stays). */
+    push?: number;
+  },
 ): { full: Box; open: Box; line: number } {
   const layout = LAYOUT[format];
   const margin = 80 * u;
   const full: Box = {
     x: rtl ? 0 : margin,
-    y: layout.slitY * H,
+    y: layout.slitY * H + push,
     w: W - margin,
-    h: layout.slitH * H,
+    h: layout.slitH * H - push,
   };
   const line = progress(t, OPEN.line, OPEN.lineFor, ease.inOutCubic);
   const opening = progress(t, OPEN.start, OPEN.length, ease.inOutCubic);
@@ -141,7 +156,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
 
   ctx.save();
   ctx.globalAlpha = presence(t, { start: 0.05, end: DURATION });
-  drawBrandMark(ctx, brand, {
+  const mark = drawBrandMark(ctx, brand, {
     x: startX,
     y: layout.topY * H,
     u,
@@ -152,7 +167,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   ctx.restore();
 
   // The slit, and the piece seen through it.
-  const slit = slitAt(t, { W, H, format: scene.format, rtl, u });
+  const slit = slitAt(t, { W, H, format: scene.format, rtl, u, push: mark.push });
   if (slit.line > 0) {
     const frame = framing(t, scene, rtl);
     ctx.save();
@@ -178,7 +193,8 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     ctx.restore();
   }
 
-  let y = layout.textY * H;
+  // On a story the words sit between the logo and the slit; elsewhere under the slit.
+  let y = layout.textY * H + (layout.textY < layout.slitY ? mark.push : 0);
 
   // The small line above: a short rule, then "Coming soon" (or, with no date, the teaser).
   const eyebrow = launch.when ? words.soon : teaser;

@@ -419,6 +419,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
       ink: palette.ink,
       height: 56,
       maxWidth: 480,
+      anchor: "middle",
     });
     ctx.restore();
   }

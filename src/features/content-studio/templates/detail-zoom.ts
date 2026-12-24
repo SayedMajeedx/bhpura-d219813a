@@ -80,7 +80,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   // Top row: the logo (white on the photo unless the merchant chose otherwise).
   ctx.save();
   ctx.globalAlpha = whole;
-  drawBrandMark(ctx, brand, {
+  const mark = drawBrandMark(ctx, brand, {
     x: startX,
     y: layout.topRowY * H,
     u,
@@ -96,7 +96,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     ctx.direction = "ltr";
     ctx.textAlign = rtl ? "left" : "right";
     ctx.textBaseline = "middle";
-    ctx.fillText(topHandle, rtl ? margin : W - margin, layout.topRowY * H);
+    ctx.fillText(topHandle, rtl ? margin : W - margin, mark.middle);
   }
   ctx.restore();
 

@@ -1,5 +1,5 @@
 import { drawSaleEnds } from "@/features/content-studio/engine/sale-ends";
-import { drawBrandMark } from "@/features/content-studio/engine/brand-mark";
+import { brandMarkBox, drawBrandMark } from "@/features/content-studio/engine/brand-mark";
 import {
   drawCover,
   drawLines,
@@ -64,24 +64,21 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   fade.addColorStop(1, withAlpha(palette.ground, 1));
   ctx.fillStyle = fade;
   ctx.fillRect(0, photo.h * 0.62, W, photo.h * 0.38 + 1);
-  const shade = ctx.createLinearGradient(0, 0, 0, layout.topRowY * H + 90 * u);
+  // The shade under the logo reaches past it, whatever its size.
+  const mark = { x: startX, y: layout.topRowY * H, u, align: rtl ? "right" : "left" } as const;
+  const markBox = brandMarkBox(brand, mark);
+  const shadeH = markBox.bottom + 62 * u;
+  const shade = ctx.createLinearGradient(0, 0, 0, shadeH);
   shade.addColorStop(0, "rgba(0,0,0,0.38)");
   shade.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, W, layout.topRowY * H + 90 * u);
+  ctx.fillRect(0, 0, W, shadeH);
   ctx.restore();
 
   // Top row over the photo: the logo, and on stories the handle opposite.
   ctx.save();
   ctx.globalAlpha = out(0.2);
-  drawBrandMark(ctx, brand, {
-    x: startX,
-    y: layout.topRowY * H,
-    u,
-    align: rtl ? "right" : "left",
-    onPhoto: true,
-    ink: palette.ink,
-  });
+  drawBrandMark(ctx, brand, { ...mark, onPhoto: true, ink: palette.ink });
   ctx.fillStyle = OVER_PHOTO;
   ctx.textBaseline = "middle";
   const topHandle = layout.footerY === null ? brand.handle || brand.contact : null;
@@ -89,7 +86,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     ctx.font = font(26 * u, STUDIO_FONTS.body, 400);
     ctx.direction = "ltr";
     ctx.textAlign = rtl ? "left" : "right";
-    ctx.fillText(topHandle, rtl ? margin : W - margin, layout.topRowY * H);
+    ctx.fillText(topHandle, rtl ? margin : W - margin, markBox.middle);
   }
   ctx.restore();
 

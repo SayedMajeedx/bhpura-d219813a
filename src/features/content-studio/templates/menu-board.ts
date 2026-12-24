@@ -72,13 +72,15 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
 
   ctx.save();
   ctx.globalAlpha = presence(t, { start: 0.1, end: DURATION });
-  drawBrandMark(ctx, brand, {
+  const mark = drawBrandMark(ctx, brand, {
     x: W / 2,
     y: layout.topY * H,
     u,
     align: "center",
     onPhoto: false,
     ink: palette.ink,
+    // Clear of the menu's own frame.
+    minTop: 66,
   });
   ctx.restore();
 
@@ -95,7 +97,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     },
   );
   const titleLineH = titleFit.size * (titleDir === "rtl" ? 1.25 : 1.05);
-  const titleY = layout.titleY * H;
+  const titleY = layout.titleY * H + mark.push;
   ctx.fillStyle = palette.ink;
   ctx.font = font(titleFit.size, family, 600);
   const titleWords = layoutWords(titleFit.lines, (text) => ctx.measureText(text).width, {
@@ -284,7 +286,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     // On a story the handle sits under the mark; the foot belongs to Instagram.
-    const y = layout.footerY === null ? layout.topY * H + 50 * u : layout.footerY * H;
+    const y = layout.footerY === null ? layout.topY * H + 50 * u + mark.push : layout.footerY * H;
     ctx.fillText(footer, W / 2, y);
     ctx.restore();
   }

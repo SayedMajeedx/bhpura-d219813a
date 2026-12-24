@@ -303,7 +303,7 @@ describe("the brand mark", () => {
   it("draws the logo at the merchant's size, keeping its proportions", () => {
     const logo = { width: 400, height: 100 } as unknown as HTMLCanvasElement;
     const { ctx, calls } = fakeCtx();
-    const width = drawBrandMark(ctx, brand({ logo, logoScale: 1.5 }), {
+    const box = drawBrandMark(ctx, brand({ logo, logoScale: 1.5 }), {
       x: 80,
       y: 200,
       u: 1,
@@ -312,15 +312,15 @@ describe("the brand mark", () => {
       ink: "#fbf1ec",
     });
     const draw = calls.find(([name]) => name === "drawImage");
-    // 56 px tall at size 1, so 84 px at 150%; 4:1 logo → 336 px wide.
-    expect(draw?.[1].slice(1)).toEqual([80, 158, 336, 84]);
-    expect(width).toBe(336);
+    // 56 px tall at size 1 (from 172 to 228), so 84 px at 150% from the same top; 4:1 → 336 wide.
+    expect(draw?.[1].slice(1)).toEqual([80, 172, 336, 84]);
+    expect(box).toMatchObject({ top: 172, bottom: 256, middle: 214, push: 28 });
   });
 
   it("centres a masthead logo, allowing it wider than a corner mark", () => {
     const logo = { width: 1000, height: 100 } as unknown as HTMLCanvasElement;
     const { ctx, calls } = fakeCtx();
-    const width = drawBrandMark(ctx, brand({ logo }), {
+    const box = drawBrandMark(ctx, brand({ logo }), {
       x: 540,
       y: 300,
       u: 1,
@@ -331,8 +331,8 @@ describe("the brand mark", () => {
       maxWidth: 820,
     });
     // 10:1 at 80 tall would be 800 wide: within the masthead's 820.
-    expect(width).toBe(800);
     expect(calls.find(([name]) => name === "drawImage")?.[1].slice(1)).toEqual([140, 260, 800, 80]);
+    expect(box.bottom).toBe(340);
   });
 
   it("writes the store name when there is no logo", () => {

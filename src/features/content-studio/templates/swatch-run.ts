@@ -68,7 +68,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   // Top row: the logo, and on stories the handle opposite.
   ctx.save();
   ctx.globalAlpha = whole;
-  drawBrandMark(ctx, brand, {
+  const mark = drawBrandMark(ctx, brand, {
     x: rtl ? W - margin : margin,
     y: layout.topRowY * H,
     u,
@@ -83,7 +83,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     ctx.font = font(26 * u, STUDIO_FONTS.body, 400);
     ctx.direction = "ltr";
     ctx.textAlign = rtl ? "left" : "right";
-    ctx.fillText(topHandle, rtl ? margin : W - margin, layout.topRowY * H);
+    ctx.fillText(topHandle, rtl ? margin : W - margin, mark.middle);
   }
   ctx.restore();
 
@@ -110,12 +110,13 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
 
   // The card: each option's own photo, crossfading with a gentle push.
   const inset = layout.cardInset * u;
+  const cardY = layout.cardY * H + mark.push;
   const card: Box = {
     x: inset,
-    y: layout.cardY * H,
+    y: cardY,
     w: W - 2 * inset,
     h: photoHeight({
-      top: layout.cardY * H,
+      top: cardY,
       bottom: CONTENT_BOTTOM[scene.format] * H,
       below: underCard,
       min: layout.minCardH * H,
