@@ -18,6 +18,7 @@ import { howToOrder } from "@/features/content-studio/templates/how-to-order";
 import { madeForYou } from "@/features/content-studio/templates/made-for-you";
 import { backInStock } from "@/features/content-studio/templates/back-in-stock";
 import { customerFavourite } from "@/features/content-studio/templates/customer-favourite";
+import { offerCarousel } from "@/features/content-studio/templates/offer-carousel";
 
 /** Every template, Classic first (the picker keeps it first and orders the rest per store). */
 export const ENGINE_TEMPLATES: readonly StudioTemplate[] = [
@@ -26,6 +27,7 @@ export const ENGINE_TEMPLATES: readonly StudioTemplate[] = [
   reelCut,
   boldPoster,
   editorialCover,
+  offerCarousel,
   priceDrop,
   comingSoon,
   lastChance,

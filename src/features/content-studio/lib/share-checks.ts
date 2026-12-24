@@ -1,3 +1,5 @@
+import { countOf } from "@/lib/arabic-count";
+
 /** Something to look at before a post goes out, in the reader's words. */
 export type ShareCheck = { key: string; text: string };
 
@@ -13,6 +15,7 @@ export function shareChecks({
   hasSale,
   hasPhoto,
   deadlineBacked,
+  deck = null,
   now,
   lang,
 }: {
@@ -23,6 +26,8 @@ export function shareChecks({
   hasPhoto: boolean;
   /** Last Chance: its day comes from a live offer or a chosen code. */
   deadlineBacked: boolean;
+  /** The offers carousel: how many pieces it shows and how many of them have no photo. */
+  deck?: { pieces: number; withoutPhoto: number; loading: boolean } | null;
   now: Date;
   lang: "ar" | "en";
 }): ShareCheck[] {
@@ -54,6 +59,24 @@ export function shareChecks({
         ? "ما في عرض أو كود ينتهي بهاليوم: تأكد من اليوم قبل النشر."
         : "No offer or code ends on this day: check the day before posting.",
     });
+  }
+  if (deck) {
+    if (deck.pieces === 0 && !deck.loading) {
+      checks.push({
+        key: "deck-empty",
+        text: ar
+          ? "ما في عرض شغّال على قطعة متوفرة الحين: شغّل عرض من صفحة الخصومات، أو اختر القطع بنفسك."
+          : "No live offer reaches a piece on sale now: start one on the Discounts page, or pick the pieces yourself.",
+      });
+    } else if (deck.withoutPhoto > 0) {
+      checks.push({
+        key: "deck-photos",
+        text: ar
+          ? `بدون صورة: ${countOf(deck.withoutPhoto, "piece", "ar")}. أضف الصور من المخزون أو شيلها من الكاروسيل.`
+          : `${countOf(deck.withoutPhoto, "piece", "en")} with no photo: add one in Inventory, or take it out.`,
+      });
+    }
+    return checks;
   }
   if (!hasPhoto && templateId !== "occasion-pack" && templateId !== "how-to-order") {
     checks.push({

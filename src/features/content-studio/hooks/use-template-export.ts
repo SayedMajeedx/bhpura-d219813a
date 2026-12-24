@@ -137,13 +137,20 @@ export function useTemplateExport({
   // An Instagram carousel: one 4:5 PNG per slide, shared together or zipped.
   const exportTemplateSlides = async () => {
     if (!template?.slideTimes) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setTemplateExporting(true);
+    setTemplateProgress(0);
     try {
       await loadStudioFonts();
-      const { width: slideW, height: slideH } = FORMATS.portrait;
+      // The Lookbook's slides are always 4:5; a carousel's are the size the merchant chose.
+      const slideFormat = template.carousel ? format : "portrait";
+      const { width: slideW, height: slideH } = FORMATS[slideFormat];
       const slides = await exportTemplateCarousel({
         template,
-        scene: { ...buildScene(slideW, slideH), format: "portrait" },
+        scene: { ...buildScene(slideW, slideH), format: slideFormat },
+        onProgress: (fraction) => setTemplateProgress(Math.round(fraction * 100)),
+        signal: controller.signal,
       });
       const files = slides.map((blob, index) => ({
         name: `${brandSlugClean}-${template.id}-${String(index + 1).padStart(2, "0")}.png`,
@@ -162,10 +169,14 @@ export function useTemplateExport({
             ? "الشرائح جاهزة للمشاركة"
             : "Carousel ready to share"
           : isAr
-            ? `تم تنزيل ${files.length} شرائح بمقاس 4:5 في ملف مضغوط`
-            : `Downloaded ${countOf(files.length, "slide", "en")} (4:5) as a ZIP`,
+            ? `نزلت في ملف مضغوط: ${countOf(files.length, "slide", "ar")}`
+            : `Downloaded ${countOf(files.length, "slide", "en")} as a ZIP`,
       );
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        toast.info(isAr ? "تم إلغاء التصدير" : "Export cancelled");
+        return;
+      }
       console.error("Template carousel export failed", error);
       toast.error(
         isAr
@@ -173,7 +184,9 @@ export function useTemplateExport({
           : "Could not export the slides. Check the product images.",
       );
     } finally {
+      abortRef.current = null;
       setTemplateExporting(false);
+      setTemplateProgress(0);
     }
   };
 

@@ -19,6 +19,12 @@ export type Product = {
   is_active?: boolean | null;
   /** A piece made after it is ordered (Made for You suggests these). */
   is_made_to_order?: boolean | null;
+  /** What the availability rule reads: a service, a making limit or pause, off sale for a while. */
+  item_kind?: string | null;
+  made_to_order_available?: number | null;
+  made_to_order_paused_at?: string | null;
+  unavailable_until?: string | null;
+  category_unavailable_until?: string | null;
   /** When it was added: a new piece is today's suggestion for a reveal. */
   created_at?: string | null;
 };

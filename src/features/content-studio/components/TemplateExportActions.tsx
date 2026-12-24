@@ -38,10 +38,25 @@ export function TemplateExportActions({ studio }: { studio: ContentStudio }) {
     setBatchOpen,
     isCurrentVideo,
     downloadOriginalVideo,
+    deckSlideCount,
+    deckLoading,
+    deckPieces,
   } = studio;
-  const disabled = templateExporting || productsQ.isLoading;
   const hasSlides = Boolean(activeTemplate?.slideTimes);
-  const slidesLabel = isAr ? "شرائح كاروسيل إنستغرام" : "Instagram carousel";
+  // A carousel is its slides first; its video and a single slide are in the menu.
+  const isCarousel = Boolean(activeTemplate?.carousel);
+  // Its slides wait for every photo, or some would be saved without theirs.
+  const disabled =
+    templateExporting ||
+    productsQ.isLoading ||
+    (isCarousel && (deckLoading || deckPieces.length === 0));
+  const slidesLabel = isCarousel
+    ? isAr
+      ? `تنزيل الشرائح (${deckSlideCount})`
+      : `Download slides (${deckSlideCount})`
+    : isAr
+      ? "شرائح كاروسيل إنستغرام"
+      : "Instagram carousel";
   const batchLabel = isAr ? "عدة منتجات دفعة واحدة" : "Several products at once";
 
   if (mp4Supported === false) {
@@ -60,7 +75,7 @@ export function TemplateExportActions({ studio }: { studio: ContentStudio }) {
         )}
         {hasSlides && (
           <Button
-            variant="outline"
+            variant={isCarousel ? "default" : "outline"}
             onClick={() => void exportTemplateSlides()}
             disabled={disabled}
             className="h-10 gap-2 rounded-xl text-xs font-semibold px-3.5 sm:px-4"
@@ -70,12 +85,19 @@ export function TemplateExportActions({ studio }: { studio: ContentStudio }) {
           </Button>
         )}
         <Button
+          variant={isCarousel ? "outline" : "default"}
           onClick={() => void exportTemplateStill()}
           disabled={disabled}
           className="h-10 gap-2 rounded-xl text-xs font-semibold px-3.5 sm:px-4"
         >
           <ImageIcon className="size-4" />
-          {isAr ? "تنزيل PNG" : "Download PNG"}
+          {isCarousel
+            ? isAr
+              ? "هذه الشريحة فقط"
+              : "This slide only"
+            : isAr
+              ? "تنزيل PNG"
+              : "Download PNG"}
         </Button>
       </div>
     );
@@ -118,18 +140,20 @@ export function TemplateExportActions({ studio }: { studio: ContentStudio }) {
   return (
     <div className="flex items-center shadow-2xs">
       <Button
-        onClick={() => void exportTemplateVideo()}
-        disabled={disabled || mp4Supported === null}
+        onClick={() => void (isCarousel ? exportTemplateSlides() : exportTemplateVideo())}
+        disabled={disabled || (!isCarousel && mp4Supported === null)}
         className="h-10 gap-2 rounded-s-xl rounded-e-none text-xs font-semibold px-3.5 sm:px-4"
       >
-        <Video className="size-4" />
+        {isCarousel ? <GalleryHorizontal className="size-4" /> : <Video className="size-4" />}
         {templateExporting
           ? isAr
             ? "جارٍ التجهيز…"
             : "Preparing…"
-          : isAr
-            ? "تنزيل فيديو MP4"
-            : "Download Video (MP4)"}
+          : isCarousel
+            ? slidesLabel
+            : isAr
+              ? "تنزيل فيديو MP4"
+              : "Download Video (MP4)"}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -149,20 +173,44 @@ export function TemplateExportActions({ studio }: { studio: ContentStudio }) {
             <ImageIcon className="size-4 text-muted-foreground shrink-0" />
             <div className="flex flex-col">
               <span className="font-semibold text-xs">
-                {isAr ? "تنزيل لقطة كصورة (PNG)" : "Still image (PNG)"}
+                {isCarousel
+                  ? isAr
+                    ? "هذه الشريحة فقط (PNG)"
+                    : "This slide only (PNG)"
+                  : isAr
+                    ? "تنزيل لقطة كصورة (PNG)"
+                    : "Still image (PNG)"}
               </span>
               <span className="text-xs text-muted-foreground">
-                {stillAt === null
+                {isCarousel
                   ? isAr
-                    ? "التصميم مكتملاً"
-                    : "The finished frame"
-                  : isAr
-                    ? `اللقطة عند ${stillAt.toFixed(1)} ث في المعاينة`
-                    : `The frame at ${stillAt.toFixed(1)} s in the preview`}
+                    ? "الظاهرة في المعاينة"
+                    : "The one in the preview"
+                  : stillAt === null
+                    ? isAr
+                      ? "التصميم مكتملاً"
+                      : "The finished frame"
+                    : isAr
+                      ? `اللقطة عند ${stillAt.toFixed(1)} ث في المعاينة`
+                      : `The frame at ${stillAt.toFixed(1)} s in the preview`}
               </span>
             </div>
           </DropdownMenuItem>
-          {hasSlides && (
+          {isCarousel && mp4Supported && (
+            <DropdownMenuItem
+              onClick={() => void exportTemplateVideo()}
+              className="gap-2.5 cursor-pointer py-2"
+            >
+              <Video className="size-4 text-muted-foreground shrink-0" />
+              <div className="flex flex-col">
+                <span className="font-semibold text-xs">{isAr ? "فيديو MP4" : "Video (MP4)"}</span>
+                <span className="text-xs text-muted-foreground">
+                  {isAr ? "كل الشرائح تتحرك بالتتابع" : "The slides, one after another"}
+                </span>
+              </div>
+            </DropdownMenuItem>
+          )}
+          {hasSlides && !isCarousel && (
             <DropdownMenuItem
               onClick={() => void exportTemplateSlides()}
               className="gap-2.5 cursor-pointer py-2"

@@ -124,24 +124,28 @@ const BEST_FIRST: Record<StoreVertical, readonly string[]> = {
   ],
 };
 
+const OFFERS = "offer-carousel";
+
 /** How many of a store's best templates are marked as suggested. */
 export const SUGGESTED_COUNT = 3;
 
 /**
  * The templates in the order to show them for a store of `vertical` (any
  * value; unknown ones are treated as a general store), with the first few
- * marked. Templates the list does not name keep their own order after it.
+ * marked. While the store has an offer on, the offers carousel comes first. Templates the list does not name keep their own order after it.
  */
 export function templatesForStore<T extends { id: string }>(
   templates: readonly T[],
   vertical: unknown,
+  { offerLive = false }: { offerLive?: boolean } = {},
 ): Array<T & { suggested: boolean }> {
-  const best = BEST_FIRST[normalizeVertical(vertical)];
+  const own = BEST_FIRST[normalizeVertical(vertical)];
+  const best = offerLive ? [OFFERS, ...own] : own;
   const rank = (id: string) => {
     const index = best.indexOf(id);
     return index < 0 ? best.length : index;
   };
-  const suggested = new Set(best.slice(0, SUGGESTED_COUNT));
+  const suggested = new Set(best.slice(0, SUGGESTED_COUNT + (offerLive ? 1 : 0)));
   return templates
     .map((template, index) => ({ template, index }))
     .sort((a, b) => rank(a.template.id) - rank(b.template.id) || a.index - b.index)

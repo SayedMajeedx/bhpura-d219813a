@@ -28,6 +28,8 @@ import { useDrafts } from "@/features/content-studio/hooks/use-drafts";
 import { useStoreFonts } from "@/features/content-studio/hooks/use-store-fonts";
 import { useMoments } from "@/features/content-studio/hooks/use-moments";
 import { useLaunch } from "@/features/content-studio/hooks/use-launch";
+import { useOfferCarousel } from "@/features/content-studio/hooks/use-offer-carousel";
+import { carouselOf } from "@/features/content-studio/templates/offer-carousel";
 import { useHowToOrder } from "@/features/content-studio/hooks/use-how-to-order";
 import { useMadeForYou } from "@/features/content-studio/hooks/use-made-for-you";
 import {
@@ -84,8 +86,9 @@ export function useContentStudio(slug: string) {
   const setTemplateId = (next: TemplateId) => {
     setTemplateIdState(next);
     remembered.save({ templateId: next });
+    // A carousel is a post: a story's size would be cut on the feed.
+    if (next === "offer-carousel" && format === "story") setFormat("portrait");
   };
-  const activeTemplate = templateById(templateId);
   // The logo on animated templates: its size and colour.
   const [logoScale, setLogoScale] = useState(1);
   const [logoTint, setLogoTint] = useState<LogoTint>("auto");
@@ -211,6 +214,22 @@ export function useContentStudio(slug: string) {
     isAr,
     currencySymbol,
   });
+  const offerCarousel = useOfferCarousel({
+    active: templateId === "offer-carousel",
+    products: product.products,
+    variants: variantList,
+    offers: liveOffers,
+    axisDefaults,
+    isAr,
+    currencySymbol,
+    showPrice,
+  });
+  const { deckSlideCount, captionFor, offerDeckBase } = offerCarousel;
+  // A carousel's video is as long as its slides.
+  const activeTemplate = useMemo(
+    () => (templateId === "offer-carousel" ? carouselOf(deckSlideCount) : templateById(templateId)),
+    [templateId, deckSlideCount],
+  );
   const momentScene = useMemo(
     () => ({
       deadline: moments.deadline,
@@ -247,13 +266,23 @@ export function useContentStudio(slug: string) {
       : settingsQ.data?.delivery_estimate_tailored_en,
     brandId: brand.id,
     isAr,
-    override: occasion.occasionCaptionText,
+    override:
+      templateId === "offer-carousel"
+        ? (voice) => captionFor(postCallToAction(voice, isAr ? "ar" : "en"))
+        : occasion.occasionCaptionText,
   });
   // What the post asks a viewer to do, in the store's voice; a greeting, a teaser and the
   // ordering steps say it their own way.
   const ownAsk =
     templateId === "occasion-pack" || templateId === "coming-soon" || templateId === "how-to-order";
   const cta = ownAsk ? null : postCallToAction(caption.captionVoice, isAr ? "ar" : "en");
+  const sceneExtras = useMemo(
+    () => ({
+      ...momentScene,
+      offerDeck: offerDeckBase ? { ...offerDeckBase, ask: cta ?? "" } : null,
+    }),
+    [momentScene, offerDeckBase, cta],
+  );
   const { buildScene, photoReady } = useTemplateScene({
     format,
     isAr,
@@ -280,7 +309,7 @@ export function useContentStudio(slug: string) {
     collection: lookbook.collection,
     detail: detailZoom.detail,
     occasion: occasion.occasionScene,
-    moments: momentScene,
+    moments: sceneExtras,
     logoScale,
     logoTint,
     displayFamilies: storeFonts.storeFamilies,
@@ -349,6 +378,7 @@ export function useContentStudio(slug: string) {
                 offer: occasion.occasionOffer,
               }
             : null,
+        deck: templateId === "offer-carousel" ? offerCarousel.deck : null,
       };
       return {
         name,
@@ -383,6 +413,7 @@ export function useContentStudio(slug: string) {
         });
       }
       if (saved.occasion) occasion.restoreOccasion(saved.occasion);
+      if (saved.deck) offerCarousel.restoreDeck(saved.deck);
     },
   });
 
@@ -402,11 +433,19 @@ export function useContentStudio(slug: string) {
     setTemplateId(post.templateId);
     product.setProductId(post.productId);
   };
+  const isDeck = templateId === "offer-carousel";
   const checks = shareChecks({
     templateId,
-    saleEndsAt: offered.endsAt,
-    hasSale: Boolean(sale && showPrice),
+    saleEndsAt: isDeck ? offerCarousel.deckEndsAt : offered.endsAt,
+    hasSale: isDeck ? offerCarousel.deckPieces.length > 0 : Boolean(sale && showPrice),
     hasPhoto: Boolean(product.photo),
+    deck: isDeck
+      ? {
+          pieces: offerCarousel.deckPieces.length,
+          withoutPhoto: offerCarousel.deckWithoutPhoto,
+          loading: product.productsQ.isLoading || product.variantsQ.isLoading || offersQ.isLoading,
+        }
+      : null,
     deadlineBacked: moments.deadlineBacked,
     now: new Date(),
     lang: isAr ? "ar" : "en",
@@ -472,6 +511,8 @@ export function useContentStudio(slug: string) {
     ...launch,
     ...howToOrder,
     ...madeForYou,
+    ...offerCarousel,
+    hasLiveOffer: liveOffers.some((offer) => offer.kind !== "free_delivery"),
     ...batch,
     ...drafts,
     ...product,

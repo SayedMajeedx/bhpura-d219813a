@@ -19,6 +19,10 @@ import { MomentPanel } from "@/features/content-studio/components/MomentPanel";
 import { LaunchPanel } from "@/features/content-studio/components/LaunchPanel";
 import { HowToOrderPanel } from "@/features/content-studio/components/HowToOrderPanel";
 import { MadeForYouPanel } from "@/features/content-studio/components/MadeForYouPanel";
+import {
+  OfferCarouselPanel,
+  OfferCarouselWords,
+} from "@/features/content-studio/components/OfferCarouselPanel";
 import { isCollectionTemplate } from "@/features/content-studio/lib/lookbook";
 import { TodayStrip } from "@/features/content-studio/components/TodayStrip";
 import { BatchExportDialog } from "@/features/content-studio/components/BatchExportDialog";
@@ -62,6 +66,8 @@ function ContentStudioPage({ slug }: { slug: string }) {
             {/* The Lookbook, a Menu and a Bundle show several products, a greeting none; the rest one. */}
             {isCollectionTemplate(studio.templateId) ? (
               <LookbookPicker studio={studio} />
+            ) : studio.templateId === "offer-carousel" ? (
+              <OfferCarouselPanel studio={studio} />
             ) : studio.templateId === "occasion-pack" ? (
               <OccasionPanel studio={studio} />
             ) : (
@@ -128,6 +134,8 @@ function StudioDetails({ studio }: { studio: ReturnType<typeof useContentStudio>
         )}
       >
         {studio.templateId === "detail-zoom" && <DetailPointPicker studio={studio} />}
+        {/* The offers carousel's words, and which slides it has. */}
+        {studio.templateId === "offer-carousel" && <OfferCarouselWords studio={studio} />}
         {/* Last Chance's day and code, Back in Stock's shelf, Customer Favourite's reviews. */}
         <MomentPanel studio={studio} />
         {/* Coming Soon's launch day and secret. */}

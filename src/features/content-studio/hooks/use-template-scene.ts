@@ -38,27 +38,42 @@ export function useLoadedImage(url: string | null | undefined) {
 
 /** Several images at once (see useLoadedImage), in the order of `urls`. */
 export function useLoadedImages(urls: readonly (string | null)[]) {
+  return useImageLoading(urls).images;
+}
+
+/** The same, saying how many are still on their way and how many could not be loaded. */
+export function useImageLoading(urls: readonly (string | null)[]) {
   const key = JSON.stringify(urls);
-  const [images, setImages] = useState<Record<string, HTMLImageElement>>({});
+  // A photo that failed is kept as null, so it is not waited for.
+  const [loaded, setLoaded] = useState<Record<string, HTMLImageElement | null>>({});
   useEffect(() => {
     let alive = true;
     const wanted = (JSON.parse(key) as Array<string | null>).filter((url): url is string =>
       Boolean(url),
     );
+    const settle = (url: string, img: HTMLImageElement | null) => {
+      if (alive) setLoaded((current) => ({ ...current, [url]: img }));
+    };
     for (const url of wanted) {
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.decoding = "async";
-      img.onload = () => {
-        if (alive) setImages((loaded) => ({ ...loaded, [url]: img }));
-      };
+      img.onload = () => settle(url, img);
+      img.onerror = () => settle(url, null);
       img.src = url;
     }
     return () => {
       alive = false;
     };
   }, [key]);
-  return useMemo(() => urls.map((url) => (url ? (images[url] ?? null) : null)), [urls, images]);
+  return useMemo(
+    () => ({
+      images: urls.map((url) => (url ? (loaded[url] ?? null) : null)),
+      pending: urls.filter((url) => url && loaded[url] === undefined).length,
+      failed: urls.filter((url) => url && loaded[url] === null).length,
+    }),
+    [urls, loaded],
+  );
 }
 
 /**
@@ -133,7 +148,10 @@ export function useTemplateScene({
   /** The Occasion Pack's greeting, or null outside it. */
   occasion: SceneData["occasion"];
   /** Last Chance's day, Back in Stock's shelf, Customer Favourite's rating, Coming Soon's launch (null outside them). */
-  moments: Pick<SceneData, "deadline" | "restock" | "rating" | "launch" | "orderSteps" | "making">;
+  moments: Pick<
+    SceneData,
+    "deadline" | "restock" | "rating" | "launch" | "orderSteps" | "making" | "offerDeck"
+  >;
   logoScale: number;
   logoTint: LogoTint;
   /** The store's headline faces, when the merchant uses them (null: the studio's). */

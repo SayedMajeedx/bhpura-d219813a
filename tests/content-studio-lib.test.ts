@@ -217,6 +217,7 @@ describe("templatesForStore", () => {
       "lookbook-carousel",
       "editorial-cover",
       "bold-poster",
+      "offer-carousel",
       "price-drop",
       "last-chance",
       "back-in-stock",
