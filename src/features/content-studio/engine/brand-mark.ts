@@ -1,3 +1,4 @@
+import { inkBounds, type InkBounds } from "@/lib/ink-bounds";
 import { font } from "@/features/content-studio/engine/draw";
 import { STUDIO_FONTS } from "@/features/content-studio/engine/fonts";
 import type { BrandKit, Drawable } from "@/features/content-studio/engine/scene";
@@ -8,6 +9,8 @@ export type LogoTint = "auto" | "original" | "white" | "black";
 
 export const LOGO_WHITE = "#ffffff";
 export const LOGO_BLACK = "#111111";
+/** The store's name at logo size 1, where there is no logo, in reference pixels. */
+const NAME_SIZE = 50;
 
 /** The colour a mark is drawn in, or null to keep the logo's own colours. */
 export function logoColor(tint: LogoTint, { onPhoto, ink }: { onPhoto: boolean; ink: string }) {
@@ -96,52 +99,123 @@ export function preparedLogo(
   return out.canvas;
 }
 
+const WHOLE: InkBounds = { x: 0, y: 0, w: 1, h: 1 };
+const inks = new WeakMap<object, InkBounds>();
+
 /**
- * Draws the brand's logo (or its name when there is none) with its vertical
- * middle at `y`, starting at `x` on the reading side (`align`). Its size
- * follows the merchant's logo size; its colour follows their tint choice,
- * where "auto" means white over a photo and the template's ink elsewhere.
- * Returns the width it took.
+ * Where the mark itself is inside the logo's file, which often has see-through margins round it.
+ * Measured once per logo; a picture the page may not read counts as all mark.
+ */
+export function logoInk(logo: Drawable): InkBounds {
+  const known = inks.get(logo);
+  if (known) return known;
+  let ink = WHOLE;
+  try {
+    const { w, h } = sizeOf(logo);
+    const scale = Math.min(1, 800 / Math.max(w, h));
+    const probe = canvasOf(w * scale, h * scale);
+    if (probe.ctx) {
+      const { width, height } = probe.canvas;
+      probe.ctx.drawImage(logo, 0, 0, width, height);
+      const data = probe.ctx.getImageData(0, 0, width, height).data;
+      ink = inkBounds(data, width, height) ?? WHOLE;
+    }
+  } catch {
+    // A logo from another site without CORS cannot be read.
+  }
+  inks.set(logo, ink);
+  return ink;
+}
+
+/** Where a mark is asked to sit, in the canvas's pixels but for the sizes (reference pixels). */
+type MarkPlace = {
+  x: number;
+  y: number;
+  u: number;
+  align: "left" | "right" | "center";
+  /** The mark's height at logo size 1, in reference pixels. */
+  height?: number;
+  /** The widest it may be at logo size 1 (a masthead allows more). */
+  maxWidth?: number;
+  /** The widest it may be at any size: what is beside it, or the frame's own margins. */
+  limit?: number;
+  /**
+   * What stays put as the mark grows. `top` (a mark at the head of a post): it grows down, so it
+   * never rises to the edge. `middle`: it grows round `y` (a mark at the foot).
+   */
+  anchor?: "top" | "middle";
+  /** The nearest a mark anchored at its top may come to the edge, in reference pixels. */
+  minTop?: number;
+};
+
+export type MarkBox = {
+  top: number;
+  bottom: number;
+  /** The mark's own middle: what stands beside it (a handle) is set on this line. */
+  middle: number;
+  /** How far it reaches past the room the template keeps for it: what is under it moves down by this. */
+  push: number;
+};
+
+/** The mark's height (its see-through margins left out) at a logo size, and the file's drawn size. */
+function markSize(
+  brand: BrandKit,
+  { u, align, height = 56, maxWidth = 420, limit = align === "center" ? 920 : 560 }: MarkPlace,
+  scale: number,
+) {
+  if (!brand.logo) return { w: 0, h: NAME_SIZE * u * scale, inkH: NAME_SIZE * u * scale };
+  const { w: lw, h: lh } = sizeOf(brand.logo);
+  const ink = logoInk(brand.logo);
+  // A very wide logo is capped in width, and its height follows (never squashed).
+  const wide = lw / lh;
+  const h = Math.min(
+    height * u * scale,
+    (maxWidth * u * scale) / wide,
+    (limit * u) / (wide * ink.w),
+  );
+  return { w: wide * h, h, inkH: h * ink.h };
+}
+
+/**
+ * Where the brand's mark sits at the merchant's logo size. At size 1 its middle is on `y`; a larger
+ * mark keeps its top and grows down (`anchor`). Grown from its middle, a mark rose to the edge of
+ * the post while its side stayed where it was.
+ */
+export function brandMarkBox(brand: BrandKit, place: MarkPlace): MarkBox {
+  const { y, u, height = 56, anchor = "top", minTop = 60 } = place;
+  const { inkH } = markSize(brand, place, brand.logoScale);
+  const top =
+    anchor === "middle"
+      ? y - inkH / 2
+      : Math.max(y - Math.min(inkH, markSize(brand, place, 1).inkH) / 2, minTop * u);
+  const bottom = top + inkH;
+  return {
+    top,
+    bottom,
+    middle: top + inkH / 2,
+    push: Math.max(0, bottom - (y + (height * u) / 2)),
+  };
+}
+
+/**
+ * Draws the brand's logo (or its name when there is none) where `brandMarkBox` says, starting at
+ * `x` on the reading side (`align`): the mark itself stands on `x`, not its file's see-through
+ * margin. Its size follows the merchant's logo size; its colour follows their tint choice, where
+ * "auto" means white over a photo and the template's ink elsewhere. Returns its box, for what is
+ * set beside and under it.
  */
 export function drawBrandMark(
   ctx: CanvasRenderingContext2D,
   brand: BrandKit,
-  {
-    x,
-    y,
-    u,
-    align,
-    onPhoto,
-    ink,
-    // 56 at size 1 (it was 48: a store's mark read faint and small on every post).
-    height = 56,
-    maxWidth = 420,
-  }: {
-    x: number;
-    y: number;
-    u: number;
-    align: "left" | "right" | "center";
-    onPhoto: boolean;
-    ink: string;
-    /** The mark's height at logo size 1, in reference pixels. */
-    height?: number;
-    /** The widest it may be at logo size 1 (a masthead allows more). */
-    maxWidth?: number;
-  },
-): number {
+  { onPhoto, ink, ...place }: MarkPlace & { onPhoto: boolean; ink: string },
+): MarkBox {
+  const { x, u, align } = place;
   const color = logoColor(brand.logoTint, { onPhoto, ink });
-  const scale = brand.logoScale;
+  const box = brandMarkBox(brand, place);
   ctx.save();
   if (brand.logo) {
-    const { w: lw, h: lh } = sizeOf(brand.logo);
-    // A very wide logo is capped in width, and its height follows (never squashed).
-    let h = height * u * scale;
-    let w = (lw / lh) * h;
-    const maxW = maxWidth * u * scale;
-    if (w > maxW) {
-      h *= maxW / w;
-      w = maxW;
-    }
+    const { w, h } = markSize(brand, place, brand.logoScale);
+    const mark = logoInk(brand.logo);
     // Prepare the logo at the pixels it will cover (the canvas may be scaled).
     const m = typeof ctx.getTransform === "function" ? ctx.getTransform() : null;
     const k = m ? Math.hypot(m.a, m.b) || 1 : 1;
@@ -151,18 +225,18 @@ export function drawBrandMark(
     const image = preparedLogo(brand.logo, color, pixelW, (pixelW * h) / w);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    const left = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
-    ctx.drawImage(image, left, y - h / 2, w, h);
+    const markW = w * mark.w;
+    const left = align === "right" ? x - markW : align === "center" ? x - markW / 2 : x;
+    ctx.drawImage(image, left - w * mark.x, box.top - h * mark.y, w, h);
     ctx.restore();
-    return w;
+    return box;
   }
   ctx.fillStyle = color ?? ink;
-  ctx.font = font(50 * u * scale, STUDIO_FONTS.displayLatin, 600, "italic");
+  ctx.font = font(NAME_SIZE * u * brand.logoScale, STUDIO_FONTS.displayLatin, 600, "italic");
   ctx.direction = textDirection(brand.name);
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
-  ctx.fillText(brand.name, x, y);
-  const width = ctx.measureText(brand.name).width;
+  ctx.fillText(brand.name, x, box.middle);
   ctx.restore();
-  return width;
+  return box;
 }

@@ -1,6 +1,6 @@
 import { mediaSize, withAlpha, type Box } from "@/features/content-studio/engine/draw";
 import type { Drawable } from "@/features/content-studio/engine/scene";
-import { inkBounds } from "@/features/gift-card-design/lib/canvas";
+import { logoInk } from "@/features/content-studio/engine/brand-mark";
 import { mixColours } from "@/features/content-studio/lib/studio-styles";
 import {
   STORY_HEIGHT,
@@ -182,39 +182,28 @@ export function trimmedLogo(logo: Drawable): Drawable {
   let result: Drawable = logo;
   try {
     const { w, h } = mediaSize(logo);
-    const scale = Math.min(1, 800 / Math.max(w, h, 1));
-    const rw = Math.max(1, Math.round(w * scale));
-    const rh = Math.max(1, Math.round(h * scale));
-    const probe = typeof document !== "undefined" ? document.createElement("canvas") : null;
-    const ctx = probe?.getContext("2d");
-    if (probe && ctx && w && h) {
-      probe.width = rw;
-      probe.height = rh;
-      ctx.drawImage(logo, 0, 0, rw, rh);
-      const data = ctx.getImageData?.(0, 0, rw, rh)?.data;
-      const crop = data ? inkBounds(data, rw, rh) : null;
-      if (crop && (crop.w < 0.98 || crop.h < 0.98)) {
-        // Cut from the logo at up to twice the story's largest size, for a sharp mark.
-        const k = Math.min(4, 1200 / Math.max(crop.w * w, crop.h * h, 1)) || 1;
-        const out = document.createElement("canvas");
-        out.width = Math.max(1, Math.round(crop.w * w * k));
-        out.height = Math.max(1, Math.round(crop.h * h * k));
-        const octx = out.getContext("2d");
-        if (octx) {
-          octx.imageSmoothingQuality = "high";
-          octx.drawImage(
-            logo,
-            crop.x * w,
-            crop.y * h,
-            crop.w * w,
-            crop.h * h,
-            0,
-            0,
-            out.width,
-            out.height,
-          );
-          result = out;
-        }
+    const crop = logoInk(logo);
+    if (crop.w < 0.98 || crop.h < 0.98) {
+      // Cut from the logo at up to twice the story's largest size, for a sharp mark.
+      const k = Math.min(4, 1200 / Math.max(crop.w * w, crop.h * h, 1)) || 1;
+      const out = document.createElement("canvas");
+      out.width = Math.max(1, Math.round(crop.w * w * k));
+      out.height = Math.max(1, Math.round(crop.h * h * k));
+      const octx = out.getContext("2d");
+      if (octx) {
+        octx.imageSmoothingQuality = "high";
+        octx.drawImage(
+          logo,
+          crop.x * w,
+          crop.y * h,
+          crop.w * w,
+          crop.h * h,
+          0,
+          0,
+          out.width,
+          out.height,
+        );
+        result = out;
       }
     }
   } catch {

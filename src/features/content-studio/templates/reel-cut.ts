@@ -315,6 +315,7 @@ function drawEndCard(
     onPhoto: false,
     ink: palette.ink,
     maxWidth: 520,
+    anchor: "middle",
   });
   ctx.restore();
 

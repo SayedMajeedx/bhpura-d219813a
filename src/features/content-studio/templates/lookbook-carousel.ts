@@ -143,7 +143,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   // Top row: the logo, and on stories the handle opposite.
   ctx.save();
   ctx.globalAlpha = whole;
-  drawBrandMark(ctx, brand, {
+  const mark = drawBrandMark(ctx, brand, {
     x: rtl ? W - margin : margin,
     y: layout.topRowY * H,
     u,
@@ -158,17 +158,19 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     ctx.font = font(26 * u, STUDIO_FONTS.body, 400);
     ctx.direction = "ltr";
     ctx.textAlign = rtl ? "left" : "right";
-    ctx.fillText(topHandle, rtl ? margin : W - margin, layout.topRowY * H);
+    ctx.fillText(topHandle, rtl ? margin : W - margin, mark.middle);
   }
   ctx.restore();
 
   // The track: each product's card, gliding to the next with its neighbours peeking in.
   const bodies = slides.map((slide) => (slide.body ?? "").trim());
   const anyBody = bodies.some(Boolean);
-  const cardH = (layout.cardH - (anyBody ? BODY_ROOM[scene.format] : 0)) * H;
+  // A larger logo takes its room from the card, so what is under the card stays where it is.
+  const cardTop = layout.cardY * H + mark.push;
+  const cardH = (layout.cardH - (anyBody ? BODY_ROOM[scene.format] : 0)) * H - mark.push;
   const cardW = Math.min(W - 200 * u, cardH * layout.aspect);
   const cardIn = progress(t, 0.1, 0.9, ease.outExpo);
-  const cardY = layout.cardY * H + (1 - cardIn) * 40 * u;
+  const cardY = cardTop + (1 - cardIn) * 40 * u;
   const step = (cardW + 28 * u) * (rtl ? -1 : 1);
   slides.forEach((slide, index) => {
     const offset = index - position;
@@ -217,7 +219,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   });
 
   // The eyebrow (the headline) stays; each product's name and price take turns.
-  const below = layout.cardY * H + cardH + 0.028 * H;
+  const below = cardTop + cardH + 0.028 * H;
   const eyebrow = scene.headline.trim().slice(0, 48);
   if (eyebrow) {
     ctx.save();

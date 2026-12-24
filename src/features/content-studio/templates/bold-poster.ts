@@ -81,7 +81,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   // Wordmark on the photo, and on stories the handle opposite it.
   ctx.save();
   ctx.globalAlpha = presence(t, { start: 0.3, end: DURATION });
-  drawBrandMark(ctx, brand, {
+  const mark = drawBrandMark(ctx, brand, {
     x: startX,
     y: layout.topRowY * H,
     u,
@@ -96,7 +96,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     ctx.direction = "ltr";
     ctx.textAlign = rtl ? "left" : "right";
     ctx.textBaseline = "middle";
-    ctx.fillText(topHandle, rtl ? margin : W - margin, layout.topRowY * H);
+    ctx.fillText(topHandle, rtl ? margin : W - margin, mark.middle);
   }
   ctx.restore();
 

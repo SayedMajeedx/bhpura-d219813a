@@ -132,7 +132,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
 
   ctx.save();
   ctx.globalAlpha = presence(t, { start: 0.05, end: DURATION });
-  drawBrandMark(ctx, brand, {
+  const mark = drawBrandMark(ctx, brand, {
     x: startX,
     y: layout.topY * H,
     u,
@@ -185,7 +185,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   ctx.font = font(titleSize, family, 600);
   const titleWords = layoutWords(titleLines, (text) => ctx.measureText(text).width, {
     x: startX,
-    y: layout.titleY * H,
+    y: layout.titleY * H + mark.push,
     lineHeight: titleLineH,
     dir: titleDir,
   });
@@ -207,7 +207,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   const colW = (W - 2 * margin - colGap * (columns - 1)) / columns;
   const numberW = (columns === 2 ? 86 : 118) * u;
   const textW = colW - numberW;
-  const top = layout.stepsY * H;
+  const top = layout.stepsY * H + mark.push;
   const room = layout.stepsBottom * H - top;
   const measureAt = (size: number): Measure => {
     ctx.font = font(size, STUDIO_FONTS.body, 400);

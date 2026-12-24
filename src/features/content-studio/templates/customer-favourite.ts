@@ -65,7 +65,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
 
   ctx.save();
   ctx.globalAlpha = presence(t, { start: 0.05, end: DURATION });
-  drawBrandMark(ctx, brand, {
+  const mark = drawBrandMark(ctx, brand, {
     x: W / 2,
     y: layout.topY * H,
     u,
@@ -88,12 +88,13 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     70 * u +
     (scene.price ? 52 * u : 0);
   const photoW = W - 2 * margin;
+  const photoY = layout.photoY * H + mark.push;
   const photo: Box = {
     x: margin,
-    y: layout.photoY * H,
+    y: photoY,
     w: photoW,
     h: photoHeight({
-      top: layout.photoY * H,
+      top: photoY,
       bottom: CONTENT_BOTTOM[scene.format] * H,
       below,
       min: layout.minPhotoH * H,

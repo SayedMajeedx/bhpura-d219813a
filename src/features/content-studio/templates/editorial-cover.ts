@@ -110,8 +110,8 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   const mastIn = progress(t, 0.3, 1.2, ease.outExpo);
   const mastAlpha = presence(t, { start: 0.3, end: DURATION, enter: 1 });
   const mastColor = logoColor(brand.logoTint, { onPhoto: true, ink: palette.ink }) ?? COVER_INK;
-  // Half the masthead's height, so the issue line always sits beneath it.
-  let mastHalf = 0;
+  // The masthead's foot, so the issue line always sits beneath it.
+  let mastBottom = mastY;
   ctx.save();
   ctx.globalAlpha = mastAlpha;
   if (brand.logo) {
@@ -119,7 +119,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     ctx.translate(W / 2, mastY);
     ctx.scale(grow, grow);
     ctx.translate(-W / 2, -mastY);
-    drawBrandMark(ctx, brand, {
+    mastBottom = drawBrandMark(ctx, brand, {
       x: W / 2,
       y: mastY,
       u,
@@ -128,8 +128,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
       ink: palette.ink,
       height: layout.mastMax * 0.72,
       maxWidth: 820,
-    });
-    mastHalf = (layout.mastMax * 0.72 * u * brand.logoScale) / 2;
+    }).bottom;
   } else {
     const nameSize = fitText(
       brand.name.toUpperCase(),
@@ -144,14 +143,16 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
         return (text) => ctx.measureText(text).width * 1.1;
       },
     ).size;
-    drawTextMasthead(ctx, scene, mastY, nameSize, t, mastColor);
-    mastHalf = nameSize * 0.55;
+    // A larger name grows down too, never past the head of the cover.
+    const nameY = Math.max(mastY, 50 * u + nameSize * 0.5);
+    drawTextMasthead(ctx, scene, nameY, nameSize, t, mastColor);
+    mastBottom = nameY + nameSize * 0.55;
   }
   ctx.restore();
 
   // Issue line under the masthead: this month, then the handle on its own
   // line (mixing Arabic and a Latin handle on one line scrambles their order).
-  const issueY = mastY + mastHalf + 44 * u;
+  const issueY = mastBottom + 44 * u;
   ctx.save();
   ctx.globalAlpha = presence(t, { start: 0.9, end: DURATION }) * 0.9;
   ctx.fillStyle = COVER_INK;

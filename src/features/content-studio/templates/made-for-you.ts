@@ -199,6 +199,8 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     y: (layout.side ? 0.075 : 0.055) * H,
     u,
     align,
+    // Beside the photo on a square: never over it.
+    limit: layout.side ? 318 : undefined,
     onPhoto: !layout.side && Boolean(frame.source),
     ink: palette.ink,
   });

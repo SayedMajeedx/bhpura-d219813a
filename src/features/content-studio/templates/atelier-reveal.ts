@@ -46,7 +46,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
   // Wordmark, arriving first.
   ctx.save();
   ctx.globalAlpha = presence(t, { start: 0.05, end: DURATION });
-  drawBrandMark(ctx, brand, {
+  const mark = drawBrandMark(ctx, brand, {
     x: startX,
     y: layout.logoY * H,
     u,
@@ -89,12 +89,13 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     (scene.price ? 0.028 * H + priceSize * 1.9 : Math.max(1, 3 * u));
 
   // The photo, unveiled from below while it settles (a slow push out).
+  const photoY = layout.photoY * H + mark.push;
   const photo: Box = {
     x: margin,
-    y: layout.photoY * H,
+    y: photoY,
     w: W - 2 * margin,
     h: photoHeight({
-      top: layout.photoY * H,
+      top: photoY,
       bottom: CONTENT_BOTTOM[scene.format] * H,
       below,
       min: layout.minPhotoH * H,
@@ -231,7 +232,7 @@ function render(ctx: CanvasRenderingContext2D, t: number, scene: SceneData) {
     ctx.textBaseline = "middle";
     if (layout.footerY === null) {
       ctx.textAlign = rtl ? "left" : "right";
-      ctx.fillText(footer, rtl ? margin : W - margin, layout.logoY * H);
+      ctx.fillText(footer, rtl ? margin : W - margin, mark.middle);
     } else {
       ctx.textAlign = rtl ? "right" : "left";
       ctx.fillText(footer, startX, layout.footerY * H);
