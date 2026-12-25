@@ -282,7 +282,7 @@ function ProductDetail({ splatId }: { splatId?: string } = {}) {
     initialData: loaderData?.productReviews,
   });
 
-  const { relatedProducts, bestSellingProducts, bundleItemsFor } = useProductRecommendations({
+  const { relatedProducts, bestSellingProducts, bundleFor } = useProductRecommendations({
     brand,
     product,
     initialCatalog: loaderData?.recommendationCatalog ?? undefined,
@@ -562,12 +562,12 @@ function ProductDetail({ splatId }: { splatId?: string } = {}) {
   const serviceFromPrice = Math.min(
     ...(product.product_variants ?? []).map((v) => Number(v.selling_price) || Infinity),
   );
-  const bundleItems = bundleItemsFor(variant, Boolean(modules.made_to_order));
+  const bundle = bundleFor(variant, Boolean(modules.made_to_order));
   // One rail under the page, leaving out what the bundle already offers (suggestions.ts).
   const suggestions = suggestionRail({
     related: relatedProducts,
     bestSelling: bestSellingProducts,
-    exclude: isService ? [] : bundleItems.map((item) => item.id),
+    exclude: isService ? [] : bundle.items.map((item) => item.id),
   });
 
   const cfLabel = (f: CustomField) => customFieldLabel(f, lang);
@@ -934,13 +934,13 @@ function ProductDetail({ splatId }: { splatId?: string } = {}) {
             deliveryKinds={{ ready: !isMadeToOrder || hasReadySizes, tailored: isMadeToOrder }}
           />
 
-          {!isService && bundleItems.length > 0 && (
+          {!isService && (
             <BundleOffer
               mainProduct={product}
               mainVariant={variant}
               madeToOrderChoice={isTailoringActive}
               madeToOrderModule={Boolean(modules.made_to_order)}
-              bundleItems={bundleItems}
+              set={bundle}
             />
           )}
         </div>

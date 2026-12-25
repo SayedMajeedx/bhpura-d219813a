@@ -16,6 +16,7 @@ const storefront = {
   currency: "BHD",
   t: (_ar: string, en: string) => en,
   addToCart: vi.fn(),
+  cart: [],
 };
 const storefrontModule = async (importOriginal: () => Promise<object>) => ({
   ...(await importOriginal()),
@@ -262,7 +263,13 @@ describe("the bundle on the page", () => {
   beforeEach(() => storefront.addToCart.mockClear());
 
   it("asks for the size first, and adds nothing until it is chosen", () => {
-    render(<BundleOffer mainProduct={main} mainVariant={null} bundleItems={[lujain]} />);
+    render(
+      <BundleOffer
+        mainProduct={main}
+        mainVariant={null}
+        set={{ items: [lujain], offer: null, alone: false, inBag: null }}
+      />,
+    );
     const button = screen.getByRole("button", { name: /Choose your size first/ });
     expect(button).toBeDisabled();
     fireEvent.click(button);
@@ -270,7 +277,13 @@ describe("the bundle on the page", () => {
   });
 
   it("adds the chosen ready size and the second piece in the same size", () => {
-    render(<BundleOffer mainProduct={main} mainVariant={dress[1]} bundleItems={[lujain]} />);
+    render(
+      <BundleOffer
+        mainProduct={main}
+        mainVariant={dress[1]}
+        set={{ items: [lujain], offer: null, alone: false, inBag: null }}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Add bundle to cart/ }));
     const [first, second] = storefront.addToCart.mock.calls.map((call) => call[0]);
     // A made-to-order piece added in a ready size says so: it is not made for the shopper.
@@ -280,10 +293,20 @@ describe("the bundle on the page", () => {
 
   it("is not shown while the chosen size is out, or when no second piece fits the size", () => {
     const { container, rerender } = render(
-      <BundleOffer mainProduct={main} mainVariant={dress[0]} bundleItems={[lujain]} />,
+      <BundleOffer
+        mainProduct={main}
+        mainVariant={dress[0]}
+        set={{ items: [lujain], offer: null, alone: false, inBag: null }}
+      />,
     );
     expect(container).toBeEmptyDOMElement();
-    rerender(<BundleOffer mainProduct={main} mainVariant={dress[2]} bundleItems={[lujain]} />);
+    rerender(
+      <BundleOffer
+        mainProduct={main}
+        mainVariant={dress[2]}
+        set={{ items: [lujain], offer: null, alone: false, inBag: null }}
+      />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 });

@@ -144,6 +144,25 @@ function bundleSaves(
   return waiting + need.missing * added > Number(offer.bundle_price) + 0.0005;
 }
 
+/** Whether an offer reaches a piece, to be bought or given. */
+export const offerTouches = (offer: StoreOffer, piece: ChosenPieces) =>
+  reached(offer, piece) || (offer.kind === "buy_x_get_y" && reached(givingSide(offer), piece));
+
+/** Whether this piece is the last one an offer waits for beside the pieces already in the bag. */
+export function completesOffer(
+  offers: readonly StoreOffer[],
+  offer: StoreOffer,
+  bag: readonly ChosenPieces[],
+  piece: ChosenPieces,
+): boolean {
+  const need = missingFrom(offer, bag);
+  return (
+    need?.missing === 1 &&
+    reached(need.from, piece) &&
+    bundleSaves(offers, offer, bag, need, pieceNow(offers, piece))
+  );
+}
+
 /** The second piece a tap adds for the shopper's size, as the product page's pair names it. */
 export function pairVariant<V extends SetVariant>(
   product: QuickAddProduct & { custom_fields?: unknown; product_variants?: readonly V[] | null },
@@ -169,6 +188,7 @@ export function offerGap<P extends SetProduct>({
   products,
   madeToOrderModule,
   pick,
+  only,
   limit = SET_PIECES_SHOWN,
 }: {
   offers: readonly StoreOffer[];
@@ -177,6 +197,8 @@ export function offerGap<P extends SetProduct>({
   madeToOrderModule: boolean;
   /** Names the piece a product would add (the product page's pair); a size the shopper wears else. */
   pick?: (product: P) => SetVariant | null;
+  /** The offers worth completing here; every live one else. */
+  only?: (offer: StoreOffer) => boolean;
   limit?: number;
 }): OfferGap<P> | null {
   const taken = new Set(chosen.map((piece) => piece.productId));
@@ -185,6 +207,7 @@ export function offerGap<P extends SetProduct>({
   let best: OfferGap<P> | null = null;
 
   for (const offer of offers) {
+    if (only && !only(offer)) continue;
     const need = missingFrom(offer, chosen);
     if (!need || (best && best.missing <= need.missing)) continue;
 

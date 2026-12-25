@@ -10,6 +10,7 @@ import {
   type ChosenPieces,
   type SetProduct,
 } from "../src/features/product-page/lib/offer-sets";
+import { pageSet } from "../src/features/product-page/lib/page-set";
 import type { StoreOffer } from "../src/lib/offers";
 
 // Which pieces complete a live offer of several pieces, whatever its kind and numbers: the product
@@ -197,6 +198,88 @@ describe("offers a store has not made yet", () => {
     expect(gapOf([thirty, free], [line("najm", "56")])).toBeNull();
     const three = offer({ id: "o3", bundle_quantity: 3, bundle_price: 60 });
     expect(gapOf([three, twoFor41], [line("najm", "56")])?.offer.id).toBe("o41");
+  });
+});
+
+describe("the product page, for what is in the bag", () => {
+  const bagLine = (id: string, size: string, tailored = false) => ({
+    ...line(id, size, 1, tailored),
+    variant_id: `${id}-${size}`,
+  });
+  const setOf = (
+    id: string,
+    size: string | null,
+    cart: ReturnType<typeof bagLine>[],
+    offers: StoreOffer[] = [thirty, twoFor41],
+  ) => {
+    const main = catalogue.find((p) => p.id === id)!;
+    const others = catalogue.filter((p) => p.id !== id);
+    const set = pageSet({
+      offers,
+      cart,
+      product: main,
+      variant: main.product_variants!.find((v) => v.size === size),
+      products: others,
+      related: others.slice(0, 5),
+      madeToOrderModule: true,
+    });
+    return {
+      items: set.items.map((p) => p.id),
+      offer: set.offer?.id ?? null,
+      alone: set.alone,
+      inBag: set.inBag?.variant_id ?? null,
+    };
+  };
+
+  it("is the piece alone when it completes the bag's offer", () => {
+    expect(setOf("wtar", "56", [bagLine("najm", "56")])).toEqual({
+      items: [],
+      offer: "o41",
+      alone: true,
+      inBag: null,
+    });
+    // The tie abaya beside this one is already under 41 at 30% off.
+    expect(setOf("tie", "56", [bagLine("najm", "56")]).alone).toBe(false);
+  });
+
+  it("starts a new set once the bag's is complete, never with a piece it holds", () => {
+    const set = setOf("athar", "56", [bagLine("najm", "56"), bagLine("wtar", "56")]);
+    expect(set).toMatchObject({ offer: "o41", alone: false });
+    expect(set.items).toEqual(["nasaq", "thahab"]);
+  });
+
+  it("knows the page's own piece in the bag, before its size is chosen again", () => {
+    const set = setOf("wtar", null, [bagLine("wtar", "56")]);
+    expect(set).toMatchObject({ offer: "o41", alone: false, inBag: "wtar-56" });
+    expect(set.items).toEqual(["najm", "athar", "nasaq"]);
+    // In another size, or being tailored, it is not the piece on the page.
+    expect(setOf("wtar", "54", [bagLine("wtar", "56")]).inBag).toBeNull();
+    expect(setOf("wtar", "56", [bagLine("wtar", "56", true)]).inBag).toBeNull();
+  });
+
+  it("leaves the bag's offer alone on the page of a piece outside it", () => {
+    const set = setOf("tayf", "54", [bagLine("najm", "56")]);
+    expect(set).toMatchObject({ offer: null, alone: false });
+    expect(set.items).not.toContain("najm");
+  });
+
+  it("follows offers of other sizes and kinds", () => {
+    const three = [offer({ id: "o3", bundle_quantity: 3, bundle_price: 60 })];
+    const bag = [bagLine("najm", "56"), bagLine("athar", "56")];
+    expect(setOf("wtar", "56", bag, three).alone).toBe(true);
+    expect(setOf("wtar", "56", bag.slice(1), three)).toMatchObject({ offer: "o3", alone: false });
+    const gift = [
+      offer({
+        id: "og",
+        kind: "buy_x_get_y",
+        buy_quantity: 1,
+        get_quantity: 1,
+        get_percent: 100,
+        category_slugs: ["abayas"],
+        get_category_slugs: ["dresses"],
+      }),
+    ];
+    expect(setOf("tayf", "54", [bagLine("najm", "56")], gift).alone).toBe(true);
   });
 });
 
