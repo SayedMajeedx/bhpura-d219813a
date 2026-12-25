@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { OsEmptyState } from "@/components/os/os-empty-state";
 import { ShareCartModal } from "@/components/storefront/ShareCartModal";
 import { FreeDeliveryNudge } from "@/components/storefront/FreeDeliveryNudge";
+import { OfferSetNudge } from "@/components/storefront/OfferSetNudge";
 import { ApproxPrice } from "@/components/storefront/CurrencySwitcher";
 import { cloudflareImageUrl } from "@/lib/media-delivery";
 import { isCatalogMode } from "@/lib/storefront-mode";
@@ -292,6 +293,9 @@ export default function CartDrawerBody({ onClose }: { onClose: () => void }) {
               </div>
             );
           })
+        )}
+        {!servicesStore && (
+          <OfferSetNudge now={offers ? totalAfterOffers : null} onClose={onClose} />
         )}
       </div>
 

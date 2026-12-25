@@ -282,7 +282,7 @@ function ProductDetail({ splatId }: { splatId?: string } = {}) {
     initialData: loaderData?.productReviews,
   });
 
-  const { relatedProducts, bestSellingProducts } = useProductRecommendations({
+  const { relatedProducts, bestSellingProducts, bundleItemsFor } = useProductRecommendations({
     brand,
     product,
     initialCatalog: loaderData?.recommendationCatalog ?? undefined,
@@ -562,7 +562,7 @@ function ProductDetail({ splatId }: { splatId?: string } = {}) {
   const serviceFromPrice = Math.min(
     ...(product.product_variants ?? []).map((v) => Number(v.selling_price) || Infinity),
   );
-  const bundleItems = relatedProducts.filter((item) => item.item_kind !== "service").slice(0, 3);
+  const bundleItems = bundleItemsFor(variant, Boolean(modules.made_to_order));
   // One rail under the page, leaving out what the bundle already offers (suggestions.ts).
   const suggestions = suggestionRail({
     related: relatedProducts,
