@@ -2,10 +2,12 @@ import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useStorefront, formatPrice } from "@/lib/storefront-context";
 import { buildCartItem } from "@/lib/cart/add-to-cart";
-import { bundleBlock, companionVariant } from "@/lib/cart/bundle-offer";
+import { PairTotal } from "@/components/storefront/PairTotal";
+import { bundleBlock } from "@/lib/cart/bundle-offer";
 import { offeredCardPrice, offeredPiecePrice } from "@/lib/offer-price";
 import { useLiveOffers } from "@/hooks/use-live-offers";
-import { quickAddPlan } from "@/features/product-page/lib/quick-add";
+import { offerGap, pairVariant, pieceOnPage } from "@/features/product-page/lib/offer-sets";
+import { offerWording } from "@/lib/offers";
 import { toast } from "sonner";
 import { Plus, Check, ShoppingBag, Sparkles, Image as ImageIcon } from "lucide-react";
 
@@ -56,16 +58,10 @@ export function BundleOffer({
   const choosing = block === "choose";
   // Until the size is chosen every piece is shown; then only those one tap can name.
   const offered = bundleItems
-    .map((item) => {
-      // A piece that can also be tailored is offered in a ready size; one that is only made to
-      // measure, or asks for details of its own, needs its own page.
-      const plan = quickAddPlan(item, item.product_variants, {
-        madeToOrderModule,
-      });
-      const readyOnly = plan.kind === "add" && plan.tailorToo;
-      if (plan.kind === "page" && plan.reason !== "tailor") return { item, variant: null };
-      return { item, variant: companionVariant<BundleVariant>(item, mainVariant, { readyOnly }) };
-    })
+    .map((item) => ({
+      item,
+      variant: pairVariant<BundleVariant>(item, mainVariant, madeToOrderModule),
+    }))
     .filter((entry) => choosing || entry.variant);
   if (offered.length === 0) return null;
 
@@ -82,15 +78,26 @@ export function BundleOffer({
       : offeredCardPrice(product, product.product_variants, offers).from;
   const mainPrice = piecePrice(mainProduct, mainVariant);
   const compPrice = piecePrice(selectedItem, chosen.variant);
-  const bundleTotal = mainPrice + compPrice;
+
+  // A live offer of several pieces the two are part of ("Any 2 for 41"): the pair is its.
+  const main = pieceOnPage(mainProduct, mainVariant, madeToOrderModule);
+  const offer = main
+    ? offerGap({ offers, chosen: [main], products: [selectedItem], madeToOrderModule })?.offer
+    : null;
+
+  // Each piece in a ready size: a made-to-order product's line says so.
+  const readyLine = (product: any, variant: BundleVariant) => {
+    const line = buildCartItem({ product, variant, qty: 1 });
+    return product.is_made_to_order ? { ...line, tailored: false } : line;
+  };
+  const lines =
+    choosing || !chosen.variant
+      ? []
+      : [readyLine(mainProduct, mainVariant), readyLine(selectedItem, chosen.variant)];
 
   const handleAddBundle = () => {
-    if (choosing || !chosen.variant) return;
-    // The main piece as chosen, in a ready size: a made-to-order product's line says so.
-    const mainCartItem = buildCartItem({ product: mainProduct, variant: mainVariant, qty: 1 });
-    addToCart(mainProduct.is_made_to_order ? { ...mainCartItem, tailored: false } : mainCartItem);
-    const second = buildCartItem({ product: selectedItem, variant: chosen.variant, qty: 1 });
-    addToCart(selectedItem.is_made_to_order ? { ...second, tailored: false } : second);
+    if (lines.length === 0) return;
+    for (const line of lines) addToCart(line);
 
     setAdded(true);
     toast.success(t("تمت إضافة العرض إلى السلة بنجاح!", "Bundle added to cart successfully!"));
@@ -103,11 +110,18 @@ export function BundleOffer({
   return (
     <div className="rounded-xl border border-border bg-card/60 p-4 sm:p-5 my-6 space-y-4 shadow-xs">
       {/* Header */}
-      <div className="flex items-center gap-2">
-        <Sparkles className="h-4 w-4 text-primary" />
-        <h3 className="text-sm font-semibold text-foreground">
-          {t("أكمل طلبك", "Complete your order")}
-        </h3>
+      <div className="flex items-start gap-2">
+        <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-foreground">
+            {offer ? t("أكمل العرض", "Complete the offer") : t("أكمل طلبك", "Complete your order")}
+          </h3>
+          {offer && (
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {offerWording(offer, lang, (n) => formatPrice(n, currency, lang))}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Product Pair Visual */}
@@ -210,14 +224,7 @@ export function BundleOffer({
 
       {/* Total & Action */}
       <div className="pt-3 border-t border-border flex items-center justify-between gap-4">
-        <div>
-          <span className="text-xs text-muted-foreground block">
-            {t("السعر معاً:", "Combined price:")}
-          </span>
-          <span className="text-sm font-bold text-foreground">
-            {formatPrice(bundleTotal, currency, lang)}
-          </span>
-        </div>
+        <PairTotal items={lines} apart={mainPrice + compPrice} />
 
         <Button
           type="button"

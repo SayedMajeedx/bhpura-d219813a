@@ -5,7 +5,15 @@ import {
   type RecommendationProduct,
   type StorefrontBrandRef,
 } from "@/lib/data/storefront";
+import { useLiveOffers } from "@/hooks/use-live-offers";
 import { hasProductPhoto } from "@/lib/product-photo";
+import {
+  offerGap,
+  pairVariant,
+  pieceOnPage,
+  SET_PIECES_SHOWN,
+  type SetProduct,
+} from "../lib/offer-sets";
 
 /** Best sellers ranked for the product page's badges and rails. */
 export const PDP_BEST_SELLER_LIMIT = 10;
@@ -22,7 +30,10 @@ export function useProductRecommendations({
   initialBestSellerRows,
 }: {
   brand: StorefrontBrandRef;
-  product: { id: string; category?: string | null } | null | undefined;
+  product:
+    | (Pick<RecommendationProduct, "id" | "product_variants"> & Partial<RecommendationProduct>)
+    | null
+    | undefined;
   initialCatalog: RecommendationProduct[] | undefined;
   initialBestSellerRows: Array<{ product_id: string; units_sold: number }> | undefined;
 }) {
@@ -62,5 +73,31 @@ export function useProductRecommendations({
       .slice(0, 8);
   }, [bestSellerRows, product?.id, withPhotos, relatedIds]);
 
-  return { relatedProducts, bestSellingProducts };
+  const offers = useLiveOffers();
+  /**
+   * What "Complete your order" offers beside the page's piece: the pieces of a live offer it
+   * would help complete (`offerGap`), else the first of its category.
+   */
+  const bundleItemsFor = (
+    variant: RecommendationProduct["product_variants"][number] | null | undefined,
+    madeToOrderModule: boolean,
+  ): RecommendationProduct[] => {
+    const goods = withPhotos.filter((item) => item.item_kind !== "service");
+    const main = product && pieceOnPage(product as SetProduct, variant, madeToOrderModule);
+    const gap =
+      main &&
+      offerGap({
+        offers,
+        chosen: [main],
+        products: goods as Array<RecommendationProduct & SetProduct>,
+        madeToOrderModule,
+        pick: variant ? (item) => pairVariant(item, variant, madeToOrderModule) : undefined,
+      });
+    if (gap) return gap.pieces.map((piece) => piece.product);
+    return relatedProducts
+      .filter((item) => item.item_kind !== "service")
+      .slice(0, SET_PIECES_SHOWN);
+  };
+
+  return { relatedProducts, bestSellingProducts, bundleItemsFor };
 }
