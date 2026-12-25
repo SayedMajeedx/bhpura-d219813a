@@ -15,6 +15,7 @@ const storefront = {
   currency: "BHD",
   t: (_ar: string, en: string) => en,
   addToCart: vi.fn(),
+  cart: [],
 };
 const storefrontModule = async (importOriginal: () => Promise<object>) => ({
   ...(await importOriginal()),
@@ -96,7 +97,13 @@ describe("a piece on sale, before a size is chosen", () => {
   });
 
   it("is priced in the bundle at what it costs, not at the product's base price", () => {
-    render(<BundleOffer mainProduct={sabeeka} mainVariant={null} bundleItems={[marjan]} />);
+    render(
+      <BundleOffer
+        mainProduct={sabeeka}
+        mainVariant={null}
+        set={{ items: [marjan], offer: null, alone: false, inBag: null }}
+      />,
+    );
     expect(screen.getAllByText(/24\.000/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/28\.000/).length).toBeGreaterThan(0);
     expect(screen.getByText(/52\.000/)).toBeTruthy();

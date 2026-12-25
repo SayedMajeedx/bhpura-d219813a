@@ -1,12 +1,14 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useStorefront, formatPrice } from "@/lib/storefront-context";
+import { formatPrice, pickName, useStorefront, type CartItem } from "@/lib/storefront-context";
 import { buildCartItem } from "@/lib/cart/add-to-cart";
 import { PairTotal } from "@/components/storefront/PairTotal";
 import { bundleBlock } from "@/lib/cart/bundle-offer";
 import { offeredCardPrice, offeredPiecePrice } from "@/lib/offer-price";
 import { useLiveOffers } from "@/hooks/use-live-offers";
-import { offerGap, pairVariant, pieceOnPage } from "@/features/product-page/lib/offer-sets";
+import { pairVariant } from "@/features/product-page/lib/offer-sets";
+import type { PageSet } from "@/features/product-page/lib/page-set";
+import { bookingOfCart } from "@/lib/bookings/cart";
 import { offerWording } from "@/lib/offers";
 import { toast } from "sonner";
 import { Plus, Check, ShoppingBag, Sparkles, Image as ImageIcon } from "lucide-react";
@@ -29,7 +31,8 @@ interface BundleOfferProps {
   madeToOrderChoice?: boolean;
   /** The store makes to order: a second piece that can be tailored is offered in a ready size. */
   madeToOrderModule?: boolean;
-  bundleItems: any[];
+  /** What to offer beside the piece for this shopper's bag (`pageSet`). */
+  set: PageSet<any, CartItem>;
 }
 
 /**
@@ -38,35 +41,42 @@ interface BundleOfferProps {
  * lib/cart/bundle-offer): until the piece's options are chosen it asks for
  * them, it steps aside while the piece is out of stock or made to order, and
  * it offers only second pieces it can name (one variant, or the shopper's size).
+ * **It never adds a piece already in the bag**: when the page's piece is in it, only the second is
+ * added, and when the page's piece completes an offer with the bag, that piece alone.
  */
 export function BundleOffer({
   mainProduct,
   mainVariant,
   madeToOrderChoice = false,
   madeToOrderModule = false,
-  bundleItems = [],
+  set: current,
 }: BundleOfferProps) {
-  const { addToCart, currency, lang, t } = useStorefront();
+  const { addToCart, cart, currency, lang, t } = useStorefront();
   const offers = useLiveOffers();
-  const isAr = lang === "ar";
   const [selectedComplementaryId, setSelectedComplementaryId] = useState<string | null>(null);
-  const [added, setAdded] = useState(false);
+  // What was just added stays on screen while its button says so: the bag changed under it.
+  const [held, setHeld] = useState<{ set: typeof current; bag: CartItem[] } | null>(null);
+  const added = held !== null;
+  const { items, offer, alone, inBag } = held?.set ?? current;
+  const bag = held?.bag ?? (bookingOfCart(cart) ? [] : cart);
 
   const block = bundleBlock({ mainProduct, mainVariant, madeToOrderChoice });
   // Out of stock (the page offers "notify me") or made to order: the bundle steps aside.
   if (block === "out" || block === "made_to_order") return null;
-  const choosing = block === "choose";
+  // A piece already in the bag has its size.
+  const choosing = block === "choose" && !inBag;
+  const worn =
+    mainVariant ??
+    (mainProduct.product_variants ?? []).find((v: BundleVariant) => v.id === inBag?.variant_id);
   // Until the size is chosen every piece is shown; then only those one tap can name.
-  const offered = bundleItems
-    .map((item) => ({
-      item,
-      variant: pairVariant<BundleVariant>(item, mainVariant, madeToOrderModule),
-    }))
+  const offered = items
+    .map((item) => ({ item, variant: pairVariant<BundleVariant>(item, worn, madeToOrderModule) }))
     .filter((entry) => choosing || entry.variant);
-  if (offered.length === 0) return null;
+  if (offered.length === 0 && !alone) return null;
 
-  const chosen = offered.find((entry) => entry.item.id === selectedComplementaryId) ?? offered[0];
-  const selectedItem = chosen.item;
+  const second = alone
+    ? null
+    : (offered.find((entry) => entry.item.id === selectedComplementaryId) ?? offered[0]);
 
   // What a shopper pays, the store's offers taken off, as on a card and on the product's own page
   // (a pair read 49 here while the same two pieces cost 39.2 in the bag). Until a size names the
@@ -76,35 +86,31 @@ export function BundleOffer({
     variant
       ? offeredPiecePrice(offers, product, variant).price
       : offeredCardPrice(product, product.product_variants, offers).from;
-  const mainPrice = piecePrice(mainProduct, mainVariant);
-  const compPrice = piecePrice(selectedItem, chosen.variant);
-
-  // A live offer of several pieces the two are part of ("Any 2 for 41"): the pair is its.
-  const main = pieceOnPage(mainProduct, mainVariant, madeToOrderModule);
-  const offer = main
-    ? offerGap({ offers, chosen: [main], products: [selectedItem], madeToOrderModule })?.offer
-    : null;
+  const mainPrice = piecePrice(mainProduct, worn);
+  const secondPrice = second ? piecePrice(second.item, second.variant) : 0;
 
   // Each piece in a ready size: a made-to-order product's line says so.
-  const readyLine = (product: any, variant: BundleVariant) => {
+  const readyLine = (product: any, variant: BundleVariant): CartItem => {
     const line = buildCartItem({ product, variant, qty: 1 });
     return product.is_made_to_order ? { ...line, tailored: false } : line;
   };
-  const lines =
-    choosing || !chosen.variant
-      ? []
-      : [readyLine(mainProduct, mainVariant), readyLine(selectedItem, chosen.variant)];
+  const lines: CartItem[] = [];
+  if (!choosing) {
+    if (!inBag) lines.push(readyLine(mainProduct, worn));
+    if (second?.variant) lines.push(readyLine(second.item, second.variant));
+  }
+  const single = alone || inBag !== null;
 
   const handleAddBundle = () => {
     if (lines.length === 0) return;
+    setHeld({ set: current, bag });
     for (const line of lines) addToCart(line);
-
-    setAdded(true);
-    toast.success(t("تمت إضافة العرض إلى السلة بنجاح!", "Bundle added to cart successfully!"));
-
-    setTimeout(() => {
-      setAdded(false);
-    }, 1500);
+    toast.success(
+      single
+        ? t("تمت الإضافة إلى السلة", "Added to cart")
+        : t("تمت إضافة العرض إلى السلة بنجاح!", "Bundle added to cart successfully!"),
+    );
+    setTimeout(() => setHeld(null), 1500);
   };
 
   return (
@@ -124,73 +130,21 @@ export function BundleOffer({
         </div>
       </div>
 
-      {/* Product Pair Visual */}
+      {/* The two pieces share the row (min-w-0), so long names wrap onto a second line instead
+          of pushing the pair off a phone screen. */}
       <div className="flex items-center gap-3">
-        {/* Main Product Thumbnail: each product shares the row (min-w-0) so
-            long names wrap onto a second line instead of pushing the pair off a phone screen. */}
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="h-16 w-14 rounded-lg overflow-hidden bg-muted border border-border shrink-0">
-            {mainProduct.image_url ? (
-              <img
-                src={mainProduct.image_url}
-                alt={mainProduct.name}
-                width={240}
-                height={240}
-                loading="lazy"
-                decoding="async"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="h-full w-full grid place-items-center text-muted-foreground">
-                <ImageIcon className="h-4 w-4" aria-hidden="true" />
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 text-start">
-            <p className="text-xs font-medium line-clamp-2 break-words">
-              {isAr
-                ? mainProduct.name_ar || mainProduct.name
-                : mainProduct.name_en || mainProduct.name}
-            </p>
-            <p className="text-xs font-semibold text-primary">
-              {formatPrice(mainPrice, currency, lang)}
-            </p>
-          </div>
-        </div>
-
-        <Plus className="h-4 w-4 text-muted-foreground shrink-0" />
-
-        {/* Complementary Product Thumbnail */}
-        {selectedItem && (
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <div className="h-16 w-14 rounded-lg overflow-hidden bg-muted border border-border shrink-0">
-              {selectedItem.image_url ? (
-                <img
-                  src={selectedItem.image_url}
-                  alt={selectedItem.name}
-                  width={240}
-                  height={240}
-                  loading="lazy"
-                  decoding="async"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="h-full w-full grid place-items-center text-muted-foreground">
-                  <ImageIcon className="h-4 w-4" aria-hidden="true" />
-                </div>
-              )}
-            </div>
-            <div className="min-w-0 text-start">
-              <p className="text-xs font-medium line-clamp-2 break-words">
-                {isAr
-                  ? selectedItem.name_ar || selectedItem.name
-                  : selectedItem.name_en || selectedItem.name}
-              </p>
-              <p className="text-xs font-semibold text-primary">
-                {formatPrice(compPrice, currency, lang)}
-              </p>
-            </div>
-          </div>
+        <PairPiece
+          product={mainProduct}
+          note={inBag ? t("في سلتك", "In your bag") : formatPrice(mainPrice, currency, lang)}
+        />
+        <Plus className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+        {second ? (
+          <PairPiece product={second.item} note={formatPrice(secondPrice, currency, lang)} />
+        ) : (
+          <p className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">
+            <ShoppingBag className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {t("ما في سلتك", "What is in your bag")}
+          </p>
         )}
       </div>
 
@@ -201,7 +155,7 @@ export function BundleOffer({
             {t("أضف معه:", "Add with it:")}
           </span>
           {offered.map(({ item }) => {
-            const isChosen = item.id === selectedItem.id;
+            const isChosen = item.id === second?.item.id;
             return (
               <Button
                 key={item.id}
@@ -215,7 +169,7 @@ export function BundleOffer({
                     : "bg-background text-foreground border-border hover:border-primary/50"
                 }`}
               >
-                {isAr ? item.name_ar || item.name : item.name_en || item.name}
+                {pickName(lang, item)}
               </Button>
             );
           })}
@@ -224,7 +178,7 @@ export function BundleOffer({
 
       {/* Total & Action */}
       <div className="pt-3 border-t border-border flex items-center justify-between gap-4">
-        <PairTotal items={lines} apart={mainPrice + compPrice} />
+        <PairTotal items={lines} bag={bag} apart={(inBag ? 0 : mainPrice) + secondPrice} />
 
         <Button
           type="button"
@@ -238,15 +192,51 @@ export function BundleOffer({
           ) : added ? (
             <>
               <Check className="h-3.5 w-3.5" />
-              <span>{t("تمت إضافة العرض", "Bundle added")}</span>
+              <span>
+                {single ? t("تمت الإضافة", "Added") : t("تمت إضافة العرض", "Bundle added")}
+              </span>
             </>
           ) : (
             <>
               <ShoppingBag className="h-3.5 w-3.5" />
-              <span>{t("إضافة العرض للسلة", "Add bundle to cart")}</span>
+              <span>
+                {single
+                  ? t("أضف إلى السلة", "Add to cart")
+                  : t("إضافة العرض للسلة", "Add bundle to cart")}
+              </span>
             </>
           )}
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/** One piece of the pair: its photo, name and price, or that it is in the bag. */
+function PairPiece({ product, note }: { product: any; note: string }) {
+  const { lang } = useStorefront();
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="h-16 w-14 rounded-lg overflow-hidden bg-muted border border-border shrink-0">
+        {product.image_url ? (
+          <img
+            src={product.image_url}
+            alt={pickName(lang, product)}
+            width={240}
+            height={240}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="h-full w-full grid place-items-center text-muted-foreground">
+            <ImageIcon className="h-4 w-4" aria-hidden="true" />
+          </div>
+        )}
+      </div>
+      <div className="min-w-0 text-start">
+        <p className="text-xs font-medium line-clamp-2 break-words">{pickName(lang, product)}</p>
+        <p className="text-xs font-semibold text-primary">{note}</p>
       </div>
     </div>
   );

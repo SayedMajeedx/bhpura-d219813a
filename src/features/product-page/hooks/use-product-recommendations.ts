@@ -7,13 +7,10 @@ import {
 } from "@/lib/data/storefront";
 import { useLiveOffers } from "@/hooks/use-live-offers";
 import { hasProductPhoto } from "@/lib/product-photo";
-import {
-  offerGap,
-  pairVariant,
-  pieceOnPage,
-  SET_PIECES_SHOWN,
-  type SetProduct,
-} from "../lib/offer-sets";
+import { useStorefront, type CartItem } from "@/lib/storefront-context";
+import { bookingOfCart } from "@/lib/bookings/cart";
+import type { SetProduct } from "../lib/offer-sets";
+import { pageSet, type PageSet } from "../lib/page-set";
 
 /** Best sellers ranked for the product page's badges and rails. */
 export const PDP_BEST_SELLER_LIMIT = 10;
@@ -74,30 +71,31 @@ export function useProductRecommendations({
   }, [bestSellerRows, product?.id, withPhotos, relatedIds]);
 
   const offers = useLiveOffers();
+  const { cart } = useStorefront();
   /**
-   * What "Complete your order" offers beside the page's piece: the pieces of a live offer it
-   * would help complete (`offerGap`), else the first of its category.
+   * What "Complete your order" says beside the page's piece, for this bag (`pageSet`): the pieces
+   * of a live offer it would help complete, else the first of its category.
    */
-  const bundleItemsFor = (
+  const bundleFor = (
     variant: RecommendationProduct["product_variants"][number] | null | undefined,
     madeToOrderModule: boolean,
-  ): RecommendationProduct[] => {
-    const goods = withPhotos.filter((item) => item.item_kind !== "service");
-    const main = product && pieceOnPage(product as SetProduct, variant, madeToOrderModule);
-    const gap =
-      main &&
-      offerGap({
-        offers,
-        chosen: [main],
-        products: goods as Array<RecommendationProduct & SetProduct>,
-        madeToOrderModule,
-        pick: variant ? (item) => pairVariant(item, variant, madeToOrderModule) : undefined,
-      });
-    if (gap) return gap.pieces.map((piece) => piece.product);
-    return relatedProducts
-      .filter((item) => item.item_kind !== "service")
-      .slice(0, SET_PIECES_SHOWN);
+  ): PageSet<RecommendationProduct, CartItem> => {
+    if (!product) return { items: [], offer: null, alone: false, inBag: null };
+    const goods = (list: RecommendationProduct[]) =>
+      list.filter((item) => item.item_kind !== "service") as Array<
+        RecommendationProduct & SetProduct
+      >;
+    return pageSet({
+      offers,
+      // A booking's bag has its own offers.
+      cart: bookingOfCart(cart) ? [] : cart,
+      product: product as SetProduct,
+      variant,
+      products: goods(withPhotos),
+      related: goods(relatedProducts),
+      madeToOrderModule,
+    });
   };
 
-  return { relatedProducts, bestSellingProducts, bundleItemsFor };
+  return { relatedProducts, bestSellingProducts, bundleFor };
 }

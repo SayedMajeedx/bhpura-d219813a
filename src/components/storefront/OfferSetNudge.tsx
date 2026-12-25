@@ -99,7 +99,7 @@ function PieceTile({
   now: number | null;
   onClose: () => void;
 }) {
-  const { brand, cart, currency, lang } = useStorefront();
+  const { brand, cart, currency, lang, t } = useStorefront();
   const line = buildCartItem({
     product: {
       ...product,
@@ -156,9 +156,9 @@ function PieceTile({
         {postName(name).name}
       </span>
       {size && <span className="block text-xs text-muted-foreground">{size}</span>}
-      {adds !== null && adds > 0 && (
+      {adds !== null && (
         <span className="block text-xs font-semibold">
-          {formatPrice(adds, currency, lang)}
+          {adds < 0.0005 ? t("مجانًا", "Free") : formatPrice(adds, currency, lang)}
           {adds < line.price - 0.0005 && (
             <s className="block font-normal text-muted-foreground">
               {formatPrice(line.price, currency, lang)}

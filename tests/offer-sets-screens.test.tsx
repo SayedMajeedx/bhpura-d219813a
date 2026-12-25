@@ -71,6 +71,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const { BundleOffer } = await import("../src/components/storefront/BundleOffer");
+const { pageSet } = await import("../src/features/product-page/lib/page-set");
 const { OfferSetNudge } = await import("../src/components/storefront/OfferSetNudge");
 
 const abaya = (id: string, name: string, price: number) => ({
@@ -89,6 +90,7 @@ const abaya = (id: string, name: string, price: number) => ({
 });
 const najm = abaya("najm", "Najm", 33);
 const wtar = abaya("wtar", "Wtar", 33);
+const nasaq = abaya("nasaq", "Nasaq", 32);
 const base = {
   ends_at: null,
   min_subtotal: null,
@@ -100,7 +102,7 @@ const base = {
   get_category_slugs: [],
   max_sets: null,
   pieces: "ready",
-  product_ids: ["najm", "wtar"],
+  product_ids: ["najm", "wtar", "nasaq"],
 };
 const thirty = {
   ...base,
@@ -122,30 +124,73 @@ beforeEach(() => {
 });
 
 describe("the product page's pair", () => {
-  const show = () =>
-    render(
+  const najm56 = {
+    product_id: "najm",
+    variant_id: "najm-56",
+    price: 33,
+    qty: 1,
+    size: "56",
+    tailored: false,
+  };
+  const show = (product = najm, goods = [najm, wtar, nasaq]) => {
+    const others = goods.filter((item) => item.id !== product.id);
+    const set = pageSet({
+      offers: state.offers as never,
+      cart: state.cart as never,
+      product: product as never,
+      variant: product.product_variants[0] as never,
+      products: others as never[],
+      related: others as never[],
+      madeToOrderModule: true,
+    });
+    return render(
       <BundleOffer
-        mainProduct={najm}
-        mainVariant={najm.product_variants[0]}
+        mainProduct={product}
+        mainVariant={product.product_variants[0]}
         madeToOrderModule
-        bundleItems={[wtar]}
+        set={set as never}
       />,
     );
+  };
+  const added = () => state.addToCart.mock.calls.map(([item]) => [item.variant_id, item.tailored]);
 
   it("is the offer's, at the offer's price, with what the two cost apart struck through", () => {
+    state.cart = [];
     show();
     expect(screen.getByRole("heading").textContent).toBe("Complete the offer");
     expect(document.body.textContent).toMatch(/Any 2 for.*41\.000/);
     expect(document.querySelector("s")?.textContent).toMatch(/46\.200/);
     fireEvent.click(screen.getByRole("button", { name: /Add bundle to cart/ }));
-    expect(state.addToCart.mock.calls.map(([item]) => [item.variant_id, item.tailored])).toEqual([
+    expect(added()).toEqual([
       ["najm-56", false],
       ["wtar-56", false],
     ]);
   });
 
+  it("adds the page's piece alone when it completes the offer with the bag", () => {
+    state.cart = [najm56];
+    show(wtar);
+    expect(screen.getByRole("heading").textContent).toBe("Complete the offer");
+    expect(document.body.textContent).toMatch(/What is in your bag/);
+    // Najm is in the bag: it is not offered again.
+    expect(document.body.textContent).not.toMatch(/Najm/);
+    expect(document.body.textContent).toMatch(/Adds to your bag:.*17\.900.*23\.100/);
+    fireEvent.click(screen.getByRole("button", { name: /Add to cart/ }));
+    expect(added()).toEqual([["wtar-56", false]]);
+  });
+
+  it("adds only the second piece when the page's is already in the bag", () => {
+    state.cart = [najm56];
+    show(najm);
+    expect(document.body.textContent).toMatch(/Najm.*In your bag/);
+    expect(document.body.textContent).toMatch(/Adds to your bag:.*17\.900/);
+    fireEvent.click(screen.getByRole("button", { name: /Add to cart/ }));
+    expect(added()).toEqual([["wtar-56", false]]);
+  });
+
   it("is an ordinary pair while no such offer is on", () => {
     state.offers = [];
+    state.cart = [];
     show();
     expect(screen.getByRole("heading").textContent).toBe("Complete your order");
   });
