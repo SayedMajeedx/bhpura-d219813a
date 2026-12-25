@@ -46,21 +46,26 @@ const dataModule = vi.hoisted(() => async (importOriginal: () => Promise<object>
       ...actual.storefrontQueries,
       quickSearch: (_brand: unknown, term: string) => ({
         queryKey: ["quick-search", term],
-        queryFn: async () => [
-          {
-            id: "p1",
-            name: "Abaya | Sabeeka",
-            name_en: "Abaya | Sabeeka",
-            name_ar: "عباية | سبيكة",
-            category: "abayas",
-            image_url: null,
-            media: null,
-            product_variants: [
-              { id: "v1", selling_price: 23, original_price: 30, stock: 1, stock_main: 1 },
-            ],
-          },
-        ],
+        queryFn: async () => ({
+          match: "all",
+          total: 1,
+          products: [
+            {
+              id: "p1",
+              name: "Abaya | Sabeeka",
+              name_en: "Abaya | Sabeeka",
+              name_ar: "عباية | سبيكة",
+              category: "abayas",
+              image_url: null,
+              media: null,
+              product_variants: [
+                { id: "v1", selling_price: 23, original_price: 30, stock: 1, stock_main: 1 },
+              ],
+            },
+          ],
+        }),
       }),
+      searchCatalogue: () => ({ queryKey: ["catalogue"], queryFn: async () => ({}) }),
     },
   };
 });

@@ -1,3 +1,4 @@
+import { regexFilters } from "@/lib/search-terms";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { catalogKeys } from "./keys";
@@ -81,16 +82,18 @@ export async function countActiveWithoutDescription(brandId: string) {
   return count ?? 0;
 }
 
-/** Up to six products whose English or Arabic name contains the text. A failed read finds none. */
+/** Up to six products whose name holds every word of the text, with or without diacritics. A failed read finds none. */
 export async function searchProducts(brandId: string, text: string) {
-  const term = `%${text}%`;
-  const { data } = await supabase
+  const filters = regexFilters(text, ["name", "name_en", "name_ar"]);
+  if (filters.length === 0) return [];
+  let request = supabase
     .from("products")
     .select("id, name_en, name_ar, base_price, image_url, product_variants(selling_price)")
     .eq("brand_id", brandId)
     .is("product_variants.archived_at", null)
-    .or(`name_en.ilike.${term},name_ar.ilike.${term}`)
-    .limit(6);
+    .is("archived_at", null);
+  for (const filter of filters) request = request.or(filter);
+  const { data } = await request.limit(6);
   return data ?? [];
 }
 

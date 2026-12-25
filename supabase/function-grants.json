@@ -541,6 +541,11 @@
       "authenticated": true,
       "reason": "Read by the product delete guard as the person deleting: answers only for a store the caller can access (can_access_brand), false otherwise"
     },
+    "remove_order_parcel(p_parcel_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Order staff: the function checks the caller (can_access_brand with manage_orders or admin)"
+    },
     "remove_product_variants(p_variant_ids uuid[])": {
       "anon": false,
       "authenticated": true,
@@ -629,7 +634,7 @@
     "rpc_create_return_request(p_brand_id uuid, p_order_id uuid, p_requested_by text, p_reason text, p_reason_details text, p_preferred_compensation text, p_items jsonb, p_pickup_address jsonb, p_images text[])": {
       "anon": true,
       "authenticated": true,
-      "reason": "Signed-in staff: the function checks the caller (can_access_brand, a permission or the session)"
+      "reason": "The order's own customer, its store's staff (manage_orders for one staff record) or the server: the function checks the caller"
     },
     "rpc_evaluate_brand_entitlements(_brand_id uuid)": {
       "anon": false,
@@ -1066,6 +1071,11 @@
       "authenticated": true,
       "reason": "Order staff starting a card refund through Tap: the function checks the caller (can_access_brand with manage_orders, or admin), that the order is cancelled and was paid online by card, and holds the amount as pending so it is never more than was collected; the server then asks Tap and records the answer with the service-role-only finish_order_tap_refund"
     },
+    "record_order_parcel(p_order_id uuid, p_lines jsonb, p_carrier text, p_tracking_number text, p_tracking_url text, p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Order staff: the function checks the caller (can_access_brand with manage_orders or admin) and that no line is sent more than it was ordered"
+    },
     "record_order_refund(p_order_id uuid, p_amount numeric, p_method text, p_reference text, p_note text, p_request_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -1075,6 +1085,11 @@
       "anon": false,
       "authenticated": true,
       "reason": "An admin settling a card refund Tap left unanswered, after checking the Tap dashboard: the function checks the caller is an admin of the refund's store and that the refund is still pending"
+    },
+    "merge_customers(p_keep uuid, p_remove uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Signed-in staff: checks can_access_brand and manage_customers inside, on the store both customers belong to"
     }
   }
 }

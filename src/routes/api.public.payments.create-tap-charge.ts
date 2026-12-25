@@ -1,3 +1,4 @@
+import { phoneParts } from "@/lib/phone";
 import { createFileRoute } from "@tanstack/react-router";
 import { orderChargePlan } from "@/lib/payments/booking-deposit.server";
 import { alreadySettled } from "@/lib/payments/charge-plan";
@@ -180,26 +181,7 @@ export const Route = createFileRoute("/api/public/payments/create-tap-charge")({
           const lastName = nameParts.slice(1).join(" ") || "Customer";
 
           const rawPhone = customerDetails.phone || "";
-          const cleanPhone = rawPhone.replace(/\D/g, "");
-          let countryCode = "973";
-          let number = cleanPhone;
-
-          if (cleanPhone.startsWith("973")) {
-            number = cleanPhone.slice(3);
-          } else if (cleanPhone.startsWith("00973")) {
-            number = cleanPhone.slice(5);
-          } else if (cleanPhone.startsWith("+973")) {
-            number = cleanPhone.slice(4);
-          } else if (cleanPhone.length > 8 && cleanPhone.startsWith("966")) {
-            countryCode = "966";
-            number = cleanPhone.slice(3);
-          } else if (cleanPhone.length > 8 && cleanPhone.startsWith("965")) {
-            countryCode = "965";
-            number = cleanPhone.slice(3);
-          } else if (cleanPhone.length > 8 && cleanPhone.startsWith("971")) {
-            countryCode = "971";
-            number = cleanPhone.slice(3);
-          }
+          const { dial: countryCode, local: number } = phoneParts(rawPhone);
 
           const requestUrl = new URL(request.url);
           const finalRedirectUrl = `${requestUrl.origin}/api/public/payments/tap-redirect?order_id=${encodeURIComponent(orderId)}&brand_id=${encodeURIComponent(brandId)}`;

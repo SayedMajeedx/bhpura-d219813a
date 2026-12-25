@@ -1,3 +1,4 @@
+import { phoneDigits } from "@/lib/phone";
 import { matchesSearch } from "@/lib/search-terms";
 import { isMarketingEligible } from "@/lib/marketing-eligibility";
 import type { CampaignSegment, Customer } from "@/features/campaigns/lib/campaign-shared";
@@ -80,9 +81,9 @@ export function campaignMessage(template: string, customerName: string, business
     .replace(/\{\{business_name\}\}/g, businessName || "");
 }
 
-/** A customer's phone as WhatsApp takes it: digits only. */
+/** A customer's phone as WhatsApp takes it (`phoneDigits`). */
 export function whatsappDigits(phone: string | null | undefined): string {
-  return phone?.replace(/[^\d]/g, "") || "";
+  return phoneDigits(phone);
 }
 
 /** The link that opens a customer's WhatsApp chat with the message typed; null with no phone. */

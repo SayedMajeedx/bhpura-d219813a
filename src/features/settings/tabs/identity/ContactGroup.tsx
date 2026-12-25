@@ -1,3 +1,4 @@
+import { homeCountryOf } from "@/lib/home-country";
 import * as React from "react";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -35,13 +36,18 @@ export function ContactGroup() {
         {/* Phone */}
         <div className="space-y-2">
           <Label htmlFor="phone">{isAr ? "رقم الهاتف الرئيسي" : "Primary Phone"}</Label>
-          <PhoneInput value={bs.phone ?? ""} onChange={(v) => setBs("phone", v)} />
+          <PhoneInput
+            home={homeCountryOf(bs)}
+            value={bs.phone ?? ""}
+            onChange={(v) => setBs("phone", v)}
+          />
         </div>
 
         {/* WhatsApp Number (Single source of truth) */}
         <div className="space-y-2">
           <Label htmlFor="whatsapp_number">{isAr ? "رقم واتساب المعتمد" : "WhatsApp Number"}</Label>
           <PhoneInput
+            home={homeCountryOf(bs)}
             value={bs.whatsapp_number ?? ""}
             onChange={(v) => setBs("whatsapp_number", v)}
           />

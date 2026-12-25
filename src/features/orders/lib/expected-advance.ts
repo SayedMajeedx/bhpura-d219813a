@@ -32,6 +32,9 @@ export type AdvanceOrderSource = {
   advance_paid?: number | string | null;
   payment_status?: string | null;
   status?: string | null;
+  currency?: string | null;
+  /** The store's own country, when the screen knows it (`homeCountryOf`). */
+  home?: string | null;
   order_items?:
     | readonly {
         line_total?: number | string | null;
@@ -90,6 +93,10 @@ export function expectedAdvance(
 
   if (rules) {
     if (!categoryOf && rules.some((rule) => rule.categorySlugs.length > 0)) return null;
+    // A rule about where the order goes needs the store's own country: Bahrain for a store in
+    // dinars, else what the screen says, else nothing rather than a wrong figure.
+    const home = order.home ?? ((order.currency || "BHD") === "BHD" ? "BH" : null);
+    if (!home && rules.some((rule) => rule.destination !== "any")) return null;
     const fulfillment = String(order.fulfillment_method ?? "");
     const lines: AdvanceLine[] = (order.order_items ?? []).map((item) => ({
       amount: Number(item.line_total) || 0,
@@ -107,6 +114,7 @@ export function expectedAdvance(
         lines,
         returning: order.advance_returning === true,
         country: order.destination_country ?? null,
+        home,
       },
       rules,
     );

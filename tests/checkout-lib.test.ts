@@ -31,7 +31,7 @@ const formInput = (overrides: Partial<FormErrorInput> = {}): FormErrorInput => (
   form,
   fulfillment: "delivery",
   acceptedTerms: true,
-  selectedDestination: "BH",
+  selectedCountryCode: "BH",
   method: "cod",
   benefitReceipt: null,
   branches: [],
@@ -85,11 +85,11 @@ describe("checkoutFormError", () => {
       "Please complete the delivery address in Bahrain",
     );
     expect(
-      checkoutFormError(formInput({ selectedDestination: "gcc", form: { ...form, block: "" } })),
+      checkoutFormError(formInput({ selectedCountryCode: "SA", form: { ...form, block: "" } })),
     ).toBeNull();
     expect(
-      checkoutFormError(formInput({ selectedDestination: "gcc", form: { ...form, road: " " } })),
-    ).toBe("Please enter city, district, and street address for international shipping");
+      checkoutFormError(formInput({ selectedCountryCode: "SA", form: { ...form, road: " " } })),
+    ).toBe("Please enter the city, district, and street address");
     expect(
       checkoutFormError(formInput({ fulfillment: "pickup", form: { ...form, block: "" } })),
     ).toBeNull();

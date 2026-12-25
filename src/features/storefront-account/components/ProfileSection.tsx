@@ -1,3 +1,4 @@
+import { homeCountryOf } from "@/lib/home-country";
 import { useEffect, useState } from "react";
 import { SectionSkeleton } from "@/components/ui/section-skeleton";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ export function ProfileSection({
   customer: Customer | null | undefined;
   loadingCustomer: boolean;
 }) {
-  const { session, t } = useStorefront();
+  const { session, settings, t } = useStorefront();
   const [form, setForm] = useState({ name: "", phone: "", email: "" });
   const [saving, setSaving] = useState(false);
   const qc = useQueryClient();
@@ -115,6 +116,8 @@ export function ProfileSection({
             {t("رقم الهاتف", "Phone number")}
           </Label>
           <PhoneInput
+            home={homeCountryOf(settings)}
+            check
             id="account-phone"
             name="phone"
             value={form.phone}

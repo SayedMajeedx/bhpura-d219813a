@@ -1,3 +1,4 @@
+import { phoneDigits } from "@/lib/phone";
 import { orderNumberLabel, orderNumberText, type OrderNumberFormat } from "@/lib/order-number";
 import { lineSize } from "@/lib/made-to-measure";
 
@@ -97,21 +98,21 @@ export function courierStage(order: Pick<CourierOrder, "status" | "fulfillment_s
   return "pick_up" as const;
 }
 
-/** A number a phone can dial and WhatsApp can open: an 8-digit Bahrain number gets 973. */
+/** A number a phone can dial and WhatsApp can open (`phoneDigits`). */
 export function dialablePhone(phone: string | null | undefined): string | null {
-  let digits = text(phone).replace(/\D/g, "");
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  if (digits.length === 8) digits = `973${digits}`;
+  const digits = phoneDigits(text(phone));
   return digits.length >= 8 ? digits : null;
 }
 
-function addressOf(order: CourierOrder): CourierAddress | null {
+export function addressOf(
+  order: Pick<CourierOrder, "shipping_address" | "delivery_address_snapshot">,
+): CourierAddress | null {
   if (order.shipping_address) return order.shipping_address;
   const snapshot = order.delivery_address_snapshot;
   return snapshot && typeof snapshot === "object" ? (snapshot as CourierAddress) : null;
 }
 
-function addressLines(address: CourierAddress | null, lang: Lang): string[] {
+export function addressLines(address: CourierAddress | null, lang: Lang): string[] {
   if (!address) return [];
   const isAr = lang === "ar";
   const part = (ar: string, en: string, value: unknown) =>

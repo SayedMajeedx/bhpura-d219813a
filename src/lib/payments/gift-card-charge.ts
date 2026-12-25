@@ -1,3 +1,5 @@
+import { phoneParts } from "@/lib/phone";
+
 /**
  * A gift card bought online, paid by card through Tap (step four of docs/gift-cards-plan.md):
  * what a charge's answer means for its purchase. The charge route, the redirect and the webhook
@@ -74,17 +76,14 @@ export function tapCustomer(input: {
   id: string;
 }) {
   const parts = input.name.trim().split(/\s+/).filter(Boolean);
-  const digits = input.phone.replace(/\D/g, "").replace(/^00/, "");
-  const country = ["973", "966", "965", "971", "974", "968"].find(
-    (code) => digits.startsWith(code) && digits.length > 8,
-  );
+  const { dial, local } = phoneParts(input.phone);
   return {
     first_name: parts[0] || "Customer",
     last_name: parts.slice(1).join(" ") || "Customer",
     email: input.email || `${input.id.slice(0, 8)}@customer.boutq.com`,
     phone: {
-      country_code: country ?? "973",
-      number: (country ? digits.slice(country.length) : digits) || "33333333",
+      country_code: dial,
+      number: local || "33333333",
     },
   };
 }

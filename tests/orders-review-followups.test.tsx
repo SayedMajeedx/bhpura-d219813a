@@ -7,6 +7,9 @@ import { describe, expect, it, vi } from "vitest";
 // verified receipt reads as a record, the banners count in words, and the margin warning of a
 // promo code looks at the products it is for.
 
+const home = vi.hoisted(() => ({ useHomeCountry: () => "BH" }));
+vi.mock("../src/hooks/use-home-country", () => home);
+vi.mock("@/hooks/use-home-country", () => home);
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));

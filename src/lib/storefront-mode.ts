@@ -1,3 +1,5 @@
+import { phoneDigits } from "@/lib/phone";
+
 export type StorefrontMode = "shop" | "catalog";
 
 export interface StorefrontModeSettings {
@@ -44,34 +46,9 @@ export function shouldShowPrices(settings?: StorefrontModeSettings | null): bool
   return settings?.catalog_show_prices !== false;
 }
 
-/**
- * Normalizes a phone number to standard international digits without leading '+' or '00',
- * automatically prefixing 973 for 8-digit Bahrain local numbers.
- */
+/** A store's or a shopper's WhatsApp number: the one phone rule (`phoneDigits`). */
 export function normalizeWhatsAppDigits(raw?: string | null): string {
-  if (!raw) return "";
-  let digits = raw.replace(/\D/g, "");
-  if (!digits) return "";
-
-  // Strip leading 00 if present (e.g. 00973 -> 973)
-  if (digits.startsWith("00")) {
-    digits = digits.slice(2);
-  }
-
-  // Strip leading 0 from local 9-digit numbers (e.g. 039123456 -> 39123456)
-  if (digits.length === 9 && digits.startsWith("0")) {
-    digits = digits.slice(1);
-  }
-
-  // If Bahrain 8-digit local mobile or landline (starts with 3, 6, 17), prepend 973
-  if (
-    digits.length === 8 &&
-    (digits.startsWith("3") || digits.startsWith("6") || digits.startsWith("17"))
-  ) {
-    digits = `973${digits}`;
-  }
-
-  return digits;
+  return phoneDigits(raw);
 }
 
 /**

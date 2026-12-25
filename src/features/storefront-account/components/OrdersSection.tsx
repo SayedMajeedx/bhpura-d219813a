@@ -1,3 +1,7 @@
+import { OrderAgainButton } from "@/features/storefront-account/components/OrderAgainButton";
+import { orderHandedOver } from "@/features/order-receipt/lib/order-track";
+import { TrackedParcels } from "@/features/order-receipt/components/TrackedParcels";
+import { whatsappMessageUrl } from "@/lib/whatsapp-phone";
 import { useState } from "react";
 import { SectionSkeleton } from "@/components/ui/section-skeleton";
 import { useStorefront, formatPrice } from "@/lib/storefront-context";
@@ -45,7 +49,6 @@ export function OrdersSection({
 
   const contactSupport = (order: OrderRow) => {
     if (!settings.whatsapp_number) return;
-    const digits = settings.whatsapp_number.replace(/\D/g, "");
     const totalText = formatPrice(Number(order.total), order.currency || currency, lang);
     const dateText = new Date(order.order_date).toLocaleDateString(
       isAr ? "ar-BH-u-nu-latn" : "en-BH",
@@ -54,7 +57,7 @@ export function OrdersSection({
     const text = isAr
       ? `مرحباً! لدي استفسار بخصوص الطلب رقم ${orderNumberText(order.invoice_number, settings)} (القيمة إجمالاً: ${totalText}، تاريخ الطلب: ${dateText}). هل يمكنكم مساعدتي؟`
       : `Hello! I have an inquiry regarding my Order ${orderNumberLabel(order.invoice_number, settings)} (Total value: ${totalText}, Date: ${dateText}). Could you please assist me?`;
-    window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, "_blank");
+    window.open(whatsappMessageUrl(settings.whatsapp_number, text), "_blank");
   };
 
   const copyInvoiceLink = async (order: OrderRow) => {
@@ -149,6 +152,17 @@ export function OrdersSection({
               t={t}
             />
 
+            <TrackedParcels
+              parcels={(o.order_parcels ?? []).map((p) => ({
+                number: p.number,
+                carrier: p.carrier,
+                trackingNumber: p.tracking_number,
+                trackingUrl: p.tracking_url,
+              }))}
+              lang={lang}
+              className="mt-4"
+            />
+
             {/* Expander list control */}
             <div className="mt-5 pt-3 border-t border-border-subtle">
               <Button
@@ -206,15 +220,18 @@ export function OrdersSection({
                   {t("رابط الفاتورة", "Invoice Link")}
                 </Button>
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="text-xs h-8 px-3 font-semibold gap-1 text-primary hover:bg-primary/10 border-primary/30"
-                  onClick={() => onRequestReturn?.(o)}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  {t("طلب إرجاع / استبدال", "Return / Exchange")}
-                </Button>
+                <OrderAgainButton order={o} />
+                {onRequestReturn && orderHandedOver(o.status, o.fulfillment_status) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-xs h-8 px-3 font-semibold gap-1 text-primary hover:bg-primary/10 border-primary/30"
+                    onClick={() => onRequestReturn(o)}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {t("طلب إرجاع / استبدال", "Return / Exchange")}
+                  </Button>
+                )}
               </div>
 
               {settings.whatsapp_enabled && settings.whatsapp_number && (

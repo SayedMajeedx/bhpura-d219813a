@@ -575,7 +575,7 @@ describe("a partner's statement", () => {
     const dialog = await openStatement();
     const link = within(dialog).getByRole("link", { name: "Send the summary on WhatsApp" });
     const href = link.getAttribute("href")!;
-    expect(href.startsWith("https://wa.me/33112233?text=")).toBe(true);
+    expect(href.startsWith("https://wa.me/97333112233?text=")).toBe(true);
     const message = decodeURIComponent(href.split("text=")[1]);
     expect(message).toContain("Hello Souq Box, here is your statement from Pura Line.");
     expect(message).toContain("Balance due today");

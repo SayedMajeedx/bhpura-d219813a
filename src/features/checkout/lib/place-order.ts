@@ -1,3 +1,4 @@
+import { countryName, DEFAULT_HOME_COUNTRY } from "@/lib/home-country";
 import { getCountryByCode, type ShippingZone } from "@/lib/shipping";
 import { giftOrderNote } from "@/lib/gift-order-note";
 import { giftRefusal, type GiftOrderPayload } from "@/lib/gift-order";
@@ -43,6 +44,8 @@ export function placeStorefrontOrderArgs({
   idempotencyKey,
   payInFull = false,
   requestedTime = null,
+  marketingConsent = false,
+  home = DEFAULT_HOME_COUNTRY,
 }: {
   brand: Pick<Storefront["brand"], "slug">;
   form: CheckoutForm;
@@ -74,12 +77,18 @@ export function placeStorefrontOrderArgs({
   payInFull?: boolean;
   /** The day (and window) picked by the store's delivery schedule; the database checks it. */
   requestedTime?: { date: string | null; slot: string | null } | null;
+  /** The shopper ticked "keep me updated with offers": kept on their customer record. */
+  marketingConsent?: boolean;
+  /** The store's own country: a delivery there carries no shipping zone. */
+  home?: string;
 }) {
+  const atHome = selectedDestination === home;
   return {
     p_brand_slug: brand.slug,
     p_customer: {
       // A gift order's details, for the store's settings to price and hold (`apply_order_gift`).
       ...(gift ? { gift } : {}),
+      ...(marketingConsent ? { marketing_consent: true } : {}),
       ...(payInFull ? { pay_in_full: true } : {}),
       ...(requestedTime?.date
         ? { requested_date: requestedTime.date, requested_slot: requestedTime.slot ?? null }
@@ -90,12 +99,11 @@ export function placeStorefrontOrderArgs({
       name: form.name,
       phone: form.phone,
       email: customerEmail,
-      label:
-        selectedDestination === "BH"
-          ? form.label
-          : [getCountryByCode(selectedCountryCode)?.name_en || selectedCountryCode, form.label]
-              .filter(Boolean)
-              .join(" - "),
+      label: atHome
+        ? form.label
+        : [getCountryByCode(selectedCountryCode)?.name_en || selectedCountryCode, form.label]
+            .filter(Boolean)
+            .join(" - "),
       region: form.region,
       block: form.block,
       road: form.road,
@@ -103,8 +111,8 @@ export function placeStorefrontOrderArgs({
       flat: form.flat,
       save_to_profile: Boolean(session?.user && saveToProfile),
       // Where it goes: the database works the delivery fee out from these.
-      shipping_zone_id: selectedDestination === "BH" ? null : (selectedZone?.id ?? null),
-      country_code: selectedDestination === "BH" ? "BH" : selectedCountryCode,
+      shipping_zone_id: atHome ? null : (selectedZone?.id ?? null),
+      country_code: atHome ? home : selectedCountryCode,
     },
     p_items: cart.map((c) => ({
       variant_id: c.variant_id && c.variant_id.trim() ? c.variant_id : null,
@@ -134,10 +142,10 @@ export function placeStorefrontOrderArgs({
     p_shipping_fee: shipping,
     p_shipping_zone:
       fulfillment === "delivery"
-        ? selectedDestination === "BH"
+        ? atHome
           ? lang === "ar"
-            ? "البحرين - توصيل محلي"
-            : "Bahrain - Local Delivery"
+            ? `${countryName(home, "ar")} - توصيل محلي`
+            : `${countryName(home, "en")} - Local Delivery`
           : selectedZone
             ? lang === "ar"
               ? `${selectedZone.name_ar} (${getCountryByCode(selectedCountryCode)?.name_ar || selectedCountryCode})`

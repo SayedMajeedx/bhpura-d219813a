@@ -15,6 +15,17 @@ export type OrderRow = {
   total: number;
   currency: string;
   public_invoice_token?: string | null;
+  fulfillment_method?: string | null;
+  created_at?: string;
+  delivered_at?: string | null;
+  completed_at?: string | null;
+  order_parcels?: Array<{
+    id: string;
+    number: number;
+    carrier: string | null;
+    tracking_number: string | null;
+    tracking_url: string | null;
+  }> | null;
   order_items: Array<{
     id: string;
     description: string;

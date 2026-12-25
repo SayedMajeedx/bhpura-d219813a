@@ -797,3 +797,20 @@ describe("the admin's pop-ups (the review of 2026-11-19)", () => {
     expect(countMatches(raw, admin)).toBe(0);
   });
 });
+
+describe("the order page's view mode", () => {
+  it("locks the editor's fields, never the steps that follow an order", () => {
+    // The refund, the failed delivery, the payment link, the customer's message and the parcels
+    // were drawn inside the disabled fieldset: greyed out until "Edit order" (2026-12-25).
+    const page = fs.readFileSync(
+      path.join(process.cwd(), "src/routes/_authenticated/admin.b.$slug.orders.$id.tsx"),
+      "utf8",
+    );
+    for (const card of ["<OrderFollowUpCards", "<OrderWorkshopCards"]) {
+      const before = page.slice(0, page.indexOf(card));
+      expect(before.match(/<fieldset\b/g)?.length, card).toBe(
+        before.match(/<\/fieldset>/g)?.length,
+      );
+    }
+  });
+});

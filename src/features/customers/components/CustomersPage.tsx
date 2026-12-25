@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-terms";
+import { matchesPhone, matchesSearch } from "@/lib/search-terms";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,7 +12,7 @@ import {
   CustomerSortField,
   CustomerValueStrip,
 } from "@/features/customers/components/CustomerValueStrip";
-import { useEffect, useState, useMemo, useDeferredValue } from "react";
+import { useCallback, useEffect, useState, useMemo, useDeferredValue } from "react";
 import { businessSettingsQueries } from "@/lib/data/business-settings";
 import { useOpenSession } from "@/hooks/use-open-session";
 import { Users, Download } from "lucide-react";
@@ -22,7 +22,12 @@ import { useRealtimeInvalidate } from "@/hooks/use-realtime-invalidate";
 import { buildCustomerCrmStats } from "@/lib/commerce-metrics";
 import { getNavFilterContext, saveNavFilterContext } from "@/lib/os-productivity";
 import { queryKeys } from "@/lib/query-keys";
-import { customersKeys, customersQueries, invalidateCustomers } from "@/lib/data/customers";
+import {
+  customersKeys,
+  customersQueries,
+  invalidateCustomers,
+  type CustomerRow,
+} from "@/lib/data/customers";
 import { ordersQueries } from "@/lib/data/orders";
 
 import { CustomersCommandHeader } from "@/components/customers/CustomersCommandHeader";
@@ -42,9 +47,12 @@ import { CustomersEmptyState } from "@/features/customers/components/CustomersEm
 import { useCustomerDeletion } from "@/features/customers/hooks/use-customer-deletion";
 import type { Customer, Address } from "@/features/customers/lib/customers-shared";
 import { CustomerImporterModal } from "@/features/customers/components/CustomerImporterModal";
+import { DuplicateCustomers } from "@/features/customers/components/DuplicateCustomers";
 import { CustomerDialog } from "@/features/customers/components/CustomerDialog";
 import { AppConfirm } from "@/components/ui/app-confirm";
 import { arNounOblique, countOf } from "@/lib/arabic-count";
+
+const NO_CUSTOMERS: CustomerRow[] = [];
 
 /** The customers list. `slug` is the store in the address (the route passes it). */
 export function CustomersPage({ slug }: { slug: string }) {
@@ -134,6 +142,11 @@ export function CustomersPage({ slug }: { slug: string }) {
   const [sort, setSort] = useState<CustomerSort>("recent");
   const summary = useMemo(() => valueSummary(customerCrmStats), [customerCrmStats]);
 
+  const ordersOf = useCallback(
+    (id: string) => customerCrmStats.get(id)?.totalOrders ?? 0,
+    [customerCrmStats],
+  );
+
   const deferredSearch = useDeferredValue(search);
   const normalizedSearch = deferredSearch.trim().toLowerCase();
   const matchingCustomers = (data ?? []).filter((customer) => {
@@ -143,6 +156,7 @@ export function CustomersPage({ slug }: { slug: string }) {
 
     const found =
       !normalizedSearch ||
+      matchesPhone(customer.phone, normalizedSearch) ||
       [customer.name, customer.phone, customer.email].some((value) =>
         matchesSearch(String(value ?? ""), normalizedSearch),
       );
@@ -228,6 +242,13 @@ export function CustomersPage({ slug }: { slug: string }) {
       {/* What the customers are worth: the average buyer, how many come back, and how much of
           the spend the top tenth makes. */}
       <CustomerValueStrip summary={summary} currency={currency} isAr={isAr} />
+
+      <DuplicateCustomers
+        brandId={brandId}
+        customers={data ?? NO_CUSTOMERS}
+        ordersOf={ordersOf}
+        isAr={isAr}
+      />
 
       {/* 2. CRM Segment Scope Switcher */}
       <CustomersScopeSwitcher

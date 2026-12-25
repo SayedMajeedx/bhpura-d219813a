@@ -1,3 +1,4 @@
+import { homeCountryOf } from "@/lib/home-country";
 import type { Brand, PublicSettings } from "@/lib/storefront-context";
 import { resolveBannerSize } from "@/lib/banner-size";
 import { DEFAULT_HERO_MOBILE } from "@/lib/hero-media";
@@ -285,6 +286,8 @@ export function publicSettingsFromPageData(brand: Brand, pageData: PageData): Pu
     // How order numbers are written (order-number.ts): a prefix and a least number of digits.
     order_number_prefix: s?.order_number_prefix ?? null,
     order_number_digits: s?.order_number_digits ?? null,
+    // The store's own country (home-country.ts): what is local, and a phone's code.
+    store_country: homeCountryOf(s),
     quick_view_enabled: s?.quick_view_enabled ?? true,
     pdp_image_zoom: s?.pdp_image_zoom ?? true,
     category_filters_enabled: s?.category_filters_enabled ?? true,

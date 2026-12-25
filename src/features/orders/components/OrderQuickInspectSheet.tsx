@@ -1,3 +1,4 @@
+import { whatsappChatUrl } from "@/lib/whatsapp-phone";
 import { westernNumeralLocale } from "@/lib/format";
 import type React from "react";
 import { Link } from "@tanstack/react-router";
@@ -17,11 +18,7 @@ export function CustomerContactActions({ customer, lang }: { customer: any; lang
   if (!customer?.phone) return null;
   const rawPhone = String(customer.phone);
   const cleanPhone = rawPhone.replace(/[^0-9+]/g, "");
-  const waPhone = cleanPhone.startsWith("+")
-    ? cleanPhone.replace("+", "")
-    : cleanPhone.length === 8
-      ? `973${cleanPhone}`
-      : cleanPhone;
+  const chat = whatsappChatUrl(rawPhone);
 
   return (
     <div className="flex items-center gap-1.5 mt-1.5">
@@ -34,7 +31,7 @@ export function CustomerContactActions({ customer, lang }: { customer: any; lang
         {lang === "ar" ? "اتصال" : "Call"}
       </a>
       <a
-        href={`https://wa.me/${waPhone}`}
+        href={chat ?? undefined}
         target="_blank"
         rel="noopener noreferrer"
         onClick={(e) => e.stopPropagation()}

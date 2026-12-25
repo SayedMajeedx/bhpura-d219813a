@@ -32,6 +32,7 @@ export const storefrontKeys = {
   trending: (slug: string, limit: number) =>
     [...storefrontKeys.all(slug), "trending", limit] as const,
 
+  searchCatalogue: (slug: string) => [...storefrontKeys.all(slug), "search-catalogue"] as const,
   search: (slug: string, term: string) => [...storefrontKeys.all(slug), "search", term] as const,
   quickSearch: (slug: string, term: string, limit: number) =>
     [...storefrontKeys.all(slug), "quick-search", term, limit] as const,

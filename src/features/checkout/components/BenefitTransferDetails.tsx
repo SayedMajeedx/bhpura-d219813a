@@ -15,21 +15,25 @@ export function BenefitTransferDetails({
   settings,
   receipt,
   setReceipt,
+  action,
   t,
 }: {
   brand: Pick<Storefront["brand"], "slug">;
   settings: { benefit_qr_url?: string | null; benefit_account_number?: string | null };
   receipt: File | null;
   setReceipt: (file: File | null) => void;
+  /** What to do after the transfer; confirming the order when not given. */
+  action?: string;
   t: Storefront["t"];
 }) {
   return (
     <div className="mt-3 p-4 border rounded-lg bg-muted/40 text-center">
       <p className="text-sm mb-3">
         {t(
-          "امسح رمز الاستجابة السريعة أدناه لإتمام الدفع عن طريق البنفت، ثم اضغط تأكيد الطلب.",
-          "Scan the QR code below to complete payment via Benefit, then confirm your order.",
-        )}
+          "امسح رمز الاستجابة السريعة أدناه لإتمام الدفع عن طريق البنفت،",
+          "Scan the QR code below to complete payment via Benefit,",
+        )}{" "}
+        {action ?? t("ثم اضغط تأكيد الطلب.", "then confirm your order.")}
       </p>
       {settings.benefit_qr_url ? (
         <div className="space-y-3">
@@ -135,7 +139,7 @@ export function BenefitTransferDetails({
               <span>
                 {t("اسحب الصورة هنا أو اضغط للاختيار", "Drop the image here or tap to choose")}
               </span>
-              <span className="mt-1 text-xs text-muted-foreground">JPG, PNG, WebP · 8 MB</span>
+              <span className="mt-1 text-xs text-muted-foreground">JPG, PNG, WebP · 5 MB</span>
             </>
           )}
         </label>

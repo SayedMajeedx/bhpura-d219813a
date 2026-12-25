@@ -1,3 +1,4 @@
+import type { Parcel } from "@/features/orders/lib/parcels";
 import type { NamedOrderLine } from "@/lib/order-line-name";
 import { orderNumberQuery, type OrderNumberFormat } from "@/lib/order-number";
 
@@ -25,6 +26,9 @@ export type ReceiptField = {
 };
 
 export type ReceiptLine = NamedOrderLine & {
+  /** The line's id, for a return asked for from the tracking page. */
+  id?: string;
+  unit_price?: number;
   quantity: number;
   line_total: number;
   /** "custom" for a piece being made for the shopper. */
@@ -55,7 +59,27 @@ export type OrderReceipt = {
   /** The days the store says a piece of this order takes, when it counts in days. */
   estimateDays: number | null;
   lines: ReceiptLine[];
+  /** What left the store, with a number to follow (the tracking page). */
+  parcels?: ReceiptParcel[];
+  /** A return can be asked for from the tracking page; null when the store takes none. */
+  returns?: ReceiptReturns | null;
 };
+
+/** A parcel as its customer sees it: never what is inside, which the order already lists. */
+export type ReceiptParcel = Pick<
+  Parcel,
+  "number" | "carrier" | "trackingNumber" | "trackingUrl" | "createdAt"
+>;
+
+/** The day the return window counts from, and what was already asked for. */
+export type ReceiptReturns = { handedOverAt: string; days: number; asked: number };
+
+/** Whether a return can still be asked for: handed over, and within the store's own days. */
+export function returnOpen(returns: ReceiptReturns | null | undefined, now: number): boolean {
+  if (!returns) return false;
+  const days = Math.floor((now - new Date(returns.handedOverAt).getTime()) / 86_400_000);
+  return Number.isFinite(days) && days <= returns.days;
+}
 
 /** Whether an order holds a piece being made for the shopper. */
 export function receiptTailored(receipt: Pick<OrderReceipt, "lines">): boolean {

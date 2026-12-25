@@ -251,28 +251,55 @@ describe("fetchCategoryProducts", () => {
 });
 
 describe("the searches", () => {
-  it("look for every word on its own, in any of its Arabic spellings, and say how many they want", async () => {
+  const catalogue = {
+    products: [
+      { id: "p1", name: "عباية | غُصن", name_ar: null, name_en: "Ghusn", category: "abayas" },
+      { id: "p2", name: "فستان", name_ar: null, name_en: "Dress", category: "dresses" },
+    ].map((p) => ({ ...p, fabric_type: null, occasion: null, product_variants: [] })),
+    categories: [{ slug: "abayas", name_ar: "عبايات", name_en: "Abayas" }],
+  };
+
+  it("read the store's catalogue once and ask for the pieces found, by id", async () => {
+    respond = (request) => ({
+      data: filterValue(request, "in", "id") ? [{ id: "p1" }] : [],
+      error: null,
+    });
+    const found = await fetchStorefrontSearch("b1", "عبايه غصن", catalogue);
+    expect(found).toEqual({ products: [{ id: "p1" }], match: "all" });
+    expect(requests).toHaveLength(1);
+    expect(filterValue(requests[0], "in", "id")).toEqual(["p1"]);
+    expect(filterValue(requests[0], "eq", "brand_id")).toBe("b1");
+    expect(filterValue(requests[0], "eq", "is_active")).toBe(true);
+
     requests.length = 0;
-    await fetchStorefrontSearch("b1", "عبايه سوداء");
+    expect(await fetchQuickSearch("b1", "abayas", 6, catalogue)).toEqual({
+      products: [{ id: "p1" }],
+      match: "all",
+      total: 1,
+    });
+  });
+
+  it("look in the descriptions when no piece has every word, then give the closest", async () => {
+    respond = (request) => ({
+      data: filterValue(request, "in", "id") ? [{ id: "p1" }] : [],
+      error: null,
+    });
+    const found = await fetchStorefrontSearch("b1", "غصن مطرز", catalogue);
+    expect(found).toEqual({ products: [{ id: "p1" }], match: "closest" });
     const ors = requests[0].filters.filter(([kind]) => kind === "or").map(([, value]) => value);
     expect(ors).toHaveLength(2);
-    expect(ors[0]).toContain("name_ar.ilike.%عب_ي_%");
-    expect(ors[1]).toContain("description_en.ilike.%سود_ء%");
+    expect(ors[0]).toContain("description_ar.imatch.");
     expect(requests[0].filters).toContainEqual(["limit", FULL_SEARCH_LIMIT]);
 
     requests.length = 0;
-    await fetchQuickSearch("b1", "Black abaya", 6);
-    const quick = requests[0].filters.filter(([kind]) => kind === "or").map(([, value]) => value);
-    expect(quick).toEqual([
-      "name.ilike.%black%,name_ar.ilike.%black%,name_en.ilike.%black%",
-      "name.ilike.%abaya%,name_ar.ilike.%abaya%,name_en.ilike.%abaya%",
-    ]);
+    respond = () => ({ data: [{ id: "p2" }], error: null });
+    expect((await fetchStorefrontSearch("b1", "غصن مطرز", catalogue)).match).toBe("all");
+    expect(requests).toHaveLength(1);
   });
 
   it("ask nothing for a search with nothing to look for", async () => {
-    requests.length = 0;
-    expect(await fetchStorefrontSearch("b1", " ,() ")).toEqual([]);
-    expect(await fetchQuickSearch("b1", "a", 6)).toEqual([]);
+    expect(await fetchStorefrontSearch("b1", " ,() ")).toEqual({ products: [], match: "all" });
+    expect((await fetchQuickSearch("b1", "a", 6)).products).toEqual([]);
     expect(requests).toHaveLength(0);
   });
 });

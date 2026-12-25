@@ -35,7 +35,7 @@ describe("the WhatsApp button in an embedded preview (#35)", () => {
   it("hydrates the server's HTML without a mismatch, then hides itself", async () => {
     // The server renders the button (it has no window to look at).
     const html = renderToString(<WhatsAppFab />);
-    expect(html).toContain("wa.me/39990016");
+    expect(html).toContain("wa.me/97339990016");
 
     // The preview loads the storefront with ?preview=1.
     window.history.replaceState(null, "", "/pura?preview=1");

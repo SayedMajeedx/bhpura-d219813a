@@ -1,5 +1,8 @@
+import { useBrand } from "@/lib/brand-context";
+import { useAdminStoreProfile } from "@/hooks/use-store-profile";
+import { usePrintOrders } from "@/features/orders/hooks/use-print-orders";
 import { Button } from "@/components/ui/button";
-import { Trash2, Truck, Package, CheckSquare, Square } from "lucide-react";
+import { Printer, Trash2, Truck, Package, CheckSquare, Square } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
@@ -48,6 +51,11 @@ export function OrderBatchActionsBar({
     sortedOrders
       .filter((order) => selectedOrderIds.has(order.id))
       .every((order) => String(order.fulfillment_method ?? "").toLowerCase() === "appointment");
+  const isAr = lang === "ar";
+  const printOrders = usePrintOrders(isAr ? "ar" : "en");
+  const { profile } = useAdminStoreProfile(useBrand().id);
+  // Printed in the list's own order, so the papers match what is on screen.
+  const chosenInOrder = sortedOrders.filter((o) => selectedOrderIds.has(o.id)).map((o) => o.id);
   return (
     <div
       className={cn(
@@ -146,6 +154,38 @@ export function OrderBatchActionsBar({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {!appointmentsOnly && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 text-xs font-semibold"
+                  >
+                    <Printer className="h-3.5 w-3.5 text-primary" />
+                    {isAr ? "طباعة معاً" : "Print together"}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem
+                    className="cursor-pointer text-xs"
+                    onClick={() => void printOrders("delivery_notes", chosenInOrder)}
+                  >
+                    {isAr ? "أذون التسليم" : "Delivery notes"}
+                  </DropdownMenuItem>
+                  {profile.modules.made_to_order && (
+                    <DropdownMenuItem
+                      className="cursor-pointer text-xs"
+                      onClick={() => void printOrders("job_sheets", chosenInOrder)}
+                    >
+                      {isAr ? "أوامر التشغيل" : "Job sheets"}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
 
             {/* Batch Assign Courier Dropdown */}
             {(couriersQ.data?.length ?? 0) > 0 && !appointmentsOnly && (

@@ -5,7 +5,7 @@ import type {
   ReturnItemCondition,
   CompensationMethod,
 } from "./returns.types";
-import { arNoun } from "@/lib/arabic-count";
+import { arNoun, countOf } from "@/lib/arabic-count";
 
 export interface CalculateReturnFinancialsParams {
   items: Array<{
@@ -82,19 +82,25 @@ export function calculateReturnFinancials({
 export function checkOrderReturnEligibility(
   order: {
     created_at: string;
+    /** The day it reached the customer: the store's days count from it, as the database counts. */
+    delivered_at?: string | null;
+    completed_at?: string | null;
     status: string;
     discount?: number;
   },
   policy?: BrandReturnPolicy | null,
+  isAr = true,
 ): { eligible: boolean; reason?: string; daysSinceOrder?: number } {
   if (!["confirmed", "paid", "shipped", "delivered", "completed"].includes(order.status)) {
     return {
       eligible: false,
-      reason: "الطلب غير مكتمل أو ملغي ولا يمكن تقديم طلب إرجاع له",
+      reason: isAr
+        ? "الطلب غير مكتمل أو ملغي ولا يمكن تقديم طلب إرجاع له"
+        : "The order is not complete or was cancelled, so it cannot be returned",
     };
   }
 
-  const orderDate = new Date(order.created_at);
+  const orderDate = new Date(order.delivered_at ?? order.completed_at ?? order.created_at);
   const now = new Date();
   const diffDays = Math.floor((now.getTime() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
 
@@ -103,7 +109,9 @@ export function checkOrderReturnEligibility(
       return {
         eligible: false,
         daysSinceOrder: diffDays,
-        reason: `تجاوز الطلب فترة الإرجاع المسموحة (${arNoun(policy.return_window_days, "day")})`,
+        reason: isAr
+          ? `تجاوز الطلب فترة الإرجاع المسموحة (${arNoun(policy.return_window_days, "day")})`
+          : `The return window has passed (${countOf(policy.return_window_days, "day", "en")})`,
       };
     }
 
@@ -111,7 +119,9 @@ export function checkOrderReturnEligibility(
       return {
         eligible: false,
         daysSinceOrder: diffDays,
-        reason: "المنتجات المخفضة غير مؤهلة للإرجاع وفقاً لسياسة المتجر",
+        reason: isAr
+          ? "المنتجات المخفضة غير مؤهلة للإرجاع وفقاً لسياسة المتجر"
+          : "The store does not take back discounted items",
       };
     }
   }

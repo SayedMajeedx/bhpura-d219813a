@@ -37,6 +37,7 @@ const PRIVATE_PAGES = new Set([
   "auth-confirmed",
   "gift",
   "gift-card",
+  "pay",
   "thank-you",
   "track-order",
   "wishlist",

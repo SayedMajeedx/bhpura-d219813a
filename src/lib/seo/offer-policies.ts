@@ -1,5 +1,5 @@
 import { calculateShippingFee, type ShippingZone } from "@/lib/shipping";
-import { ADVANCE_HOME_COUNTRY } from "@/lib/payments/advance-rules";
+import { homeCountryOf } from "@/lib/home-country";
 import { storefrontCanonical } from "@/lib/seo/canonical";
 
 /**
@@ -17,6 +17,7 @@ export type DeliverySettings = {
   delivery_enabled?: boolean | null;
   delivery_fee?: number | string | null;
   currency?: string | null;
+  store_country?: string | null;
   shipping_zones?: ShippingZone[] | null;
 };
 
@@ -37,7 +38,7 @@ const zoneCountries = (zone: ShippingZone) =>
 /** Every country the store delivers to: its own, then each shipping zone's. */
 export function deliveryCountries(settings: DeliverySettings | null | undefined): string[] {
   if (settings?.delivery_enabled === false) return [];
-  const all = [ADVANCE_HOME_COUNTRY, ...(settings?.shipping_zones ?? []).flatMap(zoneCountries)];
+  const all = [homeCountryOf(settings), ...(settings?.shipping_zones ?? []).flatMap(zoneCountries)];
   return [...new Set(all)];
 }
 
@@ -54,16 +55,17 @@ const money = (value: number, currency: string) => ({
 export function shippingDetailsFor(settings: DeliverySettings | null | undefined) {
   if (!settings || settings.delivery_enabled === false) return null;
   const currency = (settings.currency || "BHD").toUpperCase();
+  const home = homeCountryOf(settings);
   const local = Math.max(0, Number(settings.delivery_fee ?? 0) || 0);
   const details: Array<Record<string, unknown>> = [
     {
       "@type": "OfferShippingDetails",
       shippingRate: money(local, currency),
-      shippingDestination: { "@type": "DefinedRegion", addressCountry: ADVANCE_HOME_COUNTRY },
+      shippingDestination: { "@type": "DefinedRegion", addressCountry: home },
     },
   ];
   for (const zone of settings.shipping_zones ?? []) {
-    const countries = zoneCountries(zone).filter((code) => code !== ADVANCE_HOME_COUNTRY);
+    const countries = zoneCountries(zone).filter((code) => code !== home);
     if (countries.length === 0) continue;
     details.push({
       "@type": "OfferShippingDetails",
@@ -113,7 +115,7 @@ export function returnPolicyFor({
   );
   return {
     "@type": "MerchantReturnPolicy",
-    applicableCountry: countries.length > 0 ? countries : [ADVANCE_HOME_COUNTRY],
+    applicableCountry: countries.length > 0 ? countries : [homeCountryOf(settings)],
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     merchantReturnDays: days,
     ...(policy.customer_shipping_fee_borne_by === "store"

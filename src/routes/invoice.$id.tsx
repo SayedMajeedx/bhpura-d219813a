@@ -8,6 +8,7 @@ import { giftCardShare, withGiftCard } from "@/lib/payment-method";
 import {
   displayPhone,
   invoiceDate,
+  invoiceLanguage,
   invoicePayment,
   invoicePdfMethod,
   invoicePrintCss,
@@ -140,7 +141,7 @@ function PublicInvoice() {
     bookingDepositPercent,
     bookingPolicy,
   } = Route.useLoaderData() as any;
-  const [lang, setLang] = useState<"en" | "ar">("en");
+  const [lang, setLang] = useState<"en" | "ar">(() => invoiceLanguage(order.language));
   const [copied, setCopied] = useState(false);
   const L = LABELS[lang];
   const isRTL = lang === "ar";

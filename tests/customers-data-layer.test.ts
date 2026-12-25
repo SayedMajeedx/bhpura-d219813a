@@ -1,3 +1,4 @@
+import { phoneRegex, wordRegex } from "../src/lib/search-terms";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 
@@ -276,9 +277,12 @@ describe("pickers, campaigns, export and search", () => {
     await customers.searchCustomers("b1", "sara");
     expect(filters(requests[0], "eq")).toEqual([["brand_id", "b1"]]);
     expect(filters(requests[0], "or")).toEqual([
-      ["name.ilike.%sara%,phone.ilike.%sara%,email.ilike.%sara%"],
+      [`name.imatch."${wordRegex("sara")}",email.imatch."${wordRegex("sara")}"`],
     ]);
     expect(filters(requests[0], "limit")).toEqual([[6]]);
+    // A number is a phone, found with the country's code or without it.
+    await customers.searchCustomers("b1", "+973 3995 5508");
+    expect(filters(requests[1], "or")).toEqual([[`phone.imatch."${phoneRegex("39955508")}"`]]);
     respond = () => ({ data: null, error: denied });
     expect(await customers.searchCustomers("b1", "sara")).toEqual([]);
   });
@@ -286,7 +290,9 @@ describe("pickers, campaigns, export and search", () => {
   it("search with a picker's limit, keeping commas and brackets out of the filter (bug #18)", async () => {
     await customers.searchCustomers("b1", "al (bh), x", 20);
     expect(filters(requests[0], "or")).toEqual([
-      ["name.ilike.%al  bh   x%,phone.ilike.%al  bh   x%,email.ilike.%al  bh   x%"],
+      ...["al", "bh", "x"].map((word) => [
+        `name.imatch."${wordRegex(word)}",email.imatch."${wordRegex(word)}"`,
+      ]),
     ]);
     expect(filters(requests[0], "limit")).toEqual([[20]]);
     const options = customers.customersQueries.search("b1", "  ", 20);

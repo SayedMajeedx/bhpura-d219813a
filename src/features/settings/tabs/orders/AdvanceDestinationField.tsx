@@ -1,8 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ADVANCE_HOME_COUNTRY } from "@/lib/payments/advance-rules";
+import { countryName, homeCountryOf } from "@/lib/home-country";
+import { useBrandSettingsFormContext } from "@/features/settings/use-brand-settings-form";
 import type { AdvanceRuleForm } from "@/lib/payments/advance-rule-form";
-import { COUNTRIES_DATABASE, getCountryByCode } from "@/lib/shipping";
+import { COUNTRIES_DATABASE } from "@/lib/shipping";
 
 const chip = (on: boolean) =>
   cn("border border-border", on && "border-primary bg-primary/10 text-foreground");
@@ -20,14 +21,14 @@ export function AdvanceDestinationField({
   isAr: boolean;
   onChange: (next: Partial<AdvanceRuleForm>) => void;
 }) {
-  const home = getCountryByCode(ADVANCE_HOME_COUNTRY);
-  const homeName = (isAr ? home?.name_ar : home?.name_en) ?? ADVANCE_HOME_COUNTRY;
+  const home = homeCountryOf(useBrandSettingsFormContext().form.bs);
+  const homeName = countryName(home, isAr ? "ar" : "en");
   const choices: Array<[AdvanceRuleForm["destination"], string]> = [
     ["any", isAr ? "الكل" : "Anywhere"],
     ["local", isAr ? `داخل ${homeName}` : `Inside ${homeName}`],
     ["abroad", isAr ? "للخارج" : "Abroad"],
   ];
-  const abroad = COUNTRIES_DATABASE.filter((country) => country.code !== ADVANCE_HOME_COUNTRY);
+  const abroad = COUNTRIES_DATABASE.filter((country) => country.code !== home);
 
   return (
     <div className="space-y-1.5">

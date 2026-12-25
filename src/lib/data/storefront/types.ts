@@ -1,3 +1,5 @@
+import type { SearchCategory, SearchMatch, SearchProduct } from "@/lib/product-search";
+
 /**
  * Row shapes returned by the storefront catalog queries in this folder.
  * Each type matches a select constant in `selects.ts`; change them together.
@@ -186,8 +188,24 @@ export type RecommendationProduct = {
   }>;
 };
 
-/** Result row for the instant search boxes (header search and search overlay). */
+/** The store's catalogue as its search reads it (`src/lib/product-search.ts`). */
+export type SearchCatalogue = {
+  products: SearchProduct[];
+  categories: SearchCategory[];
+};
+
+/** The search page's answer: `closest` when no piece had every word of the search. */
+export type StorefrontSearchResult = { products: ProductRow[]; match: SearchMatch };
+
+/** The instant search's answer: its first pieces, and how many the search page would list. */
 export type QuickSearchResult = {
+  products: QuickSearchProduct[];
+  match: SearchMatch;
+  total: number;
+};
+
+/** One piece of the instant search (header search and search overlay). */
+export type QuickSearchProduct = {
   id: string;
   name: string;
   name_ar: string | null;

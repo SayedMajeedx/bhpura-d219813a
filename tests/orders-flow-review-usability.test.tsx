@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 // waited on the team says so, the discount says what it is made of, "Edit fees & discounts" is one
 // tap from view mode, and the Discounts page shows its two kinds one at a time.
 
+const home = vi.hoisted(() => ({ useHomeCountry: () => "BH" }));
+vi.mock("../src/hooks/use-home-country", () => home);
+vi.mock("@/hooks/use-home-country", () => home);
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));

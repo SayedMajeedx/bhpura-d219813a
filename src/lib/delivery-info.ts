@@ -1,3 +1,4 @@
+import { countryName, homeCountryOf } from "@/lib/home-country";
 import {
   deliveryEstimateLines,
   readyEstimate,
@@ -30,6 +31,8 @@ import {
 type Lang = "ar" | "en";
 
 export type DeliveryInfoSettings = EstimateSettings & {
+  /** The store's own country (`homeCountryOf`). */
+  store_country?: string | null;
   delivery_enabled?: boolean | null;
   pickup_enabled?: boolean | null;
   delivery_estimate_enabled?: boolean | null;
@@ -82,7 +85,7 @@ const clean = (text: string | null | undefined) => text?.trim() || null;
 const WORDS = {
   ar: {
     time: "مدة التوصيل",
-    home: "التوصيل داخل البحرين",
+    home: (country: string) => `التوصيل داخل ${country}`,
     free: "مجاناً",
     pickup: "الاستلام من المتجر",
     pickupText: "متاح، بدون رسوم",
@@ -90,7 +93,7 @@ const WORDS = {
   },
   en: {
     time: "Delivery time",
-    home: "Delivery within Bahrain",
+    home: (country: string) => `Delivery within ${country}`,
     free: "Free",
     pickup: "Pickup from the store",
     pickupText: "Available, no charge",
@@ -173,7 +176,7 @@ export function deliveryInfo({
     facts.push({
       id: "delivery_fee",
       key: "delivery_fee",
-      label: words.home,
+      label: words.home(countryName(homeCountryOf(s), lang)),
       text: fee > 0 ? formatMoney(fee) : words.free,
     });
 

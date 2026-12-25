@@ -1,7 +1,9 @@
+import { TrackedReturn } from "@/features/order-receipt/components/TrackedReturn";
+import { TrackedParcels } from "@/features/order-receipt/components/TrackedParcels";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { PackageSearch } from "lucide-react";
-import { useStorefront } from "@/lib/storefront-context";
+import { useStorefront, useStoreModules } from "@/lib/storefront-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,10 +27,11 @@ import { statusMeta } from "@/features/storefront-account/lib/account-shared";
  * see an order again, and "where is my order?" was a message to the store.
  */
 export const Route = createFileRoute("/$slug/track-order")({
-  validateSearch: (search: Record<string, unknown>): { number?: string } =>
-    typeof search.number === "string" && search.number.length <= 32
-      ? { number: search.number }
-      : {},
+  // "?number=1042" reaches here as a number.
+  validateSearch: (search: Record<string, unknown>): { number?: string } => {
+    const number = String(search.number ?? "");
+    return number && number.length <= 32 ? { number } : {};
+  },
   head: () => ({ meta: [{ name: "robots", content: "noindex" }] }),
   component: TrackOrderPage,
 });
@@ -36,11 +39,14 @@ export const Route = createFileRoute("/$slug/track-order")({
 function TrackOrderPage() {
   const { brand, lang, settings, t } = useStorefront();
   const { vocabulary } = useVocabulary();
+  const modules = useStoreModules();
   const search = Route.useSearch();
   const [number, setNumber] = useState(search.number ?? "");
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TrackResult | null>(null);
+  // What the shown order was opened with: the fields can be typed in again meanwhile.
+  const [opened, setOpened] = useState({ number: "", phone: "" });
   const isAr = lang === "ar";
 
   const submit = async (event: FormEvent) => {
@@ -49,6 +55,7 @@ function TrackOrderPage() {
     setBusy(true);
     try {
       setResult(await trackOrder({ data: { slug: brand.slug, number, phone } }));
+      setOpened({ number, phone });
     } catch {
       setResult({ found: false, limited: false });
     } finally {
@@ -168,6 +175,7 @@ function TrackOrderPage() {
             isAr={isAr}
             t={t}
           />
+          <TrackedParcels parcels={receipt.parcels ?? []} lang={lang} />
           <OrderReceiptCard
             receipt={receipt}
             lang={lang}
@@ -176,6 +184,9 @@ function TrackOrderPage() {
             askUrl={ask?.url}
             askLabel={ask?.label}
           />
+          {modules.returns !== false && (
+            <TrackedReturn receipt={receipt} store={brand} opened={opened} lang={lang} />
+          )}
         </div>
       )}
     </div>

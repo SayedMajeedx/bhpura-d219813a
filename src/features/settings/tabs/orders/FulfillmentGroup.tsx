@@ -1,3 +1,4 @@
+import { countryName, homeCountryOf } from "@/lib/home-country";
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useBrandSettingsFormContext } from "@/features/settings/use-brand-settings-form";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import {
   type ShippingZone,
   COUNTRIES_DATABASE,
-  GCC_NON_BH_CODES,
+  GCC_CODES,
   ARAB_CODES,
   getCountryByCode,
   getShippingPricingDescription,
@@ -22,6 +23,7 @@ import { DeliveryScheduleCard } from "@/features/settings/tabs/orders/DeliverySc
 import { OpeningHoursCard } from "@/features/settings/tabs/orders/OpeningHoursCard";
 import { AlterationsSettingCard } from "@/features/settings/tabs/orders/AlterationsSettingCard";
 import { GiftOrdersSettingCard } from "@/features/settings/tabs/orders/GiftOrdersSettingCard";
+import { HomeCountryField } from "@/features/settings/tabs/orders/HomeCountryField";
 import { MadeToOrderEstimateField } from "@/features/settings/tabs/orders/MadeToOrderEstimateField";
 import type { DeliveryInfoSettings } from "@/lib/delivery-info";
 
@@ -31,6 +33,7 @@ export function FulfillmentGroup({ madeToOrder = false }: { madeToOrder?: boolea
   const isAr = lang === "ar";
   const { form, setBs } = useBrandSettingsFormContext();
   const bs = form.bs;
+  const home = homeCountryOf(bs);
 
   const rawZones = bs.shipping_zones;
   const zones: ShippingZone[] = Array.isArray(rawZones)
@@ -81,7 +84,7 @@ export function FulfillmentGroup({ madeToOrder = false }: { madeToOrder?: boolea
     setIsAddZoneOpen(true);
     setNewZone((prev) => ({
       ...prev,
-      countries: GCC_NON_BH_CODES,
+      countries: GCC_CODES.filter((code) => code !== home),
       name_ar: prev.name_ar || "دول الخليج العربي",
       name_en: prev.name_en || "GCC Countries",
       fee: prev.fee !== "" ? prev.fee : "5",
@@ -216,32 +219,39 @@ export function FulfillmentGroup({ madeToOrder = false }: { madeToOrder?: boolea
           </div>
         </div>
 
-        {/* Default Bahrain Domestic Delivery */}
+        {/* Delivery inside the store's own country */}
         {bs.delivery_enabled && (
           <div className="rounded-xl border-2 border-primary/20 bg-primary/5 p-4 space-y-4">
-            <div className="flex items-center justify-between border-b border-primary/10 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/10 pb-3">
               <div className="flex items-center gap-2.5">
                 <CountryFlag
-                  code="BH"
+                  code={home}
                   className="w-8 h-5 rounded-xs object-cover border border-border shadow-xs shrink-0"
                 />
                 <div>
                   <h4 className="text-xs font-semibold text-foreground">
                     {isAr
-                      ? "التوصيل داخل البحرين (الافتراضي)"
-                      : "Domestic Delivery - Bahrain (Default)"}
+                      ? `التوصيل داخل ${countryName(home, "ar")}`
+                      : `Delivery within ${countryName(home, "en")}`}
                   </h4>
                   <p className="text-xs text-muted-foreground">
-                    {isAr ? "الوجهة التلقائية المعتمدة للمتجر" : "Default shipping destination"}
+                    {isAr ? "بلد المتجر، والوجهة التلقائية" : "The store's country, chosen first"}
                   </p>
                 </div>
               </div>
+              <HomeCountryField
+                home={home}
+                isAr={isAr}
+                onChange={(v) => setBs({ store_country: v })}
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium">
-                  {isAr ? "سعر التوصيل داخل البحرين" : "Bahrain Delivery Fee"}
+                  {isAr
+                    ? `سعر التوصيل داخل ${countryName(home, "ar")}`
+                    : `Delivery fee within ${countryName(home, "en")}`}
                 </Label>
                 <Input
                   type="number"
@@ -291,7 +301,7 @@ export function FulfillmentGroup({ madeToOrder = false }: { madeToOrder?: boolea
                   rows={3}
                   className="text-xs"
                   value={bs.shipping_returns_ar ?? ""}
-                  placeholder="توصيل خلال 24-48 ساعة داخل البحرين. الاستبدال خلال 7 أيام بحالته الأصلية."
+                  placeholder="توصيل خلال 24-48 ساعة. الاستبدال خلال 7 أيام بحالته الأصلية."
                   onChange={(e) => setBs({ shipping_returns_ar: e.target.value || null })}
                 />
               </div>
@@ -306,7 +316,7 @@ export function FulfillmentGroup({ madeToOrder = false }: { madeToOrder?: boolea
                   rows={3}
                   className="text-xs"
                   value={bs.shipping_returns_en ?? ""}
-                  placeholder="Delivery within 24-48h in Bahrain. Exchanges within 7 days in original condition."
+                  placeholder="Delivery within 24-48h. Exchanges within 7 days in original condition."
                   onChange={(e) => setBs({ shipping_returns_en: e.target.value || null })}
                 />
               </div>
@@ -538,7 +548,7 @@ export function FulfillmentGroup({ madeToOrder = false }: { madeToOrder?: boolea
                     {isAr ? "اختر الدول التابعة لهذه المنطقة:" : "Select Countries:"}
                   </Label>
                   <div className="mt-2 flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 border border-border rounded-lg bg-background">
-                    {COUNTRIES_DATABASE.filter((c) => c.code !== "BH").map((c) => {
+                    {COUNTRIES_DATABASE.filter((c) => c.code !== home).map((c) => {
                       const selected = newZone.countries.includes(c.code);
                       return (
                         <Button

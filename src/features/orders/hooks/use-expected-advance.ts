@@ -1,3 +1,5 @@
+import { useBrandOptional } from "@/lib/brand-context";
+import { useHomeCountry } from "@/hooks/use-home-country";
 import { useMemo } from "react";
 import { expectedAdvance, type AdvanceOrderSource } from "@/features/orders/lib/expected-advance";
 
@@ -11,12 +13,13 @@ export function useExpectedAdvance(
   order: AdvanceOrderSource | null | undefined,
   products: readonly ProductRow[] | null | undefined,
 ) {
+  const home = useHomeCountry(useBrandOptional()?.id);
   return useMemo(
     () =>
       expectedAdvance(
-        order,
+        order && { ...order, home },
         (productId) => (products ?? []).find((p) => p.id === productId)?.category ?? null,
       ),
-    [order, products],
+    [order, products, home],
   );
 }

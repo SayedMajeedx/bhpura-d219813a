@@ -10,6 +10,7 @@ import { cloudflareImageUrl } from "@/lib/media-delivery";
 import { Search, X, Sparkles, Clock, ShoppingBag } from "lucide-react";
 import { useLiveOffers } from "@/hooks/use-live-offers";
 import { offeredCardPrice } from "@/lib/offer-price";
+import { countOf } from "@/lib/arabic-count";
 
 /** How many products the overlay lists while typing. */
 const OVERLAY_RESULT_LIMIT = 10;
@@ -137,10 +138,13 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   );
 
   // Live product search
-  const { data: results = [], isFetching } = useQuery({
+  const { data: found, isFetching } = useQuery({
     ...storefrontQueries.quickSearch(brand, debounced, OVERLAY_RESULT_LIMIT),
     enabled: isOpen && debounced.length >= 2,
   });
+  const results = found?.products ?? [];
+  // The catalogue the search reads is asked for as the search opens, so the first word is quick.
+  useQuery({ ...storefrontQueries.searchCatalogue(brand), enabled: isOpen });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -339,10 +343,19 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
           // The results take the placeholders' place with their blur (skeleton reveal).
           <div className="t-skel-reveal space-y-2">
             <p className="text-xs font-semibold text-muted-foreground px-1">
-              {t(`${results.length} نتائج مطابقة`, `${results.length} matching products`)}
+              {found?.match === "closest"
+                ? t(
+                    "لا يوجد تطابق كامل، وهذا الأقرب لبحثك",
+                    "No exact match. These are the closest",
+                  )
+                : countOf(
+                    found?.total ?? results.length,
+                    servicesStore ? "service" : "product",
+                    lang,
+                  )}
             </p>
             <ul className="divide-y divide-border/60">
-              {results.map((product: any) => {
+              {results.map((product) => {
                 const displayName = pickName(lang, product);
                 // What can be bought now, and its own discount (src/lib/product-price.ts).
                 const shown = offeredCardPrice(product, product.product_variants, offers);
@@ -350,7 +363,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
                 const oldPrice = shown.was ?? 0;
                 const imageUrl =
                   product.image_url ||
-                  product.media?.find((item: any) => item.type === "image")?.url ||
+                  product.media?.find((item) => item.type === "image")?.url ||
                   null;
                 const hasDiscount = oldPrice > price;
                 // The category's name in the shopper's language (a product keeps its slug); none

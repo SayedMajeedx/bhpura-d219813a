@@ -85,6 +85,8 @@ describe("Custom Tailoring & Made-To-Order Specifications", () => {
           id: "o1",
           brand_id: "b1",
           invoice_number: 1098,
+          // The invoice opens in the order's language.
+          language: "en",
           currency: "BHD",
           total: 30,
           subtotal: 30,

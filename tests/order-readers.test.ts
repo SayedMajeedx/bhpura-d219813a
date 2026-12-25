@@ -115,15 +115,15 @@ describe("readers", () => {
     expect(since.slice(0, 10)).toBe("2026-08-11");
   });
 
-  it("search by invoice number or name for a number, by name or phone otherwise", async () => {
+  it("search a number as an order's or a phone, and words in the name, newest first", async () => {
     await orders.searchOrders("b1", "1042");
     await orders.searchOrders("b1", "sara");
+    // A phone is found however it was typed: "3995 0016", "39950016".
     expect(filters(requests[0], "or")).toEqual([
-      ["invoice_number.eq.1042,customer_name_snapshot.ilike.%1042%"],
+      ['invoice_number.eq.1042,customer_phone_snapshot.imatch."1[^0-9]*0[^0-9]*4[^0-9]*2"'],
     ]);
-    expect(filters(requests[1], "or")).toEqual([
-      ["customer_name_snapshot.ilike.%sara%,customer_phone_snapshot.ilike.%sara%"],
-    ]);
+    const [[byName]] = filters(requests[1], "or") as string[][];
+    expect(byName).toMatch(/^customer_name_snapshot\.imatch\./);
     expect(filters(requests[1], "limit")).toEqual([[6]]);
   });
 

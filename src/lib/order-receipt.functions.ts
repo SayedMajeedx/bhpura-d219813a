@@ -1,8 +1,10 @@
+import { orderHandedOver } from "@/features/order-receipt/lib/order-track";
 import { createServerFn } from "@tanstack/react-start";
 import { allowTry, clientIp } from "@/lib/request-tries";
 import { z } from "zod";
 import {
   phoneMatches,
+  returnOpen,
   receiptOpen,
   typedOrderNumber,
   type OrderReceipt,
@@ -21,8 +23,9 @@ const ORDER_COLUMNS = `
   id, brand_id, invoice_number, created_at, channel, currency, subtotal, discount, shipping,
   tax_amount, total, advance_paid, payment_method, payment_status, status, fulfillment_status,
   fulfillment_method, public_invoice_token, customer_phone_snapshot,
+  delivered_at, completed_at,
   customers(phone),
-  order_items(description, name_ar, name_en, quantity, line_total, location, custom_field_values,
+  order_items(id, unit_price, description, name_ar, name_en, quantity, line_total, location, custom_field_values,
     products(name, name_ar, name_en))
 `;
 
@@ -46,6 +49,8 @@ type OrderRow = {
   fulfillment_method: string | null;
   public_invoice_token: string | null;
   customer_phone_snapshot: string | null;
+  delivered_at: string | null;
+  completed_at: string | null;
   customers: { phone: string | null } | null;
   order_items: ReceiptLine[] | null;
 };
@@ -113,6 +118,8 @@ function receiptOf(order: OrderRow, store: StoreRow): OrderReceipt {
     invoiceToken: order.public_invoice_token,
     estimateDays: estimateDays(tailored ? store.tailored_estimate : store.ready_estimate),
     lines: lines.map((line) => ({
+      id: line.id,
+      unit_price: money(line.unit_price),
       description: line.description,
       name_ar: line.name_ar,
       name_en: line.name_en,
@@ -153,32 +160,128 @@ export const getOrderReceipt = createServerFn({ method: "GET" })
 export type TrackResult =
   { found: true; receipt: OrderReceipt } | { found: false; limited: boolean };
 
+const TrackInput = z.object({
+  slug: z.string().min(1).max(64),
+  number: z.string().min(1).max(32),
+  phone: z.string().min(1).max(32),
+});
+
+/** The order a number and a phone name together, or null: the one way in without an account. */
+async function matchedOrder(
+  data: z.infer<typeof TrackInput>,
+): Promise<{ store: StoreRow; row: OrderRow } | null> {
+  const store = await storeOf(data.slug);
+  if (!store) return null;
+  const number = typedOrderNumber(data.number, store);
+  if (number === null) return null;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: order, error } = await supabaseAdmin
+    .from("orders")
+    .select(ORDER_COLUMNS)
+    .eq("brand_id", store.brand_id)
+    .eq("invoice_number", number)
+    .maybeSingle();
+  if (error || !order) return null;
+  const row = order as unknown as OrderRow;
+  const phone = row.customer_phone_snapshot || row.customers?.phone;
+  return phoneMatches(phone, data.phone) ? { store, row } : null;
+}
+
+/** The order's parcels, and its returns when the store wrote a return policy. */
+async function followUpOf(row: OrderRow): Promise<Pick<OrderReceipt, "parcels" | "returns">> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const handedOverAt = orderHandedOver(row.status ?? "", row.fulfillment_status)
+    ? (row.delivered_at ?? row.completed_at)
+    : null;
+  const [parcels, policy, asked] = await Promise.all([
+    supabaseAdmin
+      .from("order_parcels")
+      .select("number, carrier, tracking_number, tracking_url, created_at")
+      .eq("order_id", row.id)
+      .order("number")
+      .limit(50),
+    handedOverAt
+      ? supabaseAdmin
+          .from("brand_return_policies")
+          .select("return_window_days")
+          .eq("brand_id", row.brand_id)
+          .maybeSingle()
+      : null,
+    handedOverAt
+      ? supabaseAdmin
+          .from("return_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("order_id", row.id)
+          .not("status", "in", "(cancelled,rejected)")
+      : null,
+  ]);
+  const days = policy?.data?.return_window_days;
+  return {
+    parcels: (parcels.data ?? []).map((p) => ({
+      number: p.number,
+      carrier: p.carrier,
+      trackingNumber: p.tracking_number,
+      trackingUrl: p.tracking_url,
+      createdAt: p.created_at,
+    })),
+    returns: handedOverAt && days ? { handedOverAt, days, asked: asked?.count ?? 0 } : null,
+  };
+}
+
 export const trackOrder = createServerFn({ method: "POST" })
-  .validator((data: unknown) =>
-    z
-      .object({
-        slug: z.string().min(1).max(64),
-        number: z.string().min(1).max(32),
-        phone: z.string().min(1).max(32),
-      })
-      .parse(data),
-  )
+  .validator((data: unknown) => TrackInput.parse(data))
   .handler(async ({ data }): Promise<TrackResult> => {
     if (!allowTry(`track:${clientIp()}`, Date.now())) return { found: false, limited: true };
-    const store = await storeOf(data.slug);
-    if (!store) return { found: false, limited: false };
-    const number = typedOrderNumber(data.number, store);
-    if (number === null) return { found: false, limited: false };
+    const match = await matchedOrder(data);
+    if (!match) return { found: false, limited: false };
+    const receipt = { ...receiptOf(match.row, match.store), ...(await followUpOf(match.row)) };
+    return { found: true, receipt };
+  });
+
+const ReturnInput = TrackInput.extend({
+  lines: z
+    .array(z.object({ id: z.string().uuid(), quantity: z.number().int().min(1).max(999) }))
+    .min(1)
+    .max(100),
+  reason: z.string().trim().min(1).max(200),
+  details: z.string().trim().max(1000).optional(),
+  compensation: z.enum(["refund_original", "store_credit", "exchange"]),
+});
+
+export type TrackedReturnResult =
+  { ok: true; number: string } | { ok: false; code: "limited" | "late" | "asked" | "failed" };
+
+/**
+ * A return asked for from the tracking page, by the number and the phone that opened it: checked
+ * again here, then written by the same database function as an account's request, which holds the
+ * store's days, its left-out products and how many of each piece can still come back.
+ */
+export const requestTrackedReturn = createServerFn({ method: "POST" })
+  .validator((data: unknown) => ReturnInput.parse(data))
+  .handler(async ({ data }): Promise<TrackedReturnResult> => {
+    if (!allowTry(`return:${clientIp()}`, Date.now())) return { ok: false, code: "limited" };
+    const match = await matchedOrder(data);
+    if (!match) return { ok: false, code: "failed" };
+    const { returns } = await followUpOf(match.row);
+    if (!returnOpen(returns, Date.now())) return { ok: false, code: "late" };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: order, error } = await supabaseAdmin
-      .from("orders")
-      .select(ORDER_COLUMNS)
-      .eq("brand_id", store.brand_id)
-      .eq("invoice_number", number)
-      .maybeSingle();
-    if (error || !order) return { found: false, limited: false };
-    const row = order as unknown as OrderRow;
-    const phone = row.customer_phone_snapshot || row.customers?.phone;
-    if (!phoneMatches(phone, data.phone)) return { found: false, limited: false };
-    return { found: true, receipt: receiptOf(row, store) };
+    const { data: answer, error } = await supabaseAdmin.rpc("rpc_create_return_request", {
+      p_brand_id: match.store.brand_id,
+      p_order_id: match.row.id,
+      p_requested_by: "customer",
+      p_reason: data.reason,
+      p_reason_details: data.details ?? "",
+      p_preferred_compensation: data.compensation,
+      p_items: data.lines.map((l) => ({
+        order_item_id: l.id,
+        quantity: l.quantity,
+        action_type: "return",
+      })),
+    });
+    const result = answer as { success?: boolean; return_number?: string; error?: string } | null;
+    if (!error && result?.success) return { ok: true, number: result.return_number ?? "" };
+    if (error?.message.includes("EXCEEDS_PURCHASED_QUANTITY")) return { ok: false, code: "asked" };
+    if (result?.error === "RETURN_WINDOW_EXPIRED") return { ok: false, code: "late" };
+    console.error("[requestTrackedReturn] failed", error ?? result?.error);
+    return { ok: false, code: "failed" };
   });

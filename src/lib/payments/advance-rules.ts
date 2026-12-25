@@ -48,7 +48,7 @@ export type AdvanceRuleDef = {
   countries: readonly string[];
 };
 
-/** The store's own country: an order going anywhere else is going abroad. */
+/** The store's own country when it has not said one: an order going anywhere else goes abroad. */
 export const ADVANCE_HOME_COUNTRY = "BH";
 
 export type AdvanceLine = {
@@ -69,6 +69,8 @@ export type AdvanceOrder = {
   returning?: boolean;
   /** The country a delivery goes to (ISO code); none, as for a pickup, counts as local. */
   country?: string | null;
+  /** The store's own country (`homeCountryOf`); Bahrain when left out. */
+  home?: string | null;
 };
 
 const wholeFils = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -111,14 +113,12 @@ export function defaultAdvanceRules(percent: number, scope: string): AdvanceRule
   }
 }
 
-const reachesDestination = (rule: AdvanceRuleDef, country: string | null | undefined): boolean => {
+const reachesDestination = (rule: AdvanceRuleDef, order: AdvanceOrder): boolean => {
   if (rule.destination === "any") return true;
-  const where = country || ADVANCE_HOME_COUNTRY;
-  if (rule.destination === "local") return where === ADVANCE_HOME_COUNTRY;
-  return (
-    where !== ADVANCE_HOME_COUNTRY &&
-    (rule.countries.length === 0 || rule.countries.includes(where))
-  );
+  const home = order.home || ADVANCE_HOME_COUNTRY;
+  const where = order.country || home;
+  if (rule.destination === "local") return where === home;
+  return where !== home && (rule.countries.length === 0 || rule.countries.includes(where));
 };
 
 const reaches = (rule: AdvanceRuleDef, order: AdvanceOrder, line: AdvanceLine): boolean =>
@@ -126,7 +126,7 @@ const reaches = (rule: AdvanceRuleDef, order: AdvanceOrder, line: AdvanceLine): 
   (rule.minTotal === null || order.total >= rule.minTotal) &&
   (rule.maxTotal === null || order.total <= rule.maxTotal) &&
   (rule.customer === "any" || (rule.customer === "returning") === (order.returning === true)) &&
-  reachesDestination(rule, order.country) &&
+  reachesDestination(rule, order) &&
   (rule.madeToOrder === null || rule.madeToOrder === line.madeToOrder) &&
   (rule.productIds.length === 0 ||
     (line.productId != null && rule.productIds.includes(line.productId))) &&
