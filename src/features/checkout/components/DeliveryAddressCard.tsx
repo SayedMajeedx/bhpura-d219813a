@@ -1,3 +1,4 @@
+import { addressShape, countryName, hasAreaList } from "@/lib/home-country";
 import { formatPrice } from "@/lib/storefront-context";
 import { RegionPicker } from "@/components/region-picker";
 import { Card } from "@/components/ui/card";
@@ -18,11 +19,12 @@ import type { CheckoutForm, SetCheckoutForm, Storefront } from "@/features/check
 import type { useCheckoutFulfillment } from "@/features/checkout/hooks/use-checkout-fulfillment";
 import type { useCustomerPrefill } from "@/features/checkout/hooks/use-customer-prefill";
 
-/** Saved addresses, the destination (Bahrain or a shipping zone and country) and the address fields for it. */
+/** Saved addresses, the destination (the store's own country or a shipping zone and country) and the address fields for it. */
 export function DeliveryAddressCard({
   currency,
   form,
   handleAddressChange,
+  home,
   homeEstimateLines,
   lang,
   savedAddresses,
@@ -44,6 +46,8 @@ export function DeliveryAddressCard({
   currency: Storefront["currency"];
   form: CheckoutForm;
   handleAddressChange: ReturnType<typeof useCustomerPrefill>["handleAddressChange"];
+  /** The store's own country (`homeCountryOf`). */
+  home: string;
   homeEstimateLines: ReturnType<typeof useCheckoutFulfillment>["homeEstimateLines"];
   lang: Storefront["lang"];
   savedAddresses: ReturnType<typeof useCustomerPrefill>["savedAddresses"];
@@ -100,8 +104,8 @@ export function DeliveryAddressCard({
         </div>
       )}
 
-      {/* An appointment is at an address in Bahrain, and a store with no shipping zones delivers
-          in Bahrain only: no destination to choose (one card that could not be changed, labelled
+      {/* An appointment is in the store's own country, and a store with no shipping zones delivers
+          there only: no destination to choose (one card that could not be changed, labelled
           with the store's word "Default", once stood here). */}
       {!appointment && zones.length > 0 && (
         <>
@@ -110,16 +114,16 @@ export function DeliveryAddressCard({
               {t("وجهة التوصيل والشحن", "Delivery Destination")} *
             </Label>
             <div className="grid grid-cols-1 gap-2.5">
-              {/* 1. Bahrain Domestic (Default) */}
+              {/* 1. The store's own country (default) */}
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => setSelectedDestination("BH")}
+                onClick={() => setSelectedDestination(home)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") setSelectedDestination("BH");
+                  if (e.key === "Enter" || e.key === " ") setSelectedDestination(home);
                 }}
                 className={`p-3.5 sm:p-4 rounded-xl border text-sm transition text-start cursor-pointer hover:bg-secondary/10 flex flex-col justify-between ${
-                  selectedDestination === "BH"
+                  selectedDestination === home
                     ? "border-primary bg-primary/10 ring-1 ring-primary shadow-sm"
                     : "border-border bg-card"
                 }`}
@@ -129,31 +133,31 @@ export function DeliveryAddressCard({
                     {/* Radio Circle */}
                     <div
                       className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                        selectedDestination === "BH"
+                        selectedDestination === home
                           ? "border-primary"
                           : "border-muted-foreground/40"
                       }`}
                     >
-                      {selectedDestination === "BH" && (
+                      {selectedDestination === home && (
                         <div className="w-2 h-2 rounded-full bg-primary" />
                       )}
                     </div>
 
                     <CountryFlag
-                      code="BH"
+                      code={home}
                       className="w-7 h-5 rounded-xs object-cover border border-border-subtle shadow-xs shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-foreground text-sm">
-                          {t("التوصيل داخل البحرين", "Bahrain (Domestic)")}
+                          {t(
+                            `التوصيل داخل ${countryName(home, "ar")}`,
+                            `Within ${countryName(home, "en")}`,
+                          )}
                         </span>
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {t(
-                          "توصيل لكافة مناطق مملكة البحرين",
-                          "Delivery across all Bahrain regions",
-                        )}
+                        {t("توصيل لكل المناطق", "Delivery to every area")}
                       </p>
                     </div>
                   </div>
@@ -306,15 +310,20 @@ export function DeliveryAddressCard({
       )}
 
       {/* Address fields */}
-      {selectedDestination === "BH" ? (
-        // Bahrain Local Address Form
+      {addressShape(selectedCountryCode) === "block" ? (
+        // Area, block, road and house: Bahrain and Kuwait
         <div className="space-y-3">
           <div className="text-xs font-semibold text-foreground/80 tracking-wider flex items-center gap-2 pb-1">
             <CountryFlag
-              code="BH"
+              code={selectedCountryCode}
               className="w-4.5 h-3 rounded-xs object-cover border border-border-subtle shrink-0"
             />
-            <span>{t("تفاصيل العنوان داخل مملكة البحرين", "Address Details in Bahrain")}</span>
+            <span>
+              {t(
+                `العنوان في ${countryName(selectedCountryCode, "ar")}`,
+                `Address in ${countryName(selectedCountryCode, "en")}`,
+              )}
+            </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {signedIn && (
@@ -338,17 +347,31 @@ export function DeliveryAddressCard({
             )}
             <div>
               <Label htmlFor="checkout-region">{t("المنطقة", "Region")} *</Label>
-              <RegionPicker
-                id="checkout-region"
-                value={form.region}
-                onChange={(v) => {
-                  setSelectedAddressId("manual");
-                  setForm({ ...form, region: v });
-                }}
-                lang={lang === "ar" ? "ar" : "en"}
-                placeholder={t("اختر المنطقة", "Select region")}
-                className="h-11"
-              />
+              {hasAreaList(selectedCountryCode) ? (
+                <RegionPicker
+                  id="checkout-region"
+                  value={form.region}
+                  onChange={(v) => {
+                    setSelectedAddressId("manual");
+                    setForm({ ...form, region: v });
+                  }}
+                  lang={lang === "ar" ? "ar" : "en"}
+                  placeholder={t("اختر المنطقة", "Select region")}
+                  className="h-11"
+                />
+              ) : (
+                <Input
+                  id="checkout-region"
+                  name="region"
+                  autoComplete="address-level2"
+                  className="h-11"
+                  value={form.region}
+                  onChange={(e) => {
+                    setSelectedAddressId("manual");
+                    setForm({ ...form, region: e.target.value });
+                  }}
+                />
+              )}
             </div>
             <div>
               <Label htmlFor="checkout-block">{t("المجمع", "Block")} *</Label>
@@ -417,7 +440,7 @@ export function DeliveryAddressCard({
           </div>
         </div>
       ) : (
-        // International Address Form
+        // City, district and street: everywhere else
         <div className="space-y-3">
           <div className="text-xs font-semibold text-foreground/80 tracking-wider flex items-center gap-2 pb-1">
             <CountryFlag
@@ -425,10 +448,10 @@ export function DeliveryAddressCard({
               className="w-4.5 h-3 rounded-xs object-cover border border-border-subtle shrink-0"
             />
             <span>
-              {t("تفاصيل عنوان الشحن الدولي إلى", "International Shipping Address to")}{" "}
-              {lang === "ar"
-                ? getCountryByCode(selectedCountryCode)?.name_ar || selectedCountryCode
-                : getCountryByCode(selectedCountryCode)?.name_en || selectedCountryCode}
+              {t(
+                `العنوان في ${countryName(selectedCountryCode, "ar")}`,
+                `Address in ${countryName(selectedCountryCode, "en")}`,
+              )}
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

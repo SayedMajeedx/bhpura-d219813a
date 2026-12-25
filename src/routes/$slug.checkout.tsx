@@ -156,6 +156,7 @@ function Checkout() {
     [cart, madeToOrderIds],
   );
   const {
+    home,
     fulfillmentOptions,
     fulfillment,
     setFulfillment,
@@ -252,7 +253,7 @@ function Checkout() {
     cart,
     appliedPromo,
     fulfillment,
-    country: selectedDestination === "BH" ? "BH" : selectedCountryCode,
+    country: selectedDestination === home ? home : selectedCountryCode,
     region: form.region,
     enabled: !appointment && !isCatalogMode(settings),
   });
@@ -365,10 +366,11 @@ function Checkout() {
       // Where a delivery goes, as the order will carry it (none for a pickup or a booking).
       country:
         fulfillment === "delivery" && !appointment
-          ? selectedDestination === "BH"
-            ? "BH"
+          ? selectedDestination === home
+            ? home
             : selectedCountryCode
           : null,
+      home,
       lines: [
         ...advanceLinesOfCart(cart, madeToOrderIds, categoryById),
         ...giftAdvanceLines(gift.fee),
@@ -386,6 +388,7 @@ function Checkout() {
       returning,
       selectedDestination,
       selectedCountryCode,
+      home,
     ],
   );
   const advanceBase = useMemo(
@@ -465,7 +468,8 @@ function Checkout() {
       form,
       fulfillment,
       acceptedTerms,
-      selectedDestination,
+      selectedCountryCode,
+      home,
       method,
       benefitReceipt,
       branches,
@@ -501,6 +505,7 @@ function Checkout() {
     gift: gift.payload,
     fulfillment,
     selectedDestination,
+    home,
     selectedCountryCode,
     selectedZone,
     method,
@@ -518,6 +523,7 @@ function Checkout() {
     paymentErrorState,
     payInFull,
     requestedTime: deliveryTime.requested,
+    marketingConsent,
     giftCardCode: giftPay ? giftCard.card?.code : null,
     giftCardCoversNow: Boolean(giftPay?.coversNow),
   });
@@ -607,6 +613,7 @@ function Checkout() {
         {!appointment && (
           <CustomerDetailsCard
             checkRegisteredAccount={checkRegisteredAccount}
+            home={home}
             form={form}
             fulfillment={fulfillment}
             giftFields={
@@ -684,6 +691,7 @@ function Checkout() {
             selectedAddressId={selectedAddressId}
             selectedCountryCode={selectedCountryCode}
             selectedDestination={selectedDestination}
+            home={home}
             selectedZone={selectedZone}
             setForm={setForm}
             setSelectedAddressId={setSelectedAddressId}
@@ -718,7 +726,7 @@ function Checkout() {
           appointment={Boolean(appointment)}
           lang={lang}
           method={method}
-          selectedDestination={selectedDestination}
+          abroad={selectedDestination !== home}
           setBenefitReceipt={setBenefitReceipt}
           setMethod={setMethod}
           settings={settings}

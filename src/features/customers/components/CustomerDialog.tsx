@@ -1,3 +1,5 @@
+import { useHomeCountry } from "@/hooks/use-home-country";
+import { phoneDigits } from "@/lib/phone";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +48,7 @@ export function CustomerDialog({
   const { lang } = useI18n();
   const qc = useQueryClient();
   const brand = useBrand();
+  const home = useHomeCountry(brand.id) ?? undefined;
   const [f, setF] = useState({
     name: customer?.name ?? "",
     phone: customer?.phone ?? "",
@@ -83,7 +86,7 @@ export function CustomerDialog({
     const user = await getCurrentUser();
     if (!user) return;
 
-    const normalizedPhone = f.phone.replace(/\D/g, "");
+    const normalizedPhone = phoneDigits(f.phone);
     const normalizedEmail = f.email.trim().toLowerCase();
     if (normalizedPhone || normalizedEmail) {
       let phoneRows: Awaited<ReturnType<typeof fetchCustomerIdentities>>;
@@ -95,9 +98,7 @@ export function CustomerDialog({
       const duplicatePhone =
         normalizedPhone &&
         (phoneRows ?? []).some(
-          (row) =>
-            row.id !== customer?.id &&
-            String(row.phone ?? "").replace(/\D/g, "") === normalizedPhone,
+          (row) => row.id !== customer?.id && phoneDigits(row.phone) === normalizedPhone,
         );
       const duplicateEmail =
         normalizedEmail &&
@@ -215,7 +216,12 @@ export function CustomerDialog({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <Label>{t("customers.phone")}</Label>
-            <PhoneInput value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
+            <PhoneInput
+              home={home}
+              check
+              value={f.phone}
+              onChange={(v) => setF({ ...f, phone: v })}
+            />
           </div>
           <div>
             <Label>{t("customers.email")}</Label>

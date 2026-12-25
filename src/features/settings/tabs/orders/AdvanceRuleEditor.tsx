@@ -1,3 +1,5 @@
+import { useBrandSettingsFormContext } from "@/features/settings/use-brand-settings-form";
+import { homeCountryOf } from "@/lib/home-country";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -90,8 +92,9 @@ export function AdvanceRuleEditor({
   const categories = (useQuery(categoriesQueries.active(brandId)).data ?? []).filter(
     (category): category is typeof category & { slug: string } => Boolean(category.slug),
   );
-  const problem = form.value ? ruleFormError(form, isAr) : null;
-  const invalid = ruleFormError(form, isAr) !== null;
+  const home = homeCountryOf(useBrandSettingsFormContext().form.bs);
+  const problem = form.value ? ruleFormError(form, isAr, home) : null;
+  const invalid = ruleFormError(form, isAr, home) !== null;
   const money = (n: number) => formatMoney(n, currency, isAr ? "ar" : "en");
 
   const nameOf = (p: (typeof products)[number]) =>

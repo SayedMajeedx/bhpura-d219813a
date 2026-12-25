@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { trackStorefrontEvent } from "@/lib/storefront-analytics";
 import { ProductGrid } from "@/components/storefront/product-grid";
 import { Search } from "lucide-react";
+import { useLiveOffers } from "@/hooks/use-live-offers";
+import { offeredCardPrice } from "@/lib/offer-price";
 import { OsEmptyState } from "@/components/os/os-empty-state";
 import {
   fetchActiveBrandIdentity,
@@ -14,6 +16,7 @@ import {
 } from "@/lib/data/storefront";
 
 type SearchParams = { q: string };
+const NO_PRODUCTS: ProductRow[] = [];
 
 export const Route = createFileRoute("/$slug/search")({
   validateSearch: (s): SearchParams => ({ q: typeof s.q === "string" ? s.q : "" }),
@@ -23,7 +26,7 @@ export const Route = createFileRoute("/$slug/search")({
     const brand = await fetchActiveBrandIdentity(params.slug);
     return {
       term,
-      results: brand ? await fetchStorefrontSearch(brand.id, term) : [],
+      results: brand ? await fetchStorefrontSearch(brand.id, term) : undefined,
     };
   },
   // Search results are not pages worth listing; the pages they point to are.
@@ -33,10 +36,11 @@ export const Route = createFileRoute("/$slug/search")({
 
 function SearchPage() {
   const { brand, t } = useStorefront();
+  const offers = useLiveOffers();
   const search = Route.useSearch();
   const loaderData = Route.useLoaderData();
   const term = String(search.q || "").trim();
-  const [sort, setSort] = useState<"new" | "price-low" | "price-high">("new");
+  const [sort, setSort] = useState<"best" | "price-low" | "price-high">("best");
 
   const { data, isLoading } = useQuery({
     ...storefrontQueries.search(brand, term),
@@ -51,14 +55,14 @@ function SearchPage() {
   }, [term]);
 
   const results = useMemo(() => {
-    const rows = data ? structuredClone(data) : [];
-    if (sort === "new") return rows;
+    const rows = [...(data?.products ?? NO_PRODUCTS)];
+    if (sort === "best") return rows;
+    // The price each card shows (its cheapest piece that can be bought, with the store's offers).
     const price = (product: ProductRow) =>
-      Number(product.product_variants?.[0]?.selling_price ?? Number.MAX_SAFE_INTEGER);
-    return rows.sort((a, b) =>
-      sort === "price-low" ? price(a) - price(b) : sort === "price-high" ? price(b) - price(a) : 0,
-    );
-  }, [data, sort]);
+      offeredCardPrice(product, product.product_variants, offers).from;
+    return rows.sort((a, b) => (sort === "price-low" ? 1 : -1) * (price(a) - price(b)));
+  }, [data, sort, offers]);
+  const closest = data?.match === "closest" && results.length > 0;
 
   return (
     <section className="mx-auto max-w-7xl px-4 sm:px-6 py-8 sm:py-12 text-start">
@@ -68,6 +72,17 @@ function SearchPage() {
       <p className="text-sm text-muted-foreground mb-6">
         {term ? t(`عن "${term}"`, `for "${term}"`) : t("اكتب كلمة للبحث", "Type a search term")}
       </p>
+      {closest && (
+        <p
+          role="status"
+          className="mb-6 rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm"
+        >
+          {t(
+            "لم نجد ما يطابق كل كلمات بحثك، وهذا أقرب ما لدينا.",
+            "Nothing matches every word you typed. These are the closest we have.",
+          )}
+        </p>
+      )}
       <div className="mb-6 flex justify-end">
         <select
           id="search-sort"
@@ -77,7 +92,7 @@ function SearchPage() {
           onChange={(event) => setSort(event.target.value as typeof sort)}
           className="h-11 rounded-lg border bg-background px-3 text-sm"
         >
-          <option value="new">{t("الأحدث", "Newest")}</option>
+          <option value="best">{t("الأقرب لبحثك", "Best match")}</option>
           <option value="price-low">{t("السعر: الأقل أولاً", "Price: low to high")}</option>
           <option value="price-high">{t("السعر: الأعلى أولاً", "Price: high to low")}</option>
         </select>
@@ -85,7 +100,7 @@ function SearchPage() {
 
       {term ? (
         <ProductGrid
-          products={results as any[]}
+          products={results}
           loading={isLoading}
           categoryEmpty={false}
           onViewAll={() => {}}

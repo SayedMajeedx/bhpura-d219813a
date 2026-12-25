@@ -67,7 +67,7 @@ const base = {
   form,
   fulfillment: "delivery" as const,
   acceptedTerms: false,
-  selectedDestination: "BH",
+  selectedCountryCode: "BH",
   method: "benefit" as const,
   benefitReceipt: null,
   branches: [],
@@ -232,6 +232,8 @@ describe("the customer's details", () => {
       />,
     );
     const fields = [...document.querySelectorAll("input")].map((field) => field.name);
-    expect(fields.slice(0, 3)).toEqual(["phone", "name", "email"]);
+    expect(fields).toEqual(["phone", "name"]);
+    // An email is offered under them, not one more empty box to pass.
+    expect(screen.getByRole("button", { name: /email/i })).toBeInTheDocument();
   });
 });

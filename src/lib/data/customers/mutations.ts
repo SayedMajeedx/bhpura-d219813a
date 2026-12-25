@@ -54,6 +54,15 @@ export async function deleteCustomers(brandId: string, customerIds: string[]) {
   if (error) throw error;
 }
 
+/**
+ * Makes one customer of two records: everything the second has moves to the first and the second is
+ * deleted (`merge_customers`, one transaction; the database checks the caller).
+ */
+export async function mergeCustomers(keepId: string, removeId: string) {
+  const { error } = await supabase.rpc("merge_customers", { p_keep: keepId, p_remove: removeId });
+  if (error) throw error;
+}
+
 // ── Saved addresses ─────────────────────────────────────────────────────────
 
 /** Saves a new address for a customer of the brand and returns its id. */

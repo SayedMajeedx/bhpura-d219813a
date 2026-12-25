@@ -41,6 +41,7 @@ import { Route as ReviewTokenRouteImport } from './routes/review.$token'
 import { Route as SlugGiftCardPurchaseIdRouteImport } from './routes/$slug.gift-card.$purchaseId'
 import { Route as SlugGiftTokenRouteImport } from './routes/$slug.gift.$token'
 import { Route as SlugPageIdxRouteImport } from './routes/$slug.page.$idx'
+import { Route as SlugPayTokenRouteImport } from './routes/$slug.pay.$token'
 import { Route as SlugProductSplatRouteImport } from './routes/$slug.product.$'
 import { Route as SlugProductIdRouteImport } from './routes/$slug.product.$id'
 import { Route as SlugThankYouOrderIdRouteImport } from './routes/$slug.thank-you.$orderId'
@@ -278,6 +279,11 @@ const SlugGiftTokenRoute = SlugGiftTokenRouteImport.update({
 const SlugPageIdxRoute = SlugPageIdxRouteImport.update({
   id: '/page/$idx',
   path: '/page/$idx',
+  getParentRoute: () => SlugRouteRoute,
+} as any)
+const SlugPayTokenRoute = SlugPayTokenRouteImport.update({
+  id: '/pay/$token',
+  path: '/pay/$token',
   getParentRoute: () => SlugRouteRoute,
 } as any)
 const SlugProductSplatRoute = SlugProductSplatRouteImport.update({
@@ -773,6 +779,7 @@ export interface FileRoutesByFullPath {
   '/$slug/gift-card/$purchaseId': typeof SlugGiftCardPurchaseIdRoute
   '/$slug/gift/$token': typeof SlugGiftTokenRoute
   '/$slug/page/$idx': typeof SlugPageIdxRoute
+  '/$slug/pay/$token': typeof SlugPayTokenRoute
   '/$slug/product/$': typeof SlugProductSplatRoute
   '/$slug/product/$id': typeof SlugProductIdRoute
   '/$slug/thank-you/$orderId': typeof SlugThankYouOrderIdRoute
@@ -882,6 +889,7 @@ export interface FileRoutesByTo {
   '/$slug/gift-card/$purchaseId': typeof SlugGiftCardPurchaseIdRoute
   '/$slug/gift/$token': typeof SlugGiftTokenRoute
   '/$slug/page/$idx': typeof SlugPageIdxRoute
+  '/$slug/pay/$token': typeof SlugPayTokenRoute
   '/$slug/product/$': typeof SlugProductSplatRoute
   '/$slug/product/$id': typeof SlugProductIdRoute
   '/$slug/thank-you/$orderId': typeof SlugThankYouOrderIdRoute
@@ -994,6 +1002,7 @@ export interface FileRoutesById {
   '/$slug/gift-card/$purchaseId': typeof SlugGiftCardPurchaseIdRoute
   '/$slug/gift/$token': typeof SlugGiftTokenRoute
   '/$slug/page/$idx': typeof SlugPageIdxRoute
+  '/$slug/pay/$token': typeof SlugPayTokenRoute
   '/$slug/product/$': typeof SlugProductSplatRoute
   '/$slug/product/$id': typeof SlugProductIdRoute
   '/$slug/thank-you/$orderId': typeof SlugThankYouOrderIdRoute
@@ -1107,6 +1116,7 @@ export interface FileRouteTypes {
     | '/$slug/gift-card/$purchaseId'
     | '/$slug/gift/$token'
     | '/$slug/page/$idx'
+    | '/$slug/pay/$token'
     | '/$slug/product/$'
     | '/$slug/product/$id'
     | '/$slug/thank-you/$orderId'
@@ -1216,6 +1226,7 @@ export interface FileRouteTypes {
     | '/$slug/gift-card/$purchaseId'
     | '/$slug/gift/$token'
     | '/$slug/page/$idx'
+    | '/$slug/pay/$token'
     | '/$slug/product/$'
     | '/$slug/product/$id'
     | '/$slug/thank-you/$orderId'
@@ -1327,6 +1338,7 @@ export interface FileRouteTypes {
     | '/$slug/gift-card/$purchaseId'
     | '/$slug/gift/$token'
     | '/$slug/page/$idx'
+    | '/$slug/pay/$token'
     | '/$slug/product/$'
     | '/$slug/product/$id'
     | '/$slug/thank-you/$orderId'
@@ -1661,6 +1673,13 @@ declare module '@tanstack/react-router' {
       path: '/page/$idx'
       fullPath: '/$slug/page/$idx'
       preLoaderRoute: typeof SlugPageIdxRouteImport
+      parentRoute: typeof SlugRouteRoute
+    }
+    '/$slug/pay/$token': {
+      id: '/$slug/pay/$token'
+      path: '/pay/$token'
+      fullPath: '/$slug/pay/$token'
+      preLoaderRoute: typeof SlugPayTokenRouteImport
       parentRoute: typeof SlugRouteRoute
     }
     '/$slug/product/$': {
@@ -2229,6 +2248,7 @@ interface SlugRouteRouteChildren {
   SlugGiftCardPurchaseIdRoute: typeof SlugGiftCardPurchaseIdRoute
   SlugGiftTokenRoute: typeof SlugGiftTokenRoute
   SlugPageIdxRoute: typeof SlugPageIdxRoute
+  SlugPayTokenRoute: typeof SlugPayTokenRoute
   SlugProductSplatRoute: typeof SlugProductSplatRoute
   SlugProductIdRoute: typeof SlugProductIdRoute
   SlugThankYouOrderIdRoute: typeof SlugThankYouOrderIdRoute
@@ -2251,6 +2271,7 @@ const SlugRouteRouteChildren: SlugRouteRouteChildren = {
   SlugGiftCardPurchaseIdRoute: SlugGiftCardPurchaseIdRoute,
   SlugGiftTokenRoute: SlugGiftTokenRoute,
   SlugPageIdxRoute: SlugPageIdxRoute,
+  SlugPayTokenRoute: SlugPayTokenRoute,
   SlugProductSplatRoute: SlugProductSplatRoute,
   SlugProductIdRoute: SlugProductIdRoute,
   SlugThankYouOrderIdRoute: SlugThankYouOrderIdRoute,

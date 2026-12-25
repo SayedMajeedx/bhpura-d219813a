@@ -1,3 +1,7 @@
+import { useEditorRun } from "@/features/orders/hooks/use-editor-run";
+import { OrderErrorCard } from "@/features/orders/components/OrderErrorCard";
+import { openingDraft } from "@/features/orders/lib/copy-order";
+import { CopyOrderButton } from "@/features/orders/components/CopyOrderButton";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo, useEffect, useRef, lazy } from "react";
@@ -28,7 +32,6 @@ import {
   isOrderDirty,
   normalizeOrderMin,
   isUntouchedDraft,
-  newDraftOrder,
   orderEditLock,
   orderItemFromRow,
   orderTotals,
@@ -74,20 +77,7 @@ export const Route = createFileRoute("/_authenticated/admin/b/$slug/orders/$id")
 
 function OrderErrorBoundary({ error }: { error?: unknown }) {
   const { slug } = Route.useParams();
-  const message = error instanceof Error ? error.message : "";
-  return (
-    <div className="p-8 max-w-lg mx-auto">
-      <Card className="overflow-hidden border border-border-subtle shadow-lg rounded-2xl bg-card p-8 text-center space-y-3">
-        <h2 className="text-xl font-display">Order</h2>
-        <p className="text-muted-foreground">
-          {message || "This order could not be loaded. It may have been deleted."}
-        </p>
-        <Link to="/admin/b/$slug/orders" params={{ slug }} className="text-primary underline">
-          ← Back to orders
-        </Link>
-      </Card>
-    </div>
-  );
+  return <OrderErrorCard error={error} slug={slug} />;
 }
 
 // ItemTailoringCustomizer extracted to @/addons/made-to-order via <AddonSlot placement="admin.order.itemPanel" />
@@ -95,7 +85,7 @@ function OrderErrorBoundary({ error }: { error?: unknown }) {
 /** A courier gets the delivery page; the office gets the order editor. */
 function OrderDetail() {
   const { id } = Route.useParams();
-  return <OrderForRole orderId={id} office={<OrderEditor />} />;
+  return <OrderForRole orderId={id} office={<OrderEditor key={useEditorRun(id)} />} />;
 }
 
 function OrderEditor() {
@@ -239,8 +229,10 @@ function OrderEditor() {
 
   useEffect(() => {
     if (id !== "new" || order || !settingsQ.data) return;
-    const draft = newDraftOrder(settingsQ.data, brandId, new Date().toISOString().slice(0, 10));
+    const opening = openingDraft(settingsQ.data, brandId, new Date().toISOString().slice(0, 10));
+    const draft = opening.order;
     setOrder(draft);
+    if (opening.items.length > 0) setItems(opening.items);
     initialSnapshotRef.current = { order: draft, items: [] };
   }, [brandId, id, order, settingsQ.data]);
 
@@ -589,6 +581,14 @@ function OrderEditor() {
     brandId,
     setOrder,
   });
+  const sendInvoice = (
+    <SendInvoiceDialog
+      order={order}
+      totals={totals}
+      settings={settingsQ.data}
+      currency={currency}
+    />
+  );
 
   return (
     <>
@@ -621,12 +621,10 @@ function OrderEditor() {
           renderPrimaryAction={renderTopPrimaryAction}
         >
           {!isCreationMode && (
-            <SendInvoiceDialog
-              order={order}
-              totals={totals}
-              settings={settingsQ.data}
-              currency={currency}
-            />
+            <>
+              <CopyOrderButton order={order} slug={slug} lang={lang} />
+              {sendInvoice}
+            </>
           )}
         </OrderUnifiedHeader>
 
@@ -667,15 +665,14 @@ function OrderEditor() {
         )}
 
         {/* Editor - hidden on print */}
-        <fieldset
-          disabled={isReadOnly}
-          className="no-print m-0 min-w-0 border-0 p-0 disabled:opacity-80"
-        >
+        {/* View mode locks the editor's fields (each fieldset), never the follow-up cards' steps. */}
+        <div className="no-print min-w-0">
           <div className="mb-6 grid grid-cols-1 items-start gap-3 sm:gap-6 lg:grid-cols-3">
             {/* RIGHT COLUMN (35% width) - Customer, Address & Workflow Controls */}
-            <div
+            <fieldset
+              disabled={isReadOnly}
               className={cn(
-                "space-y-3 sm:space-y-6 lg:col-span-1",
+                "m-0 min-w-0 space-y-3 border-0 p-0 disabled:opacity-80 sm:space-y-6 lg:col-span-1",
                 mobileTab !== "customer" && "hidden sm:block",
               )}
             >
@@ -701,20 +698,22 @@ function OrderEditor() {
                 settingsQ={settingsQ}
                 t={t}
               />
-            </div>
+            </fieldset>
 
             {/* LEFT COLUMN (65% width) - Products, Line Items & Notes */}
-            <div className="space-y-3 sm:space-y-6 lg:col-span-2">
+            <div className="min-w-0 space-y-3 sm:space-y-6 lg:col-span-2">
               {!isCreationMode && order?.id && (
-                <PendingTransferReview
-                  benefit={benefit}
-                  currency={currency}
-                  lang={lang === "ar" ? "ar" : "en"}
-                  mobileTab={mobileTab}
-                  order={order}
-                  productsQ={productsQ}
-                  receiptViewQ={receiptViewQ}
-                />
+                <fieldset disabled={isReadOnly} className="m-0 min-w-0 border-0 p-0 empty:hidden">
+                  <PendingTransferReview
+                    benefit={benefit}
+                    currency={currency}
+                    lang={lang === "ar" ? "ar" : "en"}
+                    mobileTab={mobileTab}
+                    order={order}
+                    productsQ={productsQ}
+                    receiptViewQ={receiptViewQ}
+                  />
+                </fieldset>
               )}
               {!isCreationMode && order?.id && (
                 <OrderFollowUpCards
@@ -725,82 +724,87 @@ function OrderEditor() {
                   onChanged={orderQ.refetch}
                 />
               )}
-              <OrderItemsCard
-                appointment={order?.fulfillment_method === "appointment"}
-                isReadOnly={isReadOnly}
-                addItem={addItem}
-                addonDefaults={addonDefaults}
-                cameraStreamPromise={cameraStreamPromise}
-                currency={currency}
-                customQ={customQ}
-                customerPassportQ={customerPassportQ}
-                editingItemSheetIdx={editingItemSheetIdx}
-                handleScanned={handleScanned}
-                items={items}
-                lang={lang}
-                mobileTab={mobileTab}
-                openBarcodeScanner={openBarcodeScanner}
-                pickVariant={pickVariant}
-                productsQ={productsQ}
-                scannerOpen={scannerOpen}
-                setEditingItemSheetIdx={setEditingItemSheetIdx}
-                setItems={setItems}
-                setProductSearchOpen={setProductSearchOpen}
-                setScannerOpen={setScannerOpen}
-                storeProfile={storeProfile}
-                t={t}
-                toggleCustom={toggleCustom}
-                updateItem={updateItem}
-                variantsQ={variantsQ}
-                vocabulary={vocabulary}
-              />
-
-              <div className="lg:hidden">
-                <Label htmlFor="order-notes-narrow">{t("orderDetail.notes")}</Label>
-                <Textarea
-                  id="order-notes-narrow"
-                  value={order.notes ?? ""}
-                  onChange={(e) => setOrder({ ...order, notes: e.target.value })}
-                  rows={5}
+              <fieldset
+                disabled={isReadOnly}
+                className="m-0 min-w-0 space-y-3 border-0 p-0 disabled:opacity-80 sm:space-y-6"
+              >
+                <OrderItemsCard
+                  appointment={order?.fulfillment_method === "appointment"}
+                  isReadOnly={isReadOnly}
+                  addItem={addItem}
+                  addonDefaults={addonDefaults}
+                  cameraStreamPromise={cameraStreamPromise}
+                  currency={currency}
+                  customQ={customQ}
+                  customerPassportQ={customerPassportQ}
+                  editingItemSheetIdx={editingItemSheetIdx}
+                  handleScanned={handleScanned}
+                  items={items}
+                  lang={lang}
+                  mobileTab={mobileTab}
+                  openBarcodeScanner={openBarcodeScanner}
+                  pickVariant={pickVariant}
+                  productsQ={productsQ}
+                  scannerOpen={scannerOpen}
+                  setEditingItemSheetIdx={setEditingItemSheetIdx}
+                  setItems={setItems}
+                  setProductSearchOpen={setProductSearchOpen}
+                  setScannerOpen={setScannerOpen}
+                  storeProfile={storeProfile}
+                  t={t}
+                  toggleCustom={toggleCustom}
+                  updateItem={updateItem}
+                  variantsQ={variantsQ}
+                  vocabulary={vocabulary}
                 />
-              </div>
-              <OrderFinancialCard
-                appliedPromo={appliedPromo}
-                applyAdminPromo={applyAdminPromo}
-                benefit={benefit}
-                bomItemsQ={bomItemsQ}
-                checkingPromo={checkingPromo}
-                currency={currency}
-                discountMode={discountMode}
-                discountPercentInput={discountPercentInput}
-                isEditingFees={isEditingFees}
-                isReadOnly={isReadOnly}
-                items={items}
-                lang={lang}
-                storeTaxRate={chargedTaxRate(settingsQ.data ?? {})}
-                mobileTab={mobileTab}
-                onUnlockEditing={canUnlockEditing ? () => setEditingUnlocked(true) : undefined}
-                order={order}
-                packagingMaterialsQ={packagingMaterialsQ}
-                paymentBadge={paymentBadge}
-                productsQ={productsQ}
-                promoInput={promoInput}
-                receiptViewQ={receiptViewQ}
-                removeAdminPromo={removeAdminPromo}
-                giftCardWaits={isDirty}
-                setDiscountMode={setDiscountMode}
-                setDiscountPercentInput={setDiscountPercentInput}
-                setIsEditingFees={setIsEditingFees}
-                setManagePaymentOpen={setManagePaymentOpen}
-                setOrder={setOrder}
-                setPromoInput={setPromoInput}
-                t={t}
-                totals={totals}
-                variantsQ={variantsQ}
-              />
+
+                <div className="lg:hidden">
+                  <Label htmlFor="order-notes-narrow">{t("orderDetail.notes")}</Label>
+                  <Textarea
+                    id="order-notes-narrow"
+                    value={order.notes ?? ""}
+                    onChange={(e) => setOrder({ ...order, notes: e.target.value })}
+                    rows={5}
+                  />
+                </div>
+                <OrderFinancialCard
+                  appliedPromo={appliedPromo}
+                  applyAdminPromo={applyAdminPromo}
+                  benefit={benefit}
+                  bomItemsQ={bomItemsQ}
+                  checkingPromo={checkingPromo}
+                  currency={currency}
+                  discountMode={discountMode}
+                  discountPercentInput={discountPercentInput}
+                  isEditingFees={isEditingFees}
+                  isReadOnly={isReadOnly}
+                  items={items}
+                  lang={lang}
+                  storeTaxRate={chargedTaxRate(settingsQ.data ?? {})}
+                  mobileTab={mobileTab}
+                  onUnlockEditing={canUnlockEditing ? () => setEditingUnlocked(true) : undefined}
+                  order={order}
+                  packagingMaterialsQ={packagingMaterialsQ}
+                  paymentBadge={paymentBadge}
+                  productsQ={productsQ}
+                  promoInput={promoInput}
+                  receiptViewQ={receiptViewQ}
+                  removeAdminPromo={removeAdminPromo}
+                  giftCardWaits={isDirty}
+                  setDiscountMode={setDiscountMode}
+                  setDiscountPercentInput={setDiscountPercentInput}
+                  setIsEditingFees={setIsEditingFees}
+                  setManagePaymentOpen={setManagePaymentOpen}
+                  setOrder={setOrder}
+                  setPromoInput={setPromoInput}
+                  t={t}
+                  totals={totals}
+                  variantsQ={variantsQ}
+                />
+              </fieldset>
             </div>
           </div>
-        </fieldset>
+        </div>
 
         {/* Changed measurements, alterations and fixes (outside the editor's fieldset) */}
         {!isCreationMode && order && (
@@ -980,15 +984,9 @@ function OrderEditor() {
         onPrintReceipt={printReceipt}
         onPrintA4={handlePrintA4}
         onCopyLink={copyLink}
-        sendInvoiceDialogTrigger={
-          !isCreationMode ? (
-            <SendInvoiceDialog
-              order={order}
-              totals={totals}
-              settings={settingsQ.data}
-              currency={currency}
-            />
-          ) : null
+        sendInvoiceDialogTrigger={!isCreationMode ? sendInvoice : null}
+        copyOrder={
+          isCreationMode ? null : <CopyOrderButton order={order} slug={slug} lang={lang} inMenu />
         }
       />
     </>

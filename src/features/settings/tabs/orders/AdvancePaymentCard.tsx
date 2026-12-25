@@ -1,3 +1,4 @@
+import { homeCountryOf } from "@/lib/home-country";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Wallet } from "lucide-react";
@@ -63,7 +64,10 @@ export function AdvancePaymentCard() {
   const money = (n: number) => formatMoney(n, currency, lang);
   const previews = (["delivery", "pickup"] as const).map((fulfillment) => ({
     fulfillment,
-    lines: advanceLines(advanceForOrder(sample(fulfillment), rule), { isAr, money }),
+    lines: advanceLines(
+      advanceForOrder({ ...sample(fulfillment), home: homeCountryOf(bs) }, rule),
+      { isAr, money },
+    ),
   }));
 
   return (

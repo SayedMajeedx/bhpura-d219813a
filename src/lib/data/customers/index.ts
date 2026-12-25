@@ -1,3 +1,4 @@
+import { phoneRegex, regexFilters } from "@/lib/search-terms";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { readAll } from "../read-all";
@@ -143,18 +144,20 @@ export async function fetchCustomersForExport(brandId: string) {
 }
 
 /**
- * Up to `limit` customers whose name, phone or email contains `query` (the
- * command palette, pickers). Commas and brackets would end PostgREST's `or`
- * list, so they are searched as spaces.
+ * Up to `limit` customers matching `query` (the command palette, pickers): a number is a phone,
+ * however it is kept; words are looked for in the name and email, diacritics aside.
  */
 export async function searchCustomers(brandId: string, query: string, limit = 6) {
-  const term = `%${query.replace(/[,()]/g, " ").trim()}%`;
-  const { data } = await supabase
+  const phone = phoneRegex(query);
+  const filters = phone ? [`phone.imatch."${phone}"`] : regexFilters(query, ["name", "email"]);
+  if (filters.length === 0) return [];
+  let request = supabase
     .from("customers")
     .select("id, name, phone, email")
     .eq("brand_id", brandId)
-    .or(`name.ilike.${term},phone.ilike.${term},email.ilike.${term}`)
-    .limit(limit);
+    .order("name");
+  for (const filter of filters) request = request.or(filter);
+  const { data } = await request.limit(limit);
   return data ?? [];
 }
 

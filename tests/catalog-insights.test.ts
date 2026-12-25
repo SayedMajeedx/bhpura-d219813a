@@ -1,3 +1,4 @@
+import { wordRegex } from "../src/lib/search-terms";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 
@@ -86,7 +87,7 @@ describe("product search and pickers", () => {
     expect(eqs(requests[0])).toEqual([["brand_id", "b1"]]);
     expect(requests[0].filters).toContainEqual([
       "or",
-      "name_en.ilike.%abaya%,name_ar.ilike.%abaya%",
+      ["name", "name_en", "name_ar"].map((c) => `${c}.imatch."${wordRegex("abaya")}"`).join(","),
     ]);
     expect(requests[0].filters).toContainEqual(["limit", 6]);
     respond = () => ({ data: null, error: denied });

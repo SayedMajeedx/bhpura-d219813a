@@ -312,12 +312,12 @@ export type PublicSettings = {
   opening_hours?: unknown; // the store's hours (opening-hours.ts)
   order_number_prefix?: string | null; // how order numbers are written (order-number.ts)
   order_number_digits?: number | null;
+  store_country?: string; // the store's own country, read with `homeCountryOf`
   quick_view_enabled?: boolean;
   pdp_image_zoom?: boolean;
   category_filters_enabled?: boolean;
   back_in_stock_enabled?: boolean;
-  /** The store's low-stock level (pieces; 0: no warning), read with `lowStockLevel`. */
-  low_stock_threshold?: number;
+  low_stock_threshold?: number; // pieces (0: no warning), read with `lowStockLevel`
   fabric_care_ar?: string | null;
   fabric_care_en?: string | null;
   shipping_returns_ar?: string | null;

@@ -23,7 +23,7 @@ export function PaymentMethodCard({
   appointment = false,
   lang,
   method,
-  selectedDestination,
+  abroad,
   setBenefitReceipt,
   setMethod,
   settings,
@@ -46,7 +46,8 @@ export function PaymentMethodCard({
   appointment?: boolean;
   lang: Storefront["lang"];
   method: ReturnType<typeof useCheckoutFulfillment>["method"];
-  selectedDestination: ReturnType<typeof useCheckoutFulfillment>["selectedDestination"];
+  /** The order goes to a shipping zone, whose own payment methods are the ones offered. */
+  abroad: boolean;
   setBenefitReceipt: Dispatch<SetStateAction<File | null>>;
   setMethod: ReturnType<typeof useCheckoutFulfillment>["setMethod"];
   settings: Storefront["settings"];
@@ -96,7 +97,7 @@ export function PaymentMethodCard({
       )}
       <AdvancePaymentNotice split={advance} currency={currency} appointment={appointment} />
 
-      {fulfillment === "delivery" && selectedDestination !== "BH" && (
+      {fulfillment === "delivery" && abroad && (
         <p className="text-xs text-muted-foreground pt-1">
           {t(
             "طرق الدفع المتاحة مخصصة بحسب وجهة الشحن المختارة.",

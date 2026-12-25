@@ -1,3 +1,4 @@
+import { useHomeCountry } from "@/hooks/use-home-country";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -35,6 +36,7 @@ export function NewCustomerDialog({
   onCreated: (customerId: string, addressId: string | null) => void;
 }) {
   const qc = useQueryClient();
+  const home = useHomeCountry(brandId) ?? undefined;
   const [newCustName, setNewCustName] = useState("");
   const [newCustPhone, setNewCustPhone] = useState("");
   const [newCustEmail, setNewCustEmail] = useState("");
@@ -179,6 +181,8 @@ export function NewCustomerDialog({
               </Label>
               <div className="mt-1">
                 <PhoneInput
+                  home={home}
+                  check
                   value={newCustPhone}
                   onChange={setNewCustPhone}
                   placeholder="33000000"

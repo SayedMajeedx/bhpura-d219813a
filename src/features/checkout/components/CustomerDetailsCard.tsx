@@ -1,3 +1,4 @@
+import { PhoneInput } from "@/components/phone-input";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { FieldLink } from "@/features/checkout/components/FieldLink";
@@ -13,6 +14,7 @@ import type { useRegisteredAccountCheck } from "@/features/checkout/hooks/use-re
 /** Name, phone and email (offering sign-in when they match an account), the gift note, order notes and the opt-ins. */
 export function CustomerDetailsCard({
   checkRegisteredAccount,
+  home,
   form,
   fulfillment,
   giftFields,
@@ -26,6 +28,8 @@ export function CustomerDetailsCard({
   whatsappUpdatesReady,
 }: {
   checkRegisteredAccount: ReturnType<typeof useRegisteredAccountCheck>["checkRegisteredAccount"];
+  /** The store's own country: its code comes first in the phone field. */
+  home: string;
   form: CheckoutForm;
   /** The gift order's fields (`GiftOrderFields`), by the store's settings. */
   giftFields?: ReactNode;
@@ -56,17 +60,15 @@ export function CustomerDetailsCard({
               </span>
             )}
           </Label>
-          <Input
+          <PhoneInput
             id="checkout-phone"
             name="phone"
+            home={home}
             required={fulfillment !== "digital"}
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            className="h-11"
+            check
             value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            onBlur={(e) => checkRegisteredAccount("phone", e.target.value)}
+            onChange={(phone) => setForm({ ...form, phone })}
+            onBlur={(phone) => checkRegisteredAccount("phone", phone)}
           />
         </div>
         <div>
@@ -86,7 +88,15 @@ export function CustomerDetailsCard({
             onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
         </div>
-        <div className="sm:col-span-2">
+      </div>
+      {/* Two fields place an order; an email is offered, not asked for. */}
+      <FieldLink
+        key={form.email ? "email-given" : "email-none"}
+        label={t("إضافة بريد إلكتروني لتأكيد الطلب", "Add an email for the confirmation")}
+        startOpen={Boolean(form.email)}
+        focusId="checkout-email"
+      >
+        <div>
           <Label htmlFor="checkout-email">
             {t("البريد الإلكتروني (اختياري)", "Email (optional)")}
           </Label>
@@ -101,7 +111,7 @@ export function CustomerDetailsCard({
             onBlur={(e) => checkRegisteredAccount("email", e.target.value)}
           />
         </div>
-      </div>
+      </FieldLink>
       {/* The gift order's fields: not for a services store, where an order is a booking. */}
       {!servicesStore && giftFields}
 

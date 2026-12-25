@@ -1,3 +1,4 @@
+import { whatsappMessageUrl } from "@/lib/whatsapp-phone";
 import { Button } from "@/components/ui/button";
 import { KeyRound, Copy, CheckCheck, ShieldCheck, MessageCircle } from "lucide-react";
 import { formatTeamInviteMessage } from "@/lib/team-credentials-utils";
@@ -196,13 +197,7 @@ export function StaffCredentialsDialog({ page }: { page: TeamPageState }) {
                       loginUrl: `${window.location.origin}/auth`,
                       lang: isAr ? "ar" : "en",
                     });
-                    const phoneDigits = credentialsModal.phone
-                      ? credentialsModal.phone.replace(/\D/g, "")
-                      : "";
-                    const waUrl = phoneDigits
-                      ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(msg)}`
-                      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-                    window.open(waUrl, "_blank");
+                    window.open(whatsappMessageUrl(credentialsModal.phone, msg), "_blank");
                   }}
                 >
                   <MessageCircle className="h-4 w-4" />

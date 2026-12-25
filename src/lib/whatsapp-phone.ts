@@ -1,19 +1,31 @@
+import { phoneDigits } from "@/lib/phone";
+
 /**
- * A phone number as WhatsApp's links want it: digits only, no leading zeros,
- * with the country's code. A store keeps a Bahraini number as its 8 digits
- * (Bahrain is added) and a Saudi mobile as 9 digits starting with 5.
+ * A phone number as WhatsApp's links want it: digits only, with the country's code
+ * (`phoneDigits`, the one phone rule). A number with no code is the store's own country's.
  */
-export function normalizePhoneForWhatsApp(phoneStr: string | null | undefined): string {
-  if (!phoneStr) return "";
-  let clean = phoneStr.replace(/[^\d]/g, "");
-  clean = clean.replace(/^0+/, "");
-  if (clean.length === 8) return `973${clean}`;
-  if (clean.length === 9 && clean.startsWith("5")) return `966${clean}`;
-  return clean;
+export function normalizePhoneForWhatsApp(
+  phoneStr: string | null | undefined,
+  home?: string | null,
+): string {
+  return phoneDigits(phoneStr, home);
 }
 
 /** A chat with the number on WhatsApp, or null when there is no number to reach. */
-export function whatsappChatUrl(phone: string | null | undefined): string | null {
-  const digits = normalizePhoneForWhatsApp(phone);
+export function whatsappChatUrl(
+  phone: string | null | undefined,
+  home?: string | null,
+): string | null {
+  const digits = normalizePhoneForWhatsApp(phone, home);
   return digits.length >= 8 ? `https://wa.me/${digits}` : null;
+}
+
+/** The same chat with the message already written. */
+export function whatsappMessageUrl(
+  phone: string | null | undefined,
+  message: string,
+  home?: string | null,
+): string {
+  const chat = whatsappChatUrl(phone, home) ?? "https://wa.me/";
+  return `${chat}?text=${encodeURIComponent(message)}`;
 }

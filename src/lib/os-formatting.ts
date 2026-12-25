@@ -1,3 +1,4 @@
+import { phoneDigits } from "@/lib/phone";
 import { toWesternDigits } from "@/lib/format";
 
 /**
@@ -24,7 +25,7 @@ export function normalizeSearchQuery(query: string | null | undefined): string {
  * Returns an empty string if the phone number contains no valid digits.
  */
 export function buildWhatsAppLink(phone: string | null | undefined, message?: string): string {
-  const digits = extractDigits(phone);
+  const digits = extractDigits(phone) && phoneDigits(phone);
   if (!digits) return "";
   const base = `https://wa.me/${digits}`;
   if (!message || !message.trim()) return base;
@@ -47,25 +48,10 @@ export function formatTrackingDisplay(
 }
 
 /**
- * Sanitizes and normalizes GCC phone numbers (specifically Bahrain +973 and Saudi +966).
- * Strips non-digit characters and leading zeroes.
- * Automatically prepends country code for 8-digit (Bahrain) and 9-digit starting with 5 (Saudi) numbers.
- * Ensures country-code prefixed numbers start with '+'.
+ * A phone as it is kept from a spreadsheet or a phone's contacts: a plus and the one phone rule's
+ * digits (`phoneDigits`), null when nothing was written.
  */
 export function sanitizeGCCPhone(phoneStr: string | null | undefined): string | null {
-  if (!phoneStr) return null;
-  let clean = phoneStr.replace(/[^\d]/g, "");
-  clean = clean.replace(/^0+/, "");
-  if (!clean) return null;
-
-  if (clean.length === 8) {
-    return `+973${clean}`;
-  }
-  if (clean.length === 9 && clean.startsWith("5")) {
-    return `+966${clean}`;
-  }
-  if (clean.startsWith("973") || clean.startsWith("966")) {
-    return `+${clean}`;
-  }
-  return `+${clean}`;
+  const digits = phoneDigits(phoneStr);
+  return digits ? `+${digits}` : null;
 }

@@ -1,3 +1,4 @@
+import { phoneDigits } from "@/lib/phone";
 import { useLocation } from "@tanstack/react-router";
 import React from "react";
 import { useStorefront } from "@/lib/storefront-context";
@@ -22,7 +23,7 @@ export function WhatsAppFab({ tucked = false }: { tucked?: boolean } = {}) {
   const bottomBar = useBottomBarClaimed();
   if (isEmbedded) return null;
   if (!settings.whatsapp_enabled) return null;
-  const digits = (settings.whatsapp_number ?? "").replace(/\D/g, "");
+  const digits = phoneDigits(settings.whatsapp_number);
   if (!digits) return null;
 
   // At checkout nothing floats over the form or competes with paying.

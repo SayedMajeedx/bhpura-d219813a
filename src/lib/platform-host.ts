@@ -39,6 +39,22 @@ export function reviewAddress(
   return `${storefrontOrigin(store)}/review/${token}`;
 }
 
+/** Where a customer follows their order, its number already filled in (`/<store>/track-order`). */
+export function trackOrderAddress(
+  store: { slug: string; custom_domain?: string | null },
+  number: string,
+): string {
+  return `${storefrontOrigin(store)}/${store.slug}/track-order?number=${encodeURIComponent(number)}`;
+}
+
+/** Where a customer pays an order by transfer, opened by its invoice's token (`/<store>/pay/…`). */
+export function payOrderAddress(
+  store: { slug: string; custom_domain?: string | null },
+  token: string,
+): string {
+  return `${storefrontOrigin(store)}/${store.slug}/pay/${token}`;
+}
+
 /** A store's admin address: `https://boutq.store/admin/b/pura`. */
 export function adminAddress(slug: string): string {
   return `${PLATFORM_ORIGIN}/admin/b/${slug}`;

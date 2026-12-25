@@ -1,3 +1,5 @@
+import { addressShape, countryName, DEFAULT_HOME_COUNTRY } from "@/lib/home-country";
+import { phoneProblem, phoneProblemText } from "@/lib/phone";
 import type { CheckoutProblem } from "@/lib/checkout-progress";
 import type {
   CheckoutForm,
@@ -15,8 +17,8 @@ export function checkoutFormError(input: CheckoutFormInput): string | null {
 
 /**
  * What stops the order from being placed, or null: name and phone (no phone
- * for digital), a valid email when given, the terms, a full address (Bahrain
- * or international), a payment method, the Benefit receipt, a pickup branch,
+ * for digital), a valid email when given, the terms, a full address (as
+ * the country it goes to writes one), a payment method, the Benefit receipt, a pickup branch,
  * and the digital delivery contact. Its code is what the store's checkout
  * report counts (`record_checkout_step`).
  */
@@ -24,7 +26,8 @@ export function checkoutFormProblem({
   form,
   fulfillment,
   acceptedTerms,
-  selectedDestination,
+  selectedCountryCode,
+  home = DEFAULT_HOME_COUNTRY,
   method,
   benefitReceipt,
   branches,
@@ -39,7 +42,10 @@ export function checkoutFormProblem({
   form: CheckoutForm;
   fulfillment: Fulfillment;
   acceptedTerms: boolean;
-  selectedDestination: string;
+  /** The country the order goes to: the address is asked for as it is written there. */
+  selectedCountryCode: string;
+  /** The store's own country: a phone typed with no code is its. */
+  home?: string;
   method: PaymentMethod | "";
   benefitReceipt: File | null;
   branches: readonly unknown[];
@@ -57,6 +63,14 @@ export function checkoutFormProblem({
   const problem = (code: CheckoutProblem, message: string) => ({ code, message });
   if (!form.name.trim() || (fulfillment !== "digital" && !form.phone.trim())) {
     return problem("name_phone", t("الاسم والهاتف مطلوبان", "Name and phone are required"));
+  }
+  // A number that cannot be right is said now: the store cannot reach the shopper with it.
+  const wrongPhone = form.phone.trim() ? phoneProblem(form.phone, home) : null;
+  if (wrongPhone) {
+    return problem(
+      "name_phone",
+      t(phoneProblemText(wrongPhone, "ar"), phoneProblemText(wrongPhone, "en")),
+    );
   }
   const customerEmail = form.email.trim();
   if (customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
@@ -78,13 +92,13 @@ export function checkoutFormProblem({
     );
   }
   if (fulfillment === "delivery" && !appointment) {
-    if (selectedDestination === "BH") {
+    if (addressShape(selectedCountryCode) === "block") {
       if (!form.region || !form.block.trim() || !form.road.trim() || !form.house.trim()) {
         return problem(
           "address",
           t(
-            "يرجى تعبئة كامل عنوان التوصيل داخل البحرين",
-            "Please complete the delivery address in Bahrain",
+            `يرجى تعبئة كامل عنوان التوصيل داخل ${countryName(selectedCountryCode, "ar")}`,
+            `Please complete the delivery address in ${countryName(selectedCountryCode, "en")}`,
           ),
         );
       }
@@ -93,8 +107,8 @@ export function checkoutFormProblem({
         return problem(
           "address",
           t(
-            "يرجى إدخال المدينة، والحي، وتفاصيل العنوان للشحن الدولي",
-            "Please enter city, district, and street address for international shipping",
+            "يرجى إدخال المدينة والحي واسم الشارع والمبنى",
+            "Please enter the city, district, and street address",
           ),
         );
       }

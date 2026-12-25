@@ -1,3 +1,4 @@
+import { whatsappMessageUrl } from "@/lib/whatsapp-phone";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -246,10 +247,7 @@ export function useCampaignsPage(segment: CampaignSegment) {
       );
       return;
     }
-    const phone = c.phone!.replace(/[^\d]/g, "");
-    // Encode string payloads explicitly with encodeURIComponent for robust formatting
-    const url = `https://wa.me/${phone}?text=${encodeURIComponent(buildMessage(c.name))}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(whatsappMessageUrl(c.phone, buildMessage(c.name)), "_blank", "noopener,noreferrer");
     setSent((s) => ({ ...s, [c.id]: true }));
   };
 

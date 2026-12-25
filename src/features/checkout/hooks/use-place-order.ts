@@ -49,6 +49,7 @@ export function usePlaceOrder({
   gift = null,
   fulfillment,
   selectedDestination,
+  home,
   selectedCountryCode,
   selectedZone,
   method,
@@ -66,6 +67,7 @@ export function usePlaceOrder({
   paymentErrorState,
   payInFull = false,
   requestedTime = null,
+  marketingConsent = false,
   giftCardCode = null,
   giftCardCoversNow = false,
 }: {
@@ -89,6 +91,8 @@ export function usePlaceOrder({
   gift?: GiftOrderPayload | null;
   fulfillment: Fulfillment;
   selectedDestination: string;
+  /** The store's own country (`homeCountryOf`). */
+  home?: string;
   selectedCountryCode: string;
   selectedZone: ShippingZone | undefined;
   method: PaymentMethod | "";
@@ -112,6 +116,8 @@ export function usePlaceOrder({
    * `missing` says what is still to pick before the order can be placed.
    */
   requestedTime?: { date: string | null; slot: string | null; missing: string | null } | null;
+  /** The shopper's yes to the store's offers, kept on their customer record. */
+  marketingConsent?: boolean;
   /** A gift card the shopper applied (`useCheckoutGiftCard`): it pays once the order is placed. */
   giftCardCode?: string | null;
   /** The card pays all that would be asked now: no transfer receipt is asked for. */
@@ -126,7 +132,8 @@ export function usePlaceOrder({
       form,
       fulfillment,
       acceptedTerms,
-      selectedDestination,
+      selectedCountryCode,
+      home,
       method,
       benefitReceipt,
       branches,
@@ -171,6 +178,7 @@ export function usePlaceOrder({
             form,
             customerEmail,
             selectedDestination,
+            home,
             selectedCountryCode,
             selectedZone,
             session,
@@ -193,6 +201,7 @@ export function usePlaceOrder({
             idempotencyKey,
             payInFull,
             requestedTime,
+            marketingConsent,
           }),
           bookingOfCart(cart),
         );

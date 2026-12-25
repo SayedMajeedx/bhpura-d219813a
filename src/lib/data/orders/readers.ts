@@ -1,3 +1,4 @@
+import { foldSearchText, phoneRegex, regexFilters } from "@/lib/search-terms";
 import { supabase } from "@/integrations/supabase/client";
 import { readAll } from "../read-all";
 import { NOT_SOLD_ORDER_FILTER } from "./sold-orders";
@@ -140,20 +141,26 @@ export async function fetchInvoiceNumbers(brandId: string, orderIds: string[]) {
 }
 
 /**
- * Up to six orders matching `query` (command palette): by invoice number or
- * customer name when it is a number, else by customer name or phone. A
- * failure reads as no results.
+ * Up to six orders matching `query` (command palette), newest first: a number is an order's
+ * number or a phone (from four digits, however it is kept), words are the customer's name with
+ * or without its diacritics. A failure reads as no results.
  */
 export async function searchOrders(brandId: string, query: string) {
-  const term = `%${query}%`;
-  const filter = !isNaN(Number(query))
-    ? `invoice_number.eq.${parseInt(query, 10)},customer_name_snapshot.ilike.${term}`
-    : `customer_name_snapshot.ilike.${term},customer_phone_snapshot.ilike.${term}`;
-  const { data } = await supabase
+  const number = foldSearchText(query).trim();
+  const phone = phoneRegex(query);
+  const filters: string[] = [];
+  // Nine digits at most: a longer one is a phone, and more than an order's number can hold.
+  if (/^\d{1,9}$/.test(number)) filters.push(`invoice_number.eq.${Number(number)}`);
+  if (phone) filters.push(`customer_phone_snapshot.imatch."${phone}"`);
+  // A number is an order's or a phone; words are looked for in the name, all of them.
+  const wanted =
+    filters.length > 0 ? [filters.join(",")] : regexFilters(query, ["customer_name_snapshot"]);
+  if (wanted.length === 0) return [];
+  let request = supabase
     .from("orders")
     .select("id, invoice_number, total, currency, created_at, customer_name_snapshot")
-    .eq("brand_id", brandId)
-    .or(filter)
-    .limit(6);
+    .eq("brand_id", brandId);
+  for (const filter of wanted) request = request.or(filter);
+  const { data } = await request.order("created_at", { ascending: false }).limit(6);
   return data ?? [];
 }

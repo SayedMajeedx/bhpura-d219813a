@@ -75,7 +75,7 @@ describe("the form of a booking's checkout", () => {
       form: appointmentCheckoutForm(empty, booking),
       fulfillment: "delivery" as const,
       acceptedTerms: true,
-      selectedDestination: "BH",
+      selectedCountryCode: "BH",
       method: "cod" as const,
       benefitReceipt: null,
       branches: [],

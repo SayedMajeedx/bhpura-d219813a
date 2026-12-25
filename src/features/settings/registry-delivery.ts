@@ -51,6 +51,22 @@ export const DELIVERY_ESTIMATE_SETTINGS: SettingsFieldDef[] = [
     keywords: { ar: ["مدة التفصيل إنجليزي"], en: ["tailored delivery estimate en"] },
   },
   {
+    // The store's own country (migration 20270109100000): what is local, the address checkout asks
+    // for and the code of a phone typed with none (src/lib/home-country.ts).
+    key: "store_country",
+    table: "business_settings",
+    tab: "orders",
+    group: "fulfillment",
+    level: "advanced",
+    owner: "settings",
+    type: "select",
+    label: { ar: "بلد المتجر", en: "Store country" },
+    keywords: {
+      ar: ["دولة", "بلد", "البحرين", "السعودية", "الكويت", "الإمارات", "قطر", "عمان"],
+      en: ["country", "home country", "bahrain", "saudi", "kuwait", "uae", "qatar", "oman"],
+    },
+  },
+  {
     key: "delivery_schedule",
     table: "business_settings",
     tab: "orders",

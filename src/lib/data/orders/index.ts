@@ -10,3 +10,4 @@ export * from "./arrivals";
 export * from "./alterations";
 export * from "./delivery-attempts";
 export * from "./refunds";
+export * from "./parcels";

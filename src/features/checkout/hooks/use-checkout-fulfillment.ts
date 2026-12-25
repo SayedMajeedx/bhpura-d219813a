@@ -1,3 +1,4 @@
+import { homeCountryOf } from "@/lib/home-country";
 import { useEffect, useMemo, useState } from "react";
 import { Banknote, CreditCard, Download, MapPin, QrCode, Store, Truck } from "lucide-react";
 import type { ShippingZone } from "@/lib/shipping";
@@ -14,7 +15,7 @@ const READY_ONLY: EstimateKinds = { ready: true, tailored: false };
 const only = (text: string): EstimateLine[] => [{ kind: "all", label: null, text }];
 
 /**
- * Delivery / pickup / digital, the delivery destination (Bahrain or a
+ * Delivery / pickup / digital, the delivery destination (the store's own country or a
  * shipping zone and country), the payment methods that destination allows,
  * and the delivery estimate. Choices are restored from sessionStorage.
  */
@@ -36,6 +37,7 @@ export function useCheckoutFulfillment({
   kinds?: EstimateKinds;
 }) {
   const isAppointment = Boolean(appointment);
+  const home = homeCountryOf(settings);
   const travelFee = Number(appointment?.travelFee ?? 0);
   const fulfillmentOptions = useMemo(() => {
     const opts: Array<{ id: Fulfillment; ar: string; en: string; icon: any; fee: number }> = [];
@@ -100,29 +102,29 @@ export function useCheckoutFulfillment({
     }
   }, [fulfillmentOptions, fulfillment]);
 
-  // Delivery destination: "BH" (default domestic) or zone ID
-  const [selectedDestination, setSelectedDestination] = useState<string>("BH");
+  // Delivery destination: the store's own country (the default) or a zone's id
+  const [selectedDestination, setSelectedDestination] = useState<string>(home);
   const zones = useMemo(
     () => (settings.shipping_zones ?? []) as ShippingZone[],
     [settings.shipping_zones],
   );
 
   // Selected country code (when international destination is chosen)
-  const [selectedCountryCode, setSelectedCountryCode] = useState<string>("BH");
+  const [selectedCountryCode, setSelectedCountryCode] = useState<string>(home);
 
   const selectedZone = useMemo(() => {
-    if (selectedDestination === "BH") return undefined;
+    if (selectedDestination === home) return undefined;
     return zones.find((z) => z.id === selectedDestination);
-  }, [zones, selectedDestination]);
+  }, [zones, selectedDestination, home]);
 
   useEffect(() => {
-    if (selectedDestination === "BH") {
-      setSelectedCountryCode("BH");
+    if (selectedDestination === home) {
+      setSelectedCountryCode(home);
     } else if (selectedZone && selectedZone.countries && selectedZone.countries.length > 0) {
       const countries = selectedZone.countries;
       setSelectedCountryCode((current) => (countries.includes(current) ? current : countries[0]));
     }
-  }, [selectedDestination, selectedZone]);
+  }, [selectedDestination, selectedZone, home]);
 
   const availableMethods = useMemo(() => {
     const base: Array<{
@@ -152,7 +154,7 @@ export function useCheckoutFulfillment({
     ].filter(Boolean) as any;
 
     // Restrict payment methods based on destination zone (admin-configurable)
-    if (fulfillment === "delivery" && selectedDestination !== "BH") {
+    if (fulfillment === "delivery" && selectedDestination !== home) {
       const allowed = Array.isArray(selectedZone?.allowed_payment_methods)
         ? selectedZone.allowed_payment_methods
         : ["card", "benefit"];
@@ -168,6 +170,7 @@ export function useCheckoutFulfillment({
     fulfillment,
     selectedDestination,
     selectedZone,
+    home,
   ]);
 
   const [method, setMethod] = useState<"cod" | "card" | "benefit" | "">(() => {
@@ -187,7 +190,7 @@ export function useCheckoutFulfillment({
   }, [method, availableMethods]);
 
   // A time is said only when the store, or the zone, wrote one (`delivery-estimate.ts`).
-  const bahrainText = readyEstimate(settings, lang);
+  const homeText = readyEstimate(settings, lang);
   const zoneText = zoneEstimate(selectedZone, lang);
 
   /** What is said about delivery for this cart; a made-to-order piece keeps its own time. */
@@ -199,10 +202,10 @@ export function useCheckoutFulfillment({
     if (fulfillment === "digital") {
       return only(lang === "ar" ? "فوري بعد إتمام الطلب" : "Instant upon order completion");
     }
-    if (selectedDestination === "BH") {
-      return deliveryEstimateLines({ kinds, settings, lang, readyText: bahrainText });
+    if (selectedDestination === home) {
+      return deliveryEstimateLines({ kinds, settings, lang, readyText: homeText });
     }
-    // Outside Bahrain a made-to-order piece is made first and then shipped.
+    // Abroad a made-to-order piece is made first and then shipped.
     return deliveryEstimateLines({
       kinds,
       settings,
@@ -214,20 +217,22 @@ export function useCheckoutFulfillment({
     isAppointment,
     fulfillment,
     selectedDestination,
-    bahrainText,
+    home,
+    homeText,
     zoneText,
     kinds,
     settings,
     lang,
   ]);
 
-  /** The same for the Bahrain card in the address step, shown only when the store wrote one. */
+  /** The same for the home card in the address step, shown only when the store wrote one. */
   const homeEstimateLines = useMemo(
-    (): EstimateLine[] => deliveryEstimateLines({ kinds, settings, lang, readyText: bahrainText }),
-    [kinds, settings, lang, bahrainText],
+    (): EstimateLine[] => deliveryEstimateLines({ kinds, settings, lang, readyText: homeText }),
+    [kinds, settings, lang, homeText],
   );
 
   return {
+    home,
     fulfillmentOptions,
     fulfillment,
     setFulfillment,

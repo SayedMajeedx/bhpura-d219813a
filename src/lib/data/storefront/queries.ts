@@ -1,3 +1,4 @@
+import { fetchQuickSearch, fetchSearchCatalogue, fetchStorefrontSearch } from "./search";
 import { queryOptions } from "@tanstack/react-query";
 import { storedPageItems } from "@/lib/cms-pages";
 import { publicSupabase as supabase } from "@/integrations/supabase/client";
@@ -8,15 +9,12 @@ import {
   PRODUCT_CARD_SELECT,
   PRODUCT_DETAIL_BASE_SELECT,
   PRODUCT_DETAIL_SELECT,
-  QUICK_SEARCH_SELECT,
   RECOMMENDATION_SELECT,
 } from "./selects";
-import { searchFilters } from "@/lib/search-terms";
 import { NEW_ARRIVALS_WINDOW_MS } from "@/lib/smart-categories";
 import type {
   BestSellerRow,
   ProductRow,
-  QuickSearchResult,
   RecommendationProduct,
   StorefrontBrandRef,
   StorefrontCategory,
@@ -365,72 +363,6 @@ export async function fetchCategoryProducts(
 }
 
 /* ------------------------------------------------------------------------- */
-/* Search                                                                    */
-/* ------------------------------------------------------------------------- */
-
-/**
- * Characters with meaning inside a PostgREST `or=(…)` filter or an ILIKE
- * pattern. Left in a term, a comma or bracket breaks the request and `%`/`_`
- * act as wildcards, so they are replaced with spaces.
- */
-export function sanitizeSearchTerm(term: string): string {
-  return term.replace(/[%_,()\\]/g, " ").trim();
-}
-
-/** The columns the full search page looks in, and the most results it lists. */
-const FULL_SEARCH_COLUMNS = [
-  "name",
-  "name_ar",
-  "name_en",
-  "description",
-  "description_ar",
-  "description_en",
-  "category",
-] as const;
-export const FULL_SEARCH_LIMIT = 120;
-
-/**
- * Full search page: names, descriptions and category, every word of the search found in one of
- * them, in any of its Arabic spellings (`searchFilters`).
- */
-export async function fetchStorefrontSearch(brandId: string, term: string): Promise<ProductRow[]> {
-  const filters = searchFilters(term, FULL_SEARCH_COLUMNS);
-  if (filters.length === 0) return [];
-  let query = supabase
-    .from("products")
-    .select(PRODUCT_CARD_SELECT)
-    .is("product_variants.archived_at", null)
-    .eq("brand_id", brandId)
-    .eq("is_active", true);
-  for (const filter of filters) query = query.or(filter);
-  const { data, error } = await query.limit(FULL_SEARCH_LIMIT);
-  if (error) throw error;
-  return (data ?? []) as unknown as ProductRow[];
-}
-
-/** Instant search boxes: product names only, a handful of results. */
-export async function fetchQuickSearch(
-  brandId: string,
-  term: string,
-  limit: number,
-): Promise<QuickSearchResult[]> {
-  // Two letters at least, as before: one letter matches nearly everything.
-  if (sanitizeSearchTerm(term).length < 2) return [];
-  const filters = searchFilters(term, ["name", "name_ar", "name_en"]);
-  if (filters.length === 0) return [];
-  let query = supabase
-    .from("products")
-    .select(QUICK_SEARCH_SELECT)
-    .is("product_variants.archived_at", null)
-    .eq("brand_id", brandId)
-    .eq("is_active", true);
-  for (const filter of filters) query = query.or(filter);
-  const { data, error } = await query.limit(limit);
-  if (error) throw error;
-  return (data ?? []) as unknown as QuickSearchResult[];
-}
-
-/* ------------------------------------------------------------------------- */
 /* Categories and options                                                    */
 /* ------------------------------------------------------------------------- */
 
@@ -563,16 +495,36 @@ export const storefrontQueries = {
       ...CATALOG_CACHE,
     }),
 
+  searchCatalogue: (brand: StorefrontBrandRef) =>
+    queryOptions({
+      queryKey: storefrontKeys.searchCatalogue(brand.slug),
+      queryFn: () => fetchSearchCatalogue(brand.id),
+      staleTime: 5 * 60_000,
+      // Compared by reference: the built index is kept for as long as the reading is.
+      structuralSharing: false,
+    }),
+
   search: (brand: StorefrontBrandRef, term: string) =>
     queryOptions({
       queryKey: storefrontKeys.search(brand.slug, term),
-      queryFn: () => fetchStorefrontSearch(brand.id, term),
+      queryFn: async ({ client }) =>
+        fetchStorefrontSearch(
+          brand.id,
+          term,
+          await client.fetchQuery(storefrontQueries.searchCatalogue(brand)),
+        ),
     }),
 
   quickSearch: (brand: StorefrontBrandRef, term: string, limit: number) =>
     queryOptions({
       queryKey: storefrontKeys.quickSearch(brand.slug, term, limit),
-      queryFn: () => fetchQuickSearch(brand.id, term, limit),
+      queryFn: async ({ client }) =>
+        fetchQuickSearch(
+          brand.id,
+          term,
+          limit,
+          await client.fetchQuery(storefrontQueries.searchCatalogue(brand)),
+        ),
       staleTime: 60_000,
     }),
 

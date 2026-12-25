@@ -303,7 +303,8 @@ export type DeliveryNoteArgs = {
   variantAxisLabels?: { color?: string; size?: string; fabric?: string };
 };
 
-export function printDeliveryNote(a: DeliveryNoteArgs) {
+/** One order's note, without the page around it. */
+function deliveryNoteBody(a: DeliveryNoteArgs): string {
   const isRTL = a.lang === "ar";
   const locale = isRTL ? "ar-BH-u-nu-latn" : "en-US";
   const currency = a.currency || "BHD";
@@ -365,28 +366,7 @@ export function printDeliveryNote(a: DeliveryNoteArgs) {
         <span style="font-size:15px;display:block;margin-top:4px;">${escapeHtml(formatMoney(a.balanceDue ?? 0, currency, locale))}</span>
        </div>`;
 
-  const html = `<!DOCTYPE html>
-<html dir="${isRTL ? "rtl" : "ltr"}" lang="${a.lang}">
-<head>
-  <meta charset="utf-8" />
-  <title>${isRTL ? "إذن تسليم وبوليصة شحن" : "Delivery Note"} ${escapeHtml(orderNumberLabel(a.orderNumber, a.numberFormat))}</title>
-  <style>
-    @page { size: A4; margin: 15mm; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111; margin: 0; padding: 20px; font-size: 13px; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 12px; margin-bottom: 16px; gap: 16px; }
-    .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
-    .doc-title { font-size: 16px; font-weight: 700; color: #444; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-    .card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; }
-    .card-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #6b7280; margin-bottom: 6px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th { background: #f3f4f6; padding: 8px 6px; font-size: 11px; text-transform: uppercase; color: #4b5563; border-bottom: 2px solid #d1d5db; }
-    .signature-box { margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-    .sign-line { border-top: 1px dashed #9ca3af; padding-top: 6px; font-size: 11px; color: #6b7280; text-align: center; margin-top: 40px; }
-  </style>
-</head>
-<body>
-  <div class="header">
+  return `<div class="header">
     <div style="display:flex;align-items:center;gap:12px;">
       ${a.logoUrl ? `<img src="${escapeHtml(a.logoUrl)}" alt="${escapeHtml(a.brand)}" style="max-height:48px;max-width:140px;object-fit:contain;border-radius:4px;" />` : ""}
       <div>
@@ -448,7 +428,40 @@ export function printDeliveryNote(a: DeliveryNoteArgs) {
     <div>
       <div class="sign-line">${isRTL ? "توقيع المستلم وتاريخ الاستلام" : "Recipient Signature & Date"}</div>
     </div>
-  </div>
+  </div>`;
+}
+
+const DELIVERY_NOTE_STYLE = `
+    @page { size: A4; margin: 15mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111; margin: 0; padding: 20px; font-size: 13px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 12px; margin-bottom: 16px; gap: 16px; }
+    .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+    .doc-title { font-size: 16px; font-weight: 700; color: #444; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; }
+    .card-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #6b7280; margin-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th { background: #f3f4f6; padding: 8px 6px; font-size: 11px; text-transform: uppercase; color: #4b5563; border-bottom: 2px solid #d1d5db; }
+    .signature-box { margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .sign-line { border-top: 1px dashed #9ca3af; padding-top: 6px; font-size: 11px; color: #6b7280; text-align: center; margin-top: 40px; }
+    .note + .note { break-before: page; }`;
+
+/** The printable page of one delivery note or several, each starting on its own sheet. */
+export function deliveryNotesHtml(notes: readonly DeliveryNoteArgs[]): string {
+  const first = notes[0];
+  const isRTL = first?.lang === "ar";
+  const title = isRTL ? "إذن تسليم وبوليصة شحن" : "Delivery Note";
+  const number = first ? orderNumberLabel(first.orderNumber, first.numberFormat) : "";
+  return `<!DOCTYPE html>
+<html dir="${isRTL ? "rtl" : "ltr"}" lang="${first?.lang ?? "en"}">
+<head>
+  <meta charset="utf-8" />
+  <title>${title} ${notes.length === 1 ? escapeHtml(number) : ""}</title>
+  <style>${DELIVERY_NOTE_STYLE}
+  </style>
+</head>
+<body>
+  ${notes.map((note) => `<div class="note">${deliveryNoteBody(note)}</div>`).join("\n")}
 
   <script>
     window.addEventListener('load', function () {
@@ -458,11 +471,13 @@ export function printDeliveryNote(a: DeliveryNoteArgs) {
   </script>
 </body>
 </html>`;
+}
 
+export function printDeliveryNote(a: DeliveryNoteArgs) {
   const w = window.open("", "_blank", "width=800,height=900");
   if (!w) return false;
   w.document.open();
-  w.document.write(html);
+  w.document.write(deliveryNotesHtml([a]));
   w.document.close();
   return true;
 }

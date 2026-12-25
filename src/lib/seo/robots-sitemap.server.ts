@@ -39,6 +39,7 @@ export function handleRobotsRequest(request: Request): Response {
     "Disallow: /*/auth-confirmed",
     "Disallow: /*/gift/",
     "Disallow: /*/gift-card/",
+    "Disallow: /*/pay/",
     "Disallow: /*/thank-you/",
     "Disallow: /*/track-order",
     "Disallow: /*/wishlist",

@@ -1,3 +1,4 @@
+import { homeCountryOf } from "@/lib/home-country";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
@@ -43,6 +44,7 @@ export function AdvanceRulesCard() {
   const isAr = lang === "ar";
   const { form, brandId } = useBrandSettingsFormContext();
   const currency = form.bs.currency || "BHD";
+  const home = homeCountryOf(form.bs);
   const qc = useQueryClient();
   const rulesQuery = useQuery(advanceRulesQueries.list(brandId));
   const rules = rulesQuery.data ?? [];
@@ -159,6 +161,7 @@ export function AdvanceRulesCard() {
                       money: (n) => formatMoney(n, currency, lang),
                       productName,
                       categoryName,
+                      home,
                     })}
                   </p>
                 </div>

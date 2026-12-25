@@ -1,3 +1,4 @@
+import { whatsappChatUrl } from "@/lib/whatsapp-phone";
 import { westernNumeralLocale } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -150,7 +151,7 @@ export function TeamList({ page }: { page: TeamPageState }) {
 
                   {member.phone && (
                     <a
-                      href={`https://wa.me/${member.phone.replace(/\D/g, "")}`}
+                      href={whatsappChatUrl(member.phone) ?? undefined}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 text-xs font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2.5 py-1 rounded-md hover:bg-emerald-500/20 transition-colors"
@@ -304,7 +305,7 @@ export function TeamList({ page }: { page: TeamPageState }) {
                       <td className="hidden p-4 text-muted-foreground sm:table-cell" dir="ltr">
                         {member.phone ? (
                           <a
-                            href={`https://wa.me/${member.phone.replace(/\D/g, "")}`}
+                            href={whatsappChatUrl(member.phone) ?? undefined}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-1.5 text-xs font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-md hover:bg-emerald-500/20 transition-colors"

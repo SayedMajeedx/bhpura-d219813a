@@ -302,7 +302,7 @@ export function AccountPage() {
                 lang={lang}
                 orders={orders}
                 isLoading={loadingOrders}
-                onRequestReturn={(order) => setReturnModalOrder(order)}
+                onRequestReturn={showReturns ? (order) => setReturnModalOrder(order) : undefined}
               />
             </TabsContent>
 

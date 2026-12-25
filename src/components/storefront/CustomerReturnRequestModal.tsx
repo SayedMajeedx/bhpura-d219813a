@@ -45,7 +45,14 @@ interface CustomerReturnRequestModalProps {
   brandId: string;
   isAr: boolean;
   onSuccess: () => void;
+  /**
+   * How the request is sent; the signed-in shopper's own call when not given. The tracking page
+   * sends it through the server, by the order's number and phone.
+   */
+  send?: (request: ReturnRequestParams) => ReturnType<typeof createReturnRequest>;
 }
+
+type ReturnRequestParams = Parameters<typeof createReturnRequest>[0];
 
 interface SelectedReturnItem {
   orderItemId: string;
@@ -55,6 +62,25 @@ interface SelectedReturnItem {
   description: string;
   actionType: "return" | "exchange";
   selected: boolean;
+}
+
+/** Why a return was not taken, in the shopper's words, never a bare code. */
+function returnRefusal(code: string | undefined, lang: "ar" | "en"): string {
+  const ar = lang === "ar";
+  const why = String(code ?? "");
+  if (why.includes("RETURN_WINDOW_EXPIRED"))
+    return ar ? "انتهت مدة الإرجاع لهذا الطلب." : "The return window for this order has passed.";
+  if (why.includes("EXCEEDS_PURCHASED_QUANTITY"))
+    return ar ? "سبق طلب إرجاع هذه القطع." : "A return was already asked for these pieces.";
+  if (why.includes("ITEM_EXCLUDED") || why.includes("DISCOUNTED_ITEMS"))
+    return ar
+      ? "هذه القطعة لا تُرجع حسب سياسة المتجر."
+      : "The store's policy does not take this piece back.";
+  if (why.includes("LIMITED"))
+    return ar ? "محاولات كثيرة. حاول بعد قليل." : "Too many tries. Please try again in a while.";
+  return ar
+    ? "تعذّر إرسال طلب الإرجاع. حاول مرة أخرى أو تواصل مع المتجر."
+    : "The return could not be sent. Try again or contact the store.";
 }
 
 /** The policy with its JSON lists narrowed to the shared return types. */
@@ -67,6 +93,7 @@ export function CustomerReturnRequestModal({
   brandId,
   isAr,
   onSuccess,
+  send = createReturnRequest,
 }: CustomerReturnRequestModalProps) {
   // What the order was placed in: a return is worked out in the order's own currency.
   const currency: string = order?.currency || "BHD";
@@ -88,6 +115,7 @@ export function CustomerReturnRequestModal({
   const eligibility = checkOrderReturnEligibility(
     order || { created_at: new Date().toISOString(), status: "paid" },
     policy,
+    isAr,
   );
 
   // Initialize selectable items
@@ -146,7 +174,7 @@ export function CustomerReturnRequestModal({
 
     setSubmitting(true);
     try {
-      const res = await createReturnRequest({
+      const res = await send({
         brandId,
         orderId: order.id,
         requestedBy: "customer",
@@ -161,7 +189,7 @@ export function CustomerReturnRequestModal({
       });
 
       if (!res.success) {
-        toast.error(res.error || (isAr ? "فشل تقديم طلب الإرجاع" : "Failed to submit return"));
+        toast.error(returnRefusal(res.error, isAr ? "ar" : "en"));
         return;
       }
 
@@ -209,8 +237,8 @@ export function CustomerReturnRequestModal({
             <div className="p-3 rounded-lg border border-border bg-muted/30 text-xs text-muted-foreground flex items-center justify-between">
               <span>
                 {isAr
-                  ? `فترة السماح: ${policy?.return_window_days ?? 14} يوماً من الشراء`
-                  : `Return Window: ${countOf(policy?.return_window_days ?? 14, "day", "en")} from purchase`}
+                  ? `فترة السماح: ${countOf(policy?.return_window_days ?? 14, "day", "ar")} من الاستلام`
+                  : `Return window: ${countOf(policy?.return_window_days ?? 14, "day", "en")} from delivery`}
               </span>
               {policy?.customer_shipping_fee_borne_by === "customer" &&
                 Number(policy.return_shipping_fee) > 0 && (

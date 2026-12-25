@@ -58,6 +58,51 @@ export function searchFilters(term: string, columns: readonly string[]): string[
   });
 }
 
+/** Harakat or a tatweel that may stand between two letters, in the database's expressions. */
+const MARKS = "[ً-ٰٟـ]*";
+
+const LETTER = /[\p{L}\p{N}]/u;
+
+/**
+ * One word as an expression the database matches (`imatch`) whatever diacritics the text carries:
+ * ILIKE compares letter by letter, so "غصن" never found "غُصن". Anything but a letter or a digit
+ * stands for any one character, so nothing typed can change what the expression means.
+ */
+export function wordRegex(word: string): string {
+  const letters = [...word];
+  if (!letters.some((letter) => LETTER.test(letter))) return "";
+  return letters
+    .map((letter, index) => {
+      const last = index === letters.length - 1;
+      if (!LETTER.test(letter)) return ".";
+      if (/[اأإآٱ]/.test(letter)) return "[اأإآٱ]";
+      if (last && /[ةه]/.test(letter)) return "[ةه]";
+      if (last && /[ىي]/.test(letter)) return "[ىي]";
+      return letter;
+    })
+    .join(MARKS);
+}
+
+/**
+ * A phone number typed in a staff search, as an expression that finds it however it is kept: its
+ * last eight digits, with any mark between them. Null for a text that is not a number, or one of
+ * fewer than four digits.
+ */
+export function phoneRegex(query: string): string | null {
+  const text = query.replace(EASTERN_DIGITS, westernDigit).trim();
+  if (!/^[+\d\s().-]+$/.test(text)) return null;
+  const digits = text.replace(/\D/g, "");
+  return digits.length < 4 ? null : [...digits.slice(-8)].join("[^0-9]*");
+}
+
+/** `searchFilters` with every word found through its diacritics. */
+export function regexFilters(term: string, columns: readonly string[]): string[] {
+  return searchWords(term)
+    .map(wordRegex)
+    .filter(Boolean)
+    .map((regex) => columns.map((column) => `${column}.imatch."${regex}"`).join(","));
+}
+
 /** A word's closing ta marbuta or alef maqsura, before a space, a mark or the end. */
 const CLOSING_TA = /ة(?=$|[^\p{L}\p{N}])/gu;
 const CLOSING_YA = /ى(?=$|[^\p{L}\p{N}])/gu;
@@ -76,6 +121,12 @@ export function foldSearchText(text: string): string {
     .replace(ALEF, "ا")
     .replace(CLOSING_TA, "ه")
     .replace(CLOSING_YA, "ي");
+}
+
+/** Whether a number typed in a list's search is (part of) this phone, however either is written. */
+export function matchesPhone(phone: string | null | undefined, query: string): boolean {
+  const regex = phoneRegex(query);
+  return regex !== null && new RegExp(regex).test(foldSearchText(phone ?? ""));
 }
 
 /**

@@ -1,12 +1,12 @@
+import { phoneProblem } from "@/lib/phone";
 import type { CheckoutPart, CheckoutProblem } from "@/lib/checkout-progress";
 import { checkoutFormProblem } from "@/features/checkout/lib/checkout-validation";
 
 type FormInput = Parameters<typeof checkoutFormProblem>[0];
 
-/** A phone a person could be reached on: eight digits or more, Arabic digits read too. */
-export function phoneLooksComplete(phone: string): boolean {
-  const digits = phone.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "");
-  return digits.length >= 8;
+/** A phone a person could be reached on, by its country's own length (`src/lib/phone.ts`). */
+export function phoneLooksComplete(phone: string, home?: string): boolean {
+  return phoneProblem(phone, home) === null;
 }
 
 /**
@@ -21,11 +21,12 @@ export function checkoutProgress(
 ): { part: Exclude<CheckoutPart, 4>; problem: CheckoutProblem | null } {
   const { form, fulfillment } = input;
   const contact =
-    Boolean(form.name.trim()) && (fulfillment === "digital" || phoneLooksComplete(form.phone));
+    Boolean(form.name.trim()) &&
+    (fulfillment === "digital" || phoneLooksComplete(form.phone, input.home));
   // The delivery part alone: the same rules with the other parts taken as done.
   const delivery = !checkoutFormProblem({
     ...input,
-    form: { ...form, name: "-", phone: "-", email: "" },
+    form: { ...form, name: "-", phone: "+97330000000", email: "" },
     acceptedTerms: true,
     method: input.method || "cod",
     receiptRequired: false,

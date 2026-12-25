@@ -40,6 +40,15 @@ export function invoicePayment(order: {
   return { kind: "unpaid" };
 }
 
+/**
+ * The language an invoice opens in: the one its order was placed in, else Arabic, the
+ * storefront's own first language. It opened in English for every customer, who had to find the
+ * switch to read their own invoice.
+ */
+export function invoiceLanguage(orderLanguage: string | null | undefined): "ar" | "en" {
+  return orderLanguage === "en" ? "en" : "ar";
+}
+
 /** An invoice's date written out: "30 Aug 2026" or «30 أغسطس 2026», Western digits in both. */
 export function invoiceDate(value: string | Date | null | undefined, lang: "ar" | "en"): string {
   if (!value) return "—";

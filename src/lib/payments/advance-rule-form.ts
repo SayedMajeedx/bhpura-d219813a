@@ -142,7 +142,12 @@ const numberOrNull = (text: string): number | null | typeof Number.NaN => {
 };
 
 /** Why the form can't be saved, or null. */
-export function ruleFormError(form: AdvanceRuleForm, isAr: boolean): string | null {
+export function ruleFormError(
+  form: AdvanceRuleForm,
+  isAr: boolean,
+  /** The store's own country (`homeCountryOf`): never one of the countries abroad. */
+  home: string = ADVANCE_HOME_COUNTRY,
+): string | null {
   const value = Number(form.value);
   if (form.value.trim() === "" || !Number.isFinite(value) || value <= 0) {
     return isAr ? "اكتب قيمة الدفعة." : "Enter what the rule asks.";
@@ -181,7 +186,7 @@ export function ruleFormError(form: AdvanceRuleForm, isAr: boolean): string | nu
   if (form.countries.length > 0 && form.destination !== "abroad") {
     return isAr ? "الدول تُحدَّد مع الطلبات للخارج فقط." : "Countries go with orders abroad only.";
   }
-  if (form.countries.some((code) => !/^[A-Z]{2}$/.test(code) || code === ADVANCE_HOME_COUNTRY)) {
+  if (form.countries.some((code) => !/^[A-Z]{2}$/.test(code) || code === home)) {
     return isAr ? "اختر دولاً من القائمة." : "Pick countries from the list.";
   }
   return null;
@@ -247,6 +252,8 @@ export function describeRule(
     money: (n: number) => string;
     productName: (id: string) => string;
     categoryName: (slug: string) => string;
+    /** The store's own country (`homeCountryOf`). */
+    home?: string;
   },
 ): string {
   const { isAr, money } = options;
@@ -279,7 +286,7 @@ export function describeRule(
     parts.push(isAr ? `طلبات حتى ${money(rule.maxTotal)}` : `orders up to ${money(rule.maxTotal)}`);
   }
   if (rule.destination === "local") {
-    const home = getCountryByCode(ADVANCE_HOME_COUNTRY);
+    const home = getCountryByCode(options.home ?? ADVANCE_HOME_COUNTRY);
     parts.push(
       isAr ? `داخل ${home?.name_ar ?? ""}`.trim() : `inside ${home?.name_en ?? "the home country"}`,
     );

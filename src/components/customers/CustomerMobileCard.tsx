@@ -1,3 +1,4 @@
+import { whatsappChatUrl } from "@/lib/whatsapp-phone";
 import React from "react";
 import { formatMoney } from "@/lib/format";
 import {
@@ -157,7 +158,7 @@ export const CustomerMobileCard: React.FC<CustomerMobileCardProps> = ({
 
         {cleanPhone && (
           <a
-            href={`https://wa.me/${cleanPhone.replace("+", "")}`}
+            href={whatsappChatUrl(customer.phone) ?? undefined}
             target="_blank"
             rel="noreferrer"
             onClick={(e) => e.stopPropagation()}

@@ -26,6 +26,9 @@ const mocks = vi.hoisted(() => ({
   receiveProps: vi.fn(),
   profile: { canViewFinancials: true },
 }));
+const home = vi.hoisted(() => ({ useHomeCountry: () => "BH" }));
+vi.mock("../src/hooks/use-home-country", () => home);
+vi.mock("@/hooks/use-home-country", () => home);
 vi.mock("sonner", () => ({
   toast: { success: mocks.toastSuccess, info: mocks.toastInfo, error: mocks.toastError },
 }));

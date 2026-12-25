@@ -58,7 +58,7 @@ const GIANT_FILES_BUDGETS: Record<string, number> = {
   "src/routes/_authenticated/admin.brands.tsx": 791,
   "src/routes/_authenticated/admin.b.$slug.integrations.tsx": 1004,
   "src/routes/onboard.tsx": 1051,
-  "src/routes/_authenticated/admin.b.$slug.customers.$customerId.tsx": 1041,
+  "src/routes/_authenticated/admin.b.$slug.customers.$customerId.tsx": 1039,
   "src/routes/_authenticated/admin.b.$slug.pages.tsx": 1058,
 };
 

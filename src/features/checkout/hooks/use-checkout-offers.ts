@@ -43,7 +43,7 @@ export function useCheckoutOffers({
       promoCode: appliedPromo?.code ?? null,
       fulfillment,
       country: fulfillment === "delivery" ? country : null,
-      region: fulfillment === "delivery" && (country ?? "BH") === "BH" ? region || null : null,
+      region: fulfillment === "delivery" && country === "BH" ? region || null : null,
     }),
     [cart, appliedPromo?.code, fulfillment, country, region],
   );

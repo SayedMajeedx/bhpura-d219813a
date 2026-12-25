@@ -82,6 +82,10 @@ const PAID_FIRST = [
   "OUT_FOR_DELIVERY",
   "READY_FOR_DELIVERY",
 ];
+/** A way of paying that is collected before the order is prepared (a transfer or a card). */
+export function isPrepaidMethod(method: string | null | undefined): boolean {
+  return PREPAID_METHODS.includes(lower(method));
+}
 const ANY_KIND = ["ON_HOLD", "NEEDS_PACKING", "COMPLETED", "CANCELLED"];
 const KIND_STAGES: Record<string, string[]> = {
   delivery: [

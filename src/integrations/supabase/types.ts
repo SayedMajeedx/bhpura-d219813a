@@ -2213,6 +2213,7 @@ export type Database = {
           show_new_arrivals: boolean;
           social_proof_enabled: boolean;
           socials: Json;
+          store_country: string;
           store_modules: Json;
           store_vertical: string;
           storefront_accent_color: string | null;
@@ -2431,6 +2432,7 @@ export type Database = {
           show_new_arrivals?: boolean;
           social_proof_enabled?: boolean;
           socials?: Json;
+          store_country?: string;
           store_modules?: Json;
           store_vertical?: string;
           storefront_accent_color?: string | null;
@@ -2649,6 +2651,7 @@ export type Database = {
           show_new_arrivals?: boolean;
           social_proof_enabled?: boolean;
           socials?: Json;
+          store_country?: string;
           store_modules?: Json;
           store_vertical?: string;
           storefront_accent_color?: string | null;
@@ -6445,6 +6448,93 @@ export type Database = {
             columns: ["product_id"];
             isOneToOne: false;
             referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      order_parcel_lines: {
+        Row: {
+          order_item_id: string;
+          parcel_id: string;
+          quantity: number;
+        };
+        Insert: {
+          order_item_id: string;
+          parcel_id: string;
+          quantity: number;
+        };
+        Update: {
+          order_item_id?: string;
+          parcel_id?: string;
+          quantity?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_parcel_lines_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: false;
+            referencedRelation: "order_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_parcel_lines_parcel_id_fkey";
+            columns: ["parcel_id"];
+            isOneToOne: false;
+            referencedRelation: "order_parcels";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      order_parcels: {
+        Row: {
+          brand_id: string;
+          carrier: string | null;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          number: number;
+          order_id: string;
+          request_id: string | null;
+          tracking_number: string | null;
+          tracking_url: string | null;
+        };
+        Insert: {
+          brand_id: string;
+          carrier?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          number: number;
+          order_id: string;
+          request_id?: string | null;
+          tracking_number?: string | null;
+          tracking_url?: string | null;
+        };
+        Update: {
+          brand_id?: string;
+          carrier?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          number?: number;
+          order_id?: string;
+          request_id?: string | null;
+          tracking_number?: string | null;
+          tracking_url?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_parcels_brand_id_fkey";
+            columns: ["brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_parcels_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
             referencedColumns: ["id"];
           },
         ];
@@ -11005,6 +11095,7 @@ export type Database = {
           show_new_arrivals: boolean | null;
           social_proof_enabled: boolean | null;
           socials: Json | null;
+          store_country: string | null;
           store_modules: Json | null;
           store_vertical: string | null;
           storefront_accent_color: string | null;
@@ -11384,6 +11475,10 @@ export type Database = {
       };
       assign_variant_codes: {
         Args: { p_fill_partner_codes?: boolean; p_items: Json };
+        Returns: Json;
+      };
+      attach_order_transfer_receipt: {
+        Args: { p_invoice_token: string; p_receipt_id: string };
         Returns: Json;
       };
       award_past_order_loyalty_points: {
@@ -12610,6 +12705,10 @@ export type Database = {
         Returns: Json;
       };
       member_tier_discount: { Args: { p_order_id: string }; Returns: Json };
+      merge_customers: {
+        Args: { p_keep: string; p_remove: string };
+        Returns: Json;
+      };
       move_stock_between_incubators: {
         Args: {
           p_from_incubator_id: string;
@@ -12688,6 +12787,7 @@ export type Database = {
         Args: { p_desired_state: string; p_order_id: string };
         Returns: undefined;
       };
+      order_payment_link_due: { Args: { p_order_id: string }; Returns: Json };
       order_workshop_pieces: { Args: { p_order_id: string }; Returns: Json };
       place_booking_order: {
         Args: {
@@ -12946,6 +13046,17 @@ export type Database = {
         Args: { p_code: string; p_order_id: string };
         Returns: string;
       };
+      record_order_parcel: {
+        Args: {
+          p_carrier?: string;
+          p_lines: Json;
+          p_order_id: string;
+          p_request_id?: string;
+          p_tracking_number?: string;
+          p_tracking_url?: string;
+        };
+        Returns: Json;
+      };
       record_order_refund: {
         Args: {
           p_amount: number;
@@ -13086,6 +13197,7 @@ export type Database = {
         Returns: string;
       };
       release_due_loyalty_points: { Args: never; Returns: number };
+      remove_order_parcel: { Args: { p_parcel_id: string }; Returns: undefined };
       remove_product_variants: {
         Args: { p_variant_ids: string[] };
         Returns: Json;

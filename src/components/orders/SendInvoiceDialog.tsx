@@ -1,3 +1,4 @@
+import { phoneDigits } from "@/lib/phone";
 import { useState, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/lib/i18n";
@@ -362,7 +363,7 @@ export default function SendInvoiceDialog({
   }, [templatesQ.data, selectedId]);
 
   const openWhatsApp = () => {
-    const digits = (phone || "").replace(/[^\d]/g, "");
+    const digits = phoneDigits(phone);
     if (!digits)
       return toast.error(
         lang === "ar"

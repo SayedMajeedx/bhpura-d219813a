@@ -1,3 +1,6 @@
+import { useBrandCouriers } from "@/features/orders/hooks/use-brand-couriers";
+import { deliveryNoteArgs } from "@/features/orders/lib/delivery-note";
+import { whatsappMessageUrl } from "@/lib/whatsapp-phone";
 import React from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -90,6 +93,7 @@ export const OrderSalesDocumentsCard: React.FC<OrderSalesDocumentsCardProps> = (
   const { profile: storeProfile } = useAdminStoreProfile(brandId);
   const orderNo = useOrderNumber(brandId);
   const numberFormat = useOrderNumberFormat(brandId);
+  const couriersQ = useBrandCouriers(brandId);
   const { vocabulary } = useVocabulary();
   const workshop = vocabulary.workshop?.[lang] || (isAr ? "الورشة" : "Workshop");
   const onPrintJobSheet = workshopActions?.printJobSheet;
@@ -148,57 +152,29 @@ export const OrderSalesDocumentsCard: React.FC<OrderSalesDocumentsCardProps> = (
 
   const handleShareWhatsAppInvoice = () => {
     if (!publicInvoiceUrl) return;
-    const customerPhone = (order.customer_phone_snapshot || order.phone || "").replace(/\D/g, "");
+    const customerPhone = order.customer_phone_snapshot || order.phone || "";
     const msg = isAr
       ? `مرحباً، تفضل رابط فاتورة طلبك ${orderNo(order.invoice_number, order.id)} من ${resolvedBrandName}: ${publicInvoiceUrl}`
       : `Hello, here is the invoice for your order ${orderNo(order.invoice_number, order.id)} from ${resolvedBrandName}: ${publicInvoiceUrl}`;
-    const url = customerPhone
-      ? `https://wa.me/${customerPhone.startsWith("973") ? customerPhone : `973${customerPhone.replace(/^0+/, "")}`}?text=${encodeURIComponent(msg)}`
-      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    window.open(url, "_blank");
+    window.open(whatsappMessageUrl(customerPhone, msg), "_blank");
   };
 
   const handlePrintDeliveryNote = () => {
-    const formattedAddress = [
-      order.customer_address_snapshot,
-      order.address,
-      order.region,
-      order.city,
-    ]
-      .filter(Boolean)
-      .join(", ");
-
-    const balanceDue = Math.max(
-      0,
-      Number(order.total || 0) - Number(order.advance_paid ?? order.paid_amount ?? 0),
+    printDeliveryNote(
+      deliveryNoteArgs(
+        order,
+        items ?? [],
+        {
+          name: resolvedBrandName,
+          logoUrl: resolvedLogoUrl,
+          numberFormat,
+          brandAddons: storeProfile?.addons as any[],
+          storeVertical: storeProfile?.vertical || settings?.store_vertical,
+          couriers: couriersQ.data,
+        },
+        lang,
+      ),
     );
-
-    printDeliveryNote({
-      brand: resolvedBrandName,
-      logoUrl: resolvedLogoUrl,
-      orderNumber: order.invoice_number || order.id?.slice(0, 8) || "—",
-      numberFormat,
-      orderDate: formatDate(order.created_at || new Date().toISOString(), lang),
-      fulfillmentStatus: order.fulfillment_status || order.status,
-      fulfillmentStatusLabel: fulfillmentDetails.label,
-      customerName: order.customer_name_snapshot || order.customer_name || null,
-      customerPhone: order.customer_phone_snapshot || order.customer_phone || order.phone || null,
-      deliveryAddress: formattedAddress || null,
-      courierName: order.courier_name || null,
-      deliveryNotes: order.delivery_notes || order.notes || null,
-      items: (items || []).map((it) => ({
-        description: it.title || it.product_title || it.name || it.description || "Item",
-        quantity: Number(it.quantity || 1),
-        selected_variant: it.selected_variant || null,
-        product: (it as any).product || (it as any).products || null,
-      })),
-      isPaid: order.payment_status === "paid" || balanceDue <= 0,
-      balanceDue,
-      currency,
-      lang,
-      brandAddons: storeProfile?.addons,
-      storeVertical: storeProfile?.vertical || settings?.store_vertical,
-    });
   };
 
   const total = Number(order?.total ?? order?.total_amount ?? 0);

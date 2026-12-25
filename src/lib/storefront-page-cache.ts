@@ -52,6 +52,7 @@ export const STORE_PAGES: ReadonlySet<string> = new Set([
   "gift-card",
   "gift-cards",
   "page",
+  "pay",
   "product",
   "search",
   "size-guide",

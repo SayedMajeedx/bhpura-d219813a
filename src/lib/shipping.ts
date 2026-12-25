@@ -64,7 +64,7 @@ export const COUNTRIES_DATABASE: CountryInfo[] = [
   { code: "CH", name_ar: "سويسرا", name_en: "Switzerland", flag: "🇨🇭", region: "world" },
 ];
 
-export const GCC_NON_BH_CODES = ["SA", "AE", "KW", "QA", "OM"];
+export const GCC_CODES = ["BH", "SA", "AE", "KW", "QA", "OM"];
 export const ARAB_CODES = ["EG", "JO", "LB", "IQ", "MA", "TN", "DZ"];
 
 export interface ShippingZone {

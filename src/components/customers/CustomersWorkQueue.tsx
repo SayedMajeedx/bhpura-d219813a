@@ -1,3 +1,4 @@
+import { whatsappChatUrl } from "@/lib/whatsapp-phone";
 import React from "react";
 import { formatMoney } from "@/lib/format";
 import {
@@ -212,7 +213,7 @@ export const CustomersWorkQueue: React.FC<CustomersWorkQueueProps> = ({
                           </span>
                           {cleanPhone && (
                             <a
-                              href={`https://wa.me/${cleanPhone.replace("+", "")}`}
+                              href={whatsappChatUrl(c.phone) ?? undefined}
                               target="_blank"
                               rel="noreferrer"
                               onClick={(e) => e.stopPropagation()}

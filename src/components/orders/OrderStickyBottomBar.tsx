@@ -37,6 +37,8 @@ interface OrderStickyBottomBarProps {
   onPrintA4?: () => void;
   onCopyLink?: () => void;
   sendInvoiceDialogTrigger?: React.ReactNode;
+  /** The menu's "Copy order" (`CopyOrderButton`). */
+  copyOrder?: React.ReactNode;
 }
 
 export const OrderStickyBottomBar: React.FC<OrderStickyBottomBarProps> = ({
@@ -54,6 +56,7 @@ export const OrderStickyBottomBar: React.FC<OrderStickyBottomBarProps> = ({
   onPrintA4,
   onCopyLink,
   sendInvoiceDialogTrigger,
+  copyOrder,
 }) => {
   const isAr = lang === "ar";
   const cleanPhone = (customerPhone || "").replace(/[^\d]/g, "");
@@ -259,6 +262,7 @@ export const OrderStickyBottomBar: React.FC<OrderStickyBottomBarProps> = ({
                 <span>{isAr ? "نسخ رابط الفاتورة" : "Copy Invoice Link"}</span>
               </DropdownMenuItem>
             )}
+            {copyOrder}
           </DropdownMenuContent>
         </DropdownMenu>
       )}

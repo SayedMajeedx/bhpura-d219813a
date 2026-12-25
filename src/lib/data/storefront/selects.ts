@@ -42,6 +42,10 @@ export const RECOMMENDATION_SELECT =
 export const QUICK_SEARCH_SELECT =
   "id, name, name_ar, name_en, category, image_url, media, is_made_to_order, made_to_order_available, made_to_order_paused_at, unavailable_until, category_unavailable_until, item_kind, product_variants(id, selling_price, original_price, stock, stock_main, stock_incubator)";
 
+/** What the search reads of each product (`SearchProduct` in src/lib/product-search.ts). */
+export const SEARCH_INDEX_SELECT =
+  "id, name, name_ar, name_en, category, fabric_type, occasion, item_kind, is_made_to_order, made_to_order_available, made_to_order_paused_at, unavailable_until, category_unavailable_until, product_variants(size, color, fabric, stock_main, stock_incubator)";
+
 /** Every category surface: menus, home tiles, category pages, search. Type: `StorefrontCategory`. */
 export const CATEGORY_SELECT =
   "id, slug, name_en, name_ar, parent_id, image_url, menu_icon_url, sort_order";

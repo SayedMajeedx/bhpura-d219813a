@@ -1,3 +1,4 @@
+import { whatsappMessageUrl } from "@/lib/whatsapp-phone";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, useMemo, useRef } from "react";
@@ -236,6 +237,7 @@ function CustomerProfilePage() {
     );
   }
 
+  const greeting = lang === "ar" ? `مرحباً ${customer.name}،` : `Hello ${customer.name},`;
   return (
     <div
       className="mx-auto max-w-7xl space-y-4 p-1 sm:p-2 animate-fade-in"
@@ -305,11 +307,7 @@ function CustomerProfilePage() {
             {customer.phone && (
               <Button asChild variant="outline" className="min-h-11 px-3 text-emerald-700">
                 <a
-                  href={`https://wa.me/${customer.phone.replace(/[^\d]/g, "")}?text=${encodeURIComponent(
-                    lang === "ar"
-                      ? `مرحباً ${customer.name}، بخصوص طلبكم من المتجر:`
-                      : `Hello ${customer.name}, regarding your store order:`,
-                  )}`}
+                  href={whatsappMessageUrl(customer.phone, greeting)}
                   target="_blank"
                   rel="noreferrer"
                   aria-label={
@@ -818,7 +816,7 @@ function CustomerProfilePage() {
                 asChild
                 onClick={() => setMobileActionsOpen(false)}
               >
-                <a href={`https://wa.me/${customer.phone.replace(/[^\d]/g, "")}`}>
+                <a href={whatsappMessageUrl(customer.phone, "")}>
                   <MessageCircle className="me-2 h-4 w-4" />
                   {lang === "ar" ? "واتساب" : "WhatsApp"}
                 </a>
