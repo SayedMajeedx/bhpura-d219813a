@@ -48,8 +48,19 @@ export const Route = createFileRoute("/invoice/$id")({
   notFoundComponent: () => (
     <div className="min-h-screen grid place-items-center bg-background px-4 text-center">
       <div>
-        <h1 className="text-2xl font-display">Invoice not found</h1>
-        <p className="text-sm text-muted-foreground mt-2">This link is invalid or has expired.</p>
+        {/* No order was found, so its language is not known: both. */}
+        <h1 className="text-2xl font-display">
+          <span lang="ar">الفاتورة غير موجودة</span>
+          <span lang="en" dir="ltr" className="mt-1 block text-lg">
+            Invoice not found
+          </span>
+        </h1>
+        <p className="text-sm text-muted-foreground mt-3">
+          ربما نُسخ الرابط ناقصًا. اطلب من المتجر رابطًا جديدًا.
+        </p>
+        <p dir="ltr" lang="en" className="text-sm text-muted-foreground mt-1">
+          The link may be incomplete. Ask the store for a new one.
+        </p>
       </div>
     </div>
   ),
@@ -58,9 +69,10 @@ export const Route = createFileRoute("/invoice/$id")({
     return (
       <div className="min-h-screen grid place-items-center bg-background px-4 text-center">
         <div>
-          <h1 className="text-2xl font-display">Something went wrong</h1>
-          <p className="text-sm text-muted-foreground mt-2">
-            This invoice couldn't be loaded. Please try again later.
+          <h1 className="text-2xl font-display">تعذّر فتح الفاتورة</h1>
+          <p className="text-sm text-muted-foreground mt-2">حاول مرة أخرى بعد قليل.</p>
+          <p dir="ltr" lang="en" className="text-sm text-muted-foreground mt-3">
+            This invoice could not be opened. Please try again in a moment.
           </p>
         </div>
       </div>
