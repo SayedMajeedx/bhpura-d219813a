@@ -814,3 +814,17 @@ describe("the order page's view mode", () => {
     }
   });
 });
+
+describe("a store page that finds nothing", () => {
+  it("says so itself, inside the store", () => {
+    // With no screen of its own a page's "not found" leaves the store for the layout's, which says
+    // there is no store at the address: a wrong payment link did (2026-12-25).
+    const silent = FILES.filter(
+      ({ rel, source }) =>
+        /^routes\/\$slug\.(?!route\.)/.test(rel) &&
+        source.includes("throw notFound()") &&
+        !source.includes("notFoundComponent:"),
+    ).map(({ rel }) => rel);
+    expect(silent).toEqual([]);
+  });
+});
