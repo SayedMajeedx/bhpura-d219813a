@@ -1,3 +1,4 @@
+import { orderPurchaseEligible } from "@/lib/payments/order-purchase.server";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -145,7 +146,7 @@ function visitOf(input: VisitInput): Visit {
 }
 
 const ORDER_COLUMNS = `
-  id, brand_id, channel, created_at, currency, total, customer_id, destination_country,
+  id, brand_id, channel, created_at, currency, total, payment_method, payment_status, status, advance_paid, gift_card_paid, customer_id, destination_country,
   customer_email_snapshot, customer_name_snapshot, customer_phone_snapshot,
   customers(name, email, phone),
   order_items(product_id, quantity, line_total)
@@ -158,6 +159,11 @@ type OrderRow = {
   created_at: string | null;
   currency: string | null;
   total: number | null;
+  payment_method: string | null;
+  payment_status: string | null;
+  status: string | null;
+  advance_paid: number | null;
+  gift_card_paid: number | null;
   customer_id: string | null;
   destination_country: string | null;
   customer_email_snapshot: string | null;
@@ -181,7 +187,12 @@ export const sendAdPurchase = createServerFn({ method: "POST" })
       .eq("id", data.orderId)
       .maybeSingle();
     const order = row as unknown as OrderRow | null;
-    if (!order || !receiptOpen(order, Date.now())) return { skipped: "not_found" };
+    if (
+      !order ||
+      !receiptOpen(order, Date.now()) ||
+      !(await orderPurchaseEligible(supabaseAdmin, order))
+    )
+      return { skipped: "not_found" };
     const setup = await storeSetup(order.brand_id);
     if (!setup.length) return { skipped: "off" };
     const { data: settings } = await supabaseAdmin

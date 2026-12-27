@@ -1,6 +1,7 @@
 import { MapPin } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { FieldMark } from "@/features/checkout/components/FieldMark";
 import type { Storefront } from "@/features/checkout/types";
 import type { usePickupAndDigital } from "@/features/checkout/hooks/use-pickup-and-digital";
 import {
@@ -24,6 +25,7 @@ export function PickupBranchCard({
   pickupPartners = { partners: [], from_partner: false, transfer_days: null },
   partnerId = "",
   setPartnerId = () => undefined,
+  mark,
 }: {
   branchId: ReturnType<typeof usePickupAndDigital>["branchId"];
   branchLabel: ReturnType<typeof usePickupAndDigital>["branchLabel"];
@@ -35,16 +37,26 @@ export function PickupBranchCard({
   pickupPartners?: PickupPartners;
   partnerId?: string;
   setPartnerId?: (id: string) => void;
+  /** What "Place order" found missing here. */
+  mark?: string;
 }) {
   const partners = pickupPartners.partners;
   const branchNote = branchPickupNote(pickupPartners, lang);
   return (
-    <Card className="p-5 space-y-3">
-      <h2 className="font-display text-xl">
+    <Card
+      id="checkout-pickup"
+      role="group"
+      aria-labelledby="checkout-pickup-title"
+      tabIndex={-1}
+      className="space-y-3 p-5 outline-none"
+      aria-describedby={mark ? "checkout-pickup-problem" : undefined}
+    >
+      <h2 id="checkout-pickup-title" className="font-display text-xl">
         {partners.length > 0
           ? t("مكان الاستلام", "Where to collect")
           : t("اختر الفرع", "Choose branch")}
       </h2>
+      <FieldMark id="checkout-pickup" message={mark} />
       {branches.length === 0 && partners.length > 0 ? null : branches.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {t("لا توجد فروع متاحة حاليًا.", "No branches available right now.")}

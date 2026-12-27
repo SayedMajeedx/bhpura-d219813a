@@ -15,7 +15,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchOwnCustomer } from "@/lib/data/customers/own";
 import { getFriendlyErrorMessage } from "@/lib/utils";
 import { trackStorefrontEvent } from "@/lib/storefront-analytics";
-import { cachedNumberFormat, westernNumeralLocale } from "@/lib/intl-cache";
 import { decodeCartSharePayload, fetchSharedCartByCode } from "@/lib/cart-sharing";
 import { toast } from "sonner";
 import { syncStorefrontCartActivity } from "@/lib/abandoned-carts.functions";
@@ -413,6 +412,8 @@ type StoreCtx = {
   toggleWishlist: (productId: string) => void;
   currency: string;
   session: Session | null;
+  /** Auth identity has resolved; never restore a guest draft before this. */
+  sessionReady?: boolean;
   isStoreMember: boolean;
   membershipLoading: boolean;
   refreshMembership: () => Promise<boolean>;
@@ -479,6 +480,7 @@ export function StorefrontProvider({
   const [storageHydrated, setStorageHydrated] = useState(false);
 
   const [session, setSession] = useState<Session | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [trackingCustomer, setTrackingCustomer] = useState<{
     id: string;
     name: string | null;
@@ -687,6 +689,7 @@ export function StorefrontProvider({
     const { data } = await supabase.auth.getSession();
     const activeSession = data.session ?? null;
     setSession(activeSession);
+    setSessionReady(true);
     return checkMembership(activeSession);
   }, [checkMembership]);
 
@@ -726,6 +729,7 @@ export function StorefrontProvider({
       if (!active) return;
       const nextSession = data.session ?? null;
       setSession(nextSession);
+      setSessionReady(true);
       void checkMembership(nextSession);
     });
     const { data } = supabase.auth.onAuthStateChange((_evt, nextSession) => {
@@ -733,6 +737,7 @@ export function StorefrontProvider({
       window.setTimeout(() => {
         if (active) {
           setSession(nextSession);
+          setSessionReady(true);
           void checkMembership(nextSession);
         }
       }, 0);
@@ -923,6 +928,7 @@ export function StorefrontProvider({
     toggleWishlist,
     currency: settings.currency || "BHD",
     session,
+    sessionReady,
     isStoreMember,
     membershipLoading,
     refreshMembership,
@@ -968,33 +974,4 @@ export function useFitProfiles(): FitProfileDefinition[] {
   return useMemo(() => resolveFitProfiles(settings?.fit_profiles), [settings?.fit_profiles]);
 }
 
-export function formatPrice(amount: number, currency: string, lang: StoreLang = "ar") {
-  const normalizedCurrency = (currency || "").toUpperCase();
-  const isThreeDecimals = ["BHD", "KWD", "OMR", "IQD", "LYD"].includes(normalizedCurrency);
-  const fractionDigits = isThreeDecimals ? 3 : 2;
-  const n = cachedNumberFormat(westernNumeralLocale(lang === "ar" ? "ar-BH-u-nu-latn" : "en-BH"), {
-    style: "currency",
-    currency: normalizedCurrency,
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  });
-  try {
-    return n.format(amount);
-  } catch {
-    return `${amount.toFixed(fractionDigits)} ${normalizedCurrency}`;
-  }
-}
-
-/** Pick a readable foreground (#000 or #fff) for a given hex background. */
-export function readableOn(hex: string | null | undefined, fallback = "#111111"): string {
-  if (!hex) return fallback;
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return fallback;
-  const int = parseInt(m[1], 16);
-  const r = (int >> 16) & 0xff;
-  const g = (int >> 8) & 0xff;
-  const b = int & 0xff;
-  // Relative luminance approximation
-  const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return l > 0.6 ? "#111111" : "#ffffff";
-}
+export { formatPrice, readableOn } from "@/lib/storefront-format";

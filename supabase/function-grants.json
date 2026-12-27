@@ -386,32 +386,7 @@
       "authenticated": true,
       "reason": "Storefront action by design: limited by tokens, ownership or rate limits inside the function"
     },
-    "place_storefront_order(p_brand_slug text, p_customer jsonb, p_items jsonb, p_payment_method text, p_notes text, p_fulfillment text, p_branch_id uuid)": {
-      "anon": true,
-      "authenticated": true,
-      "reason": "Storefront action by design: limited by tokens, ownership or rate limits inside the function"
-    },
-    "place_storefront_order(p_brand_slug text, p_customer jsonb, p_items jsonb, p_payment_method text, p_notes text, p_fulfillment text, p_branch_id uuid, p_digital_channel text, p_digital_contact text, p_promo_code text)": {
-      "anon": true,
-      "authenticated": true,
-      "reason": "Storefront action by design: limited by tokens, ownership or rate limits inside the function"
-    },
-    "place_storefront_order(p_brand_slug text, p_customer jsonb, p_items jsonb, p_payment_method text, p_notes text, p_fulfillment text, p_branch_id uuid, p_digital_channel text, p_digital_contact text, p_promo_code text, p_benefit_receipt_id uuid)": {
-      "anon": true,
-      "authenticated": true,
-      "reason": "Storefront action by design: limited by tokens, ownership or rate limits inside the function"
-    },
     "place_storefront_order(p_brand_slug text, p_customer jsonb, p_items jsonb, p_payment_method text, p_notes text, p_fulfillment text, p_branch_id uuid, p_digital_channel text, p_digital_contact text, p_promo_code text, p_benefit_receipt_id uuid, p_shipping_fee numeric, p_shipping_zone text, p_idempotency_key text)": {
-      "anon": true,
-      "authenticated": true,
-      "reason": "Storefront action by design: limited by tokens, ownership or rate limits inside the function"
-    },
-    "place_storefront_order_core(p_brand_slug text, p_customer jsonb, p_items jsonb, p_payment_method text, p_notes text, p_fulfillment text, p_branch_id uuid, p_digital_channel text, p_digital_contact text, p_promo_code text)": {
-      "anon": true,
-      "authenticated": true,
-      "reason": "Storefront action by design: limited by tokens, ownership or rate limits inside the function"
-    },
-    "place_storefront_order_internal_20260710(p_brand_slug text, p_customer jsonb, p_items jsonb, p_payment_method text, p_notes text, p_fulfillment text, p_branch_id uuid)": {
       "anon": true,
       "authenticated": true,
       "reason": "Storefront action by design: limited by tokens, ownership or rate limits inside the function"

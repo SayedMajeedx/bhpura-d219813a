@@ -26,12 +26,15 @@ export function MobileCartPeek({
   grandTotal,
   currency,
   lang,
+  delivery = null,
   t,
 }: {
   cart: CartItem[];
   grandTotal: number;
   currency: string;
   lang: StoreLang;
+  /** The delivery fee in the total; null when the order is not delivered. */
+  delivery?: number | null;
   t: Storefront["t"];
 }) {
   const [open, setOpen] = useState(false);
@@ -71,6 +74,17 @@ export function MobileCartPeek({
           <span className="block text-sm font-semibold">{t("طلبك", "Your order")}</span>
           <span className="block text-xs text-muted-foreground">
             {t(piecesAr(pieces), `${pieces} ${pieces === 1 ? "item" : "items"}`)}
+            {/* The total here is above the price on the product's page by the fee: said, not found. */}
+            {delivery !== null && (
+              <span className="block">
+                {delivery > 0
+                  ? t(
+                      `يشمل التوصيل ${formatPrice(delivery, currency, lang)}`,
+                      `Includes ${formatPrice(delivery, currency, lang)} delivery`,
+                    )
+                  : t("التوصيل مجاني", "Free delivery")}
+              </span>
+            )}
           </span>
         </span>
         <span className="shrink-0 text-sm font-semibold">

@@ -3,8 +3,9 @@ import type { Storefront } from "@/features/checkout/types";
 import { isRegisteredCustomer } from "@/lib/data/checkout";
 
 /**
- * Guests typing an email or phone that already has an account are offered to
- * sign in (once; "continue as guest" silences it).
+ * Whether the phone or email a guest typed already has an account here: said in a line under the
+ * field (`AccountExistsNote`), with a way to sign in. It was a dialog over the page, right after
+ * the first field, that had to be answered before the name could be typed.
  */
 export function useRegisteredAccountCheck({
   brand,
@@ -13,37 +14,19 @@ export function useRegisteredAccountCheck({
   brand: Pick<Storefront["brand"], "id">;
   session: Storefront["session"];
 }) {
-  const [showAccountPopup, setShowAccountPopup] = useState<{
-    show: boolean;
-    field: "email" | "phone" | null;
-    value: string;
-  }>({
-    show: false,
-    field: null,
-    value: "",
-  });
-  const [ignoredAccountWarning, setIgnoredAccountWarning] = useState(false);
+  const [account, setAccount] = useState<{ field: "email" | "phone"; value: string } | null>(null);
 
   const checkRegisteredAccount = async (field: "email" | "phone", value: string) => {
-    if (!value || session || ignoredAccountWarning) return;
+    if (!value.trim() || session) return;
     try {
       const exists = await isRegisteredCustomer(brand.id, { [field]: value.trim() });
-      if (exists) {
-        setShowAccountPopup({
-          show: true,
-          field,
-          value,
-        });
-      }
+      setAccount((current) =>
+        exists ? { field, value } : current?.field === field ? null : current,
+      );
     } catch (e) {
       console.error("Failed to check registered account via RPC", e);
     }
   };
 
-  return {
-    showAccountPopup,
-    setShowAccountPopup,
-    setIgnoredAccountWarning,
-    checkRegisteredAccount,
-  };
+  return { account: session ? null : account, checkRegisteredAccount };
 }

@@ -186,10 +186,13 @@ test.describe("Storefront checkout", () => {
     await waitForHydration(placeOrder);
 
     // No terms tick holds the button (placing the order is agreeing to them), so the fields do:
-    // with no name or phone, submitting shows an error and places nothing.
+    // with no name or phone, submitting marks them and places nothing.
     await expect(placeOrder).toBeEnabled();
     await placeOrder.click();
-    await expect(page.getByText("Name and phone are required").first()).toBeVisible();
+    // Each empty field says so, and the shopper is taken to the first (useFieldMarks).
+    await expect(page.getByText("Phone number is required").first()).toBeVisible();
+    await expect(page.getByText("Name is required").first()).toBeVisible();
+    await expect(page.locator("#checkout-phone")).toBeFocused();
     expect(guard.orderPayloads).toHaveLength(0);
     await expect(page).toHaveURL(new RegExp(`/${SLUG}/checkout`));
   });

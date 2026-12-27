@@ -1,3 +1,8 @@
+import {
+  checkoutScope,
+  readCheckout,
+  writeCheckout,
+} from "@/features/checkout/lib/checkout-session";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -35,6 +40,13 @@ import { postName } from "@/lib/product-name";
  * is asked only while the drawer is open (PageSpeed, 2026-11-14).
  */
 export default function CartDrawerBody({ onClose }: { onClose: () => void }) {
+  const { brand, session, sessionReady } = useStorefront();
+  if (sessionReady === false) return <div className="p-6" aria-busy="true" />;
+  const scope = checkoutScope(brand.id, session?.user?.id);
+  return <ScopedCartDrawerBody key={scope} scope={scope} onClose={onClose} />;
+}
+
+function ScopedCartDrawerBody({ scope, onClose }: { scope: string; onClose: () => void }) {
   const { cart, cartTotal, currency, lang, t, updateQty, removeFromCart, brand, settings } =
     useStorefront();
   const [shareOpen, setShareOpen] = useState(false);
@@ -60,7 +72,7 @@ export default function CartDrawerBody({ onClose }: { onClose: () => void }) {
   const totalAfterOffers = Math.max(cartTotal - offerOff, 0);
   const [isGift, setIsGift] = useState(() => {
     try {
-      const saved = sessionStorage.getItem("boutq_gift_details");
+      const saved = readCheckout(scope, "boutq_gift_details");
       return saved ? JSON.parse(saved).is_gift === true : false;
     } catch {
       return false;
@@ -68,7 +80,7 @@ export default function CartDrawerBody({ onClose }: { onClose: () => void }) {
   });
   const [recipientName, setRecipientName] = useState(() => {
     try {
-      const saved = sessionStorage.getItem("boutq_gift_details");
+      const saved = readCheckout(scope, "boutq_gift_details");
       return saved ? JSON.parse(saved).recipient_name || "" : "";
     } catch {
       return "";
@@ -76,7 +88,7 @@ export default function CartDrawerBody({ onClose }: { onClose: () => void }) {
   });
   const [giftMessage, setGiftMessage] = useState(() => {
     try {
-      const saved = sessionStorage.getItem("boutq_gift_details");
+      const saved = readCheckout(scope, "boutq_gift_details");
       return saved ? JSON.parse(saved).gift_message || "" : "";
     } catch {
       return "";
@@ -85,7 +97,8 @@ export default function CartDrawerBody({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(
+      writeCheckout(
+        scope,
         "boutq_gift_details",
         JSON.stringify({
           is_gift: isGift,
@@ -96,7 +109,7 @@ export default function CartDrawerBody({ onClose }: { onClose: () => void }) {
     } catch {
       // sessionStorage can be unavailable (private mode, quota) — gift details just won't persist.
     }
-  }, [isGift, recipientName, giftMessage]);
+  }, [scope, isGift, recipientName, giftMessage]);
 
   const navigate = useNavigate();
   const drawerCheckoutBg =

@@ -1,27 +1,32 @@
 import { PhoneInput } from "@/components/phone-input";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { FieldLink } from "@/features/checkout/components/FieldLink";
+import { AccountExistsNote } from "@/features/checkout/components/AccountExistsNote";
+import { FieldMark, markProps } from "@/features/checkout/components/FieldMark";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useIsServicesStore } from "@/lib/storefront-context";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { Button } from "@/components/ui/button";
+import type { Dispatch, SetStateAction } from "react";
+import type { FieldMarks } from "@/features/checkout/lib/field-problems";
 import type { CheckoutForm, SetCheckoutForm, Storefront } from "@/features/checkout/types";
 import type { useCheckoutFulfillment } from "@/features/checkout/hooks/use-checkout-fulfillment";
 import type { useRegisteredAccountCheck } from "@/features/checkout/hooks/use-registered-account-check";
 
-/** Name, phone and email (offering sign-in when they match an account), the gift note, order notes and the opt-ins. */
+/**
+ * The two fields an order needs, a phone and a name, and nothing else before how it is delivered:
+ * an email, a gift, a note and a box to tick once stood between them and the address
+ * (`OrderExtrasCard`).
+ */
 export function CustomerDetailsCard({
   checkRegisteredAccount,
   home,
   form,
   fulfillment,
-  giftFields,
-  saveToProfile,
-  session,
+  account,
+  filledFromDevice = false,
+  onClearDetails,
+  marks = {},
   setForm,
-  setSaveToProfile,
   setWhatsappOrderUpdates,
   t,
   whatsappOrderUpdates,
@@ -31,24 +36,39 @@ export function CustomerDetailsCard({
   /** The store's own country: its code comes first in the phone field. */
   home: string;
   form: CheckoutForm;
-  /** The gift order's fields (`GiftOrderFields`), by the store's settings. */
-  giftFields?: ReactNode;
   fulfillment: ReturnType<typeof useCheckoutFulfillment>["fulfillment"];
-  saveToProfile: boolean;
-  session: Storefront["session"];
+  /** The phone typed has an account here (`useRegisteredAccountCheck`), and the way to it. */
+  account?: ReturnType<typeof useRegisteredAccountCheck>["account"];
+  /** The form holds what this device remembered (`useRememberedDetails`). */
+  filledFromDevice?: boolean;
+  onClearDetails?: () => void;
+  /** What "Place order" found missing. */
+  marks?: FieldMarks;
   setForm: SetCheckoutForm;
-  setSaveToProfile: Dispatch<SetStateAction<boolean>>;
   setWhatsappOrderUpdates: Dispatch<SetStateAction<boolean>>;
   t: Storefront["t"];
   whatsappOrderUpdates: boolean;
   /** The store can send WhatsApp order updates now: only then is the opt-in offered. */
   whatsappUpdatesReady: boolean;
 }) {
-  const servicesStore = useIsServicesStore();
   return (
     <Card className="p-5 space-y-4">
       <h2 className="font-display text-xl">{t("بيانات العميل", "Customer details")}</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {filledFromDevice && (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          {t("بياناتك المحفوظة على هذا الجهاز.", "Your details saved on this device.")}
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto min-h-11 p-0 text-sm font-semibold text-foreground underline underline-offset-4"
+            onClick={onClearDetails}
+          >
+            {t("مسح البيانات", "Clear them")}
+          </Button>
+        </p>
+      )}
+      {/* The phone takes the wider side: its country code left eight digits 66px. */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {/* The phone first: it is how the store reaches a shopper, and once typed an unfinished
             order can still be followed up (the cart keeps it as soon as it is typed). */}
         <div>
@@ -66,10 +86,12 @@ export function CustomerDetailsCard({
             home={home}
             required={fulfillment !== "digital"}
             check
+            mark={marks.phone}
             value={form.phone}
             onChange={(phone) => setForm({ ...form, phone })}
             onBlur={(phone) => checkRegisteredAccount("phone", phone)}
           />
+          <AccountExistsNote account={account} field="phone" value={form.phone} t={t} />
         </div>
         <div>
           <Label htmlFor="checkout-name">
@@ -86,75 +108,11 @@ export function CustomerDetailsCard({
             className="h-11"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
+            {...markProps("checkout-name", marks.name)}
           />
+          <FieldMark id="checkout-name" message={marks.name} />
         </div>
       </div>
-      {/* Two fields place an order; an email is offered, not asked for. */}
-      <FieldLink
-        key={form.email ? "email-given" : "email-none"}
-        label={t("إضافة بريد إلكتروني لتأكيد الطلب", "Add an email for the confirmation")}
-        startOpen={Boolean(form.email)}
-        focusId="checkout-email"
-      >
-        <div>
-          <Label htmlFor="checkout-email">
-            {t("البريد الإلكتروني (اختياري)", "Email (optional)")}
-          </Label>
-          <Input
-            id="checkout-email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            className="h-11"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            onBlur={(e) => checkRegisteredAccount("email", e.target.value)}
-          />
-        </div>
-      </FieldLink>
-      {/* The gift order's fields: not for a services store, where an order is a booking. */}
-      {!servicesStore && giftFields}
-
-      <FieldLink
-        label={t("إضافة ملاحظة", "Add a note")}
-        startOpen={Boolean(form.notes)}
-        focusId="checkout-notes"
-      >
-        <div>
-          <Label htmlFor="checkout-notes">{t("ملاحظات", "Notes")}</Label>
-          <Textarea
-            id="checkout-notes"
-            name="notes"
-            className="min-h-[90px] rounded-xl shadow-2xs resize-y"
-            placeholder={t(
-              "أي ملاحظات خاصة بالطلب أو التوصيل...",
-              "Any special instructions for order or delivery...",
-            )}
-            value={form.notes}
-            onChange={(e) => setForm({ ...form, notes: e.target.value })}
-          />
-        </div>
-      </FieldLink>
-      {session?.user && (
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border-strong bg-muted/20 p-3">
-          <Checkbox
-            className="mt-0.5"
-            checked={saveToProfile}
-            onCheckedChange={(checked) => setSaveToProfile(checked === true)}
-          />
-          <span className="min-w-0">
-            <span className="block text-sm font-medium">
-              {t("حفظ الاسم ورقم الهاتف في ملفي", "Save name and phone to my profile")}
-            </span>
-            <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-              {t(
-                "لن تتغير بيانات ملفك ما لم تحدد هذا الخيار. تغيير البريد الإلكتروني يتطلب التحقق من الحساب.",
-                "Your profile stays unchanged unless selected. Email changes require account verification.",
-              )}
-            </span>
-          </span>
-        </label>
-      )}
       {whatsappUpdatesReady && (
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3 dark:border-emerald-900 dark:bg-emerald-950/20">
           <Checkbox

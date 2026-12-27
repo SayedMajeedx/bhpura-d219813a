@@ -1,22 +1,7 @@
 import * as React from "react";
 
+import { holdsAnAmount, isZeroLike } from "@/lib/numeric-input-behavior";
 import { cn } from "@/lib/utils";
-
-function isNumericLike(props: React.ComponentProps<"input">) {
-  if (props["data-no-auto-zero" as keyof typeof props] !== undefined) return false;
-  const t = (props.type || "").toLowerCase();
-  if (t === "number") return true;
-  const im = (props.inputMode || "").toLowerCase();
-  return im === "numeric" || im === "decimal";
-}
-
-function isZeroLike(v: unknown): boolean {
-  if (v === 0) return true;
-  if (typeof v !== "string") return false;
-  const s = v.trim();
-  if (s === "") return false;
-  return /^-?0+(?:[.,]0*)?$/.test(s);
-}
 
 function zeroForShape(v: unknown): string | number {
   if (typeof v === "number") return 0;
@@ -30,9 +15,16 @@ function zeroForShape(v: unknown): string | number {
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
   ({ className, type, ...props }, ref) => {
-    const numeric = isNumericLike({ type, ...props });
+    const numeric = holdsAnAmount({
+      type,
+      inputMode: props.inputMode,
+      autoComplete: props.autoComplete,
+      optedOut: props["data-no-auto-zero" as keyof typeof props] !== undefined,
+    });
     const isControlled = props.value !== undefined;
     const [cleared, setCleared] = React.useState(false);
+    // Empty when it was opened: left empty, it stays so (an optional amount is not zero).
+    const foundEmpty = React.useRef(false);
 
     // If parent value changes to non-zero, drop the "cleared" overlay.
     React.useEffect(() => {
@@ -47,6 +39,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
       const originalChange = props.onChange;
 
       overrides.onFocus = (e) => {
+        foundEmpty.current = e.currentTarget.value.trim() === "" && !isZeroLike(props.value);
         if (isZeroLike(e.currentTarget.value) || isZeroLike(props.value)) {
           setCleared(true);
           if (!isControlled) e.currentTarget.value = "";
@@ -62,7 +55,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
 
       overrides.onBlur = (e) => {
         setCleared(false);
-        if (e.currentTarget.value.trim() === "") {
+        if (e.currentTarget.value.trim() === "" && !foundEmpty.current) {
           const zero = zeroForShape(props.value);
           if (isControlled && originalChange) {
             // Synthesize a change event so parent state resets to 0.
@@ -88,7 +81,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
       <input
         type={type}
         className={cn(
-          "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
+          "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
           className,
         )}
         ref={ref}

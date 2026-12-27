@@ -1,3 +1,4 @@
+import { orderPurchaseEligible } from "@/lib/payments/order-purchase.server";
 import { orderHandedOver } from "@/features/order-receipt/lib/order-track";
 import { createServerFn } from "@tanstack/react-start";
 import { allowTry, clientIp } from "@/lib/request-tries";
@@ -21,11 +22,11 @@ import { estimateDays } from "@/lib/delivery-estimate";
 
 const ORDER_COLUMNS = `
   id, brand_id, invoice_number, created_at, channel, currency, subtotal, discount, shipping,
-  tax_amount, total, advance_paid, payment_method, payment_status, status, fulfillment_status,
+  tax_amount, total, advance_paid, gift_card_paid, payment_method, payment_status, status, fulfillment_status,
   fulfillment_method, public_invoice_token, customer_phone_snapshot,
   delivered_at, completed_at,
   customers(phone),
-  order_items(id, unit_price, description, name_ar, name_en, quantity, line_total, location, custom_field_values,
+  order_items(id, product_id, unit_price, description, name_ar, name_en, quantity, line_total, location, custom_field_values,
     products(name, name_ar, name_en))
 `;
 
@@ -42,6 +43,7 @@ type OrderRow = {
   tax_amount: number | null;
   total: number | null;
   advance_paid: number | null;
+  gift_card_paid: number | null;
   payment_method: string | null;
   payment_status: string | null;
   status: string | null;
@@ -119,6 +121,7 @@ function receiptOf(order: OrderRow, store: StoreRow): OrderReceipt {
     estimateDays: estimateDays(tailored ? store.tailored_estimate : store.ready_estimate),
     lines: lines.map((line) => ({
       id: line.id,
+      product_id: line.product_id,
       unit_price: money(line.unit_price),
       description: line.description,
       name_ar: line.name_ar,
@@ -151,7 +154,11 @@ export const getOrderReceipt = createServerFn({ method: "GET" })
       return null;
     }
     if (!order || !receiptOpen(order as unknown as OrderRow, Date.now())) return null;
-    return receiptOf(order as unknown as OrderRow, store);
+    const row = order as unknown as OrderRow;
+    return {
+      ...receiptOf(row, store),
+      purchaseEligible: await orderPurchaseEligible(supabaseAdmin, row),
+    };
   });
 
 /* Order tracking: a few tries an hour from one address, so neither a number nor a phone can be

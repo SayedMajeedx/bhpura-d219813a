@@ -1,3 +1,4 @@
+import { readCheckout } from "@/features/checkout/lib/checkout-session";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchPublicBranches, type PublicBranch } from "@/lib/data/branches";
@@ -12,12 +13,14 @@ import type { Storefront } from "@/features/checkout/types";
  */
 export function usePickupAndDigital({
   brand,
+  scope,
   settings,
   lang,
   cart = [],
   madeToOrderIds = new Set<string>(),
 }: {
   brand: Pick<Storefront["brand"], "id">;
+  scope?: string;
   settings: Storefront["settings"];
   lang: Storefront["lang"];
   cart?: readonly CartItem[];
@@ -26,21 +29,21 @@ export function usePickupAndDigital({
   const [branches, setBranches] = useState<PublicBranch[]>([]);
   const [branchId, setBranchId] = useState<string>(() => {
     if (typeof window !== "undefined") {
-      const saved = sessionStorage.getItem("checkout_branchId");
+      const saved = readCheckout(scope, "checkout_branchId");
       if (saved) return saved;
     }
     return "";
   });
   const [digitalChannel, setDigitalChannel] = useState<"email" | "whatsapp">(() => {
     if (typeof window !== "undefined") {
-      const saved = sessionStorage.getItem("checkout_digitalChannel");
+      const saved = readCheckout(scope, "checkout_digitalChannel");
       if (saved) return saved as any;
     }
     return "email";
   });
   const [digitalContact, setDigitalContact] = useState(() => {
     if (typeof window !== "undefined") {
-      const saved = sessionStorage.getItem("checkout_digitalContact");
+      const saved = readCheckout(scope, "checkout_digitalContact");
       if (saved) return saved;
     }
     return "";

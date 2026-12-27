@@ -1,3 +1,8 @@
+import {
+  checkoutScope,
+  clearCheckout,
+  writeCheckout,
+} from "@/features/checkout/lib/checkout-session";
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -70,6 +75,7 @@ export function usePlaceOrder({
   marketingConsent = false,
   giftCardCode = null,
   giftCardCoversNow = false,
+  showProblems = () => false,
 }: {
   brand: Pick<Storefront["brand"], "id" | "slug">;
   session: Storefront["session"];
@@ -122,6 +128,8 @@ export function usePlaceOrder({
   giftCardCode?: string | null;
   /** The card pays all that would be asked now: no transfer receipt is asked for. */
   giftCardCoversNow?: boolean;
+  /** Marks what is missing on its fields and goes to the first (`useFieldMarks`). */
+  showProblems?: () => boolean;
 }) {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
@@ -150,12 +158,10 @@ export function usePlaceOrder({
       4,
       formProblem?.code ?? (requestedTime?.missing ? "delivery_time" : null),
     );
-    if (formProblem) {
-      toast.error(formProblem.message);
-      return;
-    }
-    if (requestedTime?.missing) {
-      toast.error(requestedTime.missing);
+    const stopped = formProblem?.message ?? requestedTime?.missing;
+    if (stopped) {
+      // Said on the field itself; a note only for what has no place of its own to say it.
+      if (!showProblems()) toast.error(stopped);
       return;
     }
     const customerEmail = form.email.trim();
@@ -303,23 +309,24 @@ export function usePlaceOrder({
           }
         }
       }
-      const purchaseTracked = trackStorefrontEvent(
-        "purchase",
-        {
-          transaction_id: String(orderId ?? ""),
-          currency,
-          value: Number(grandTotal.toFixed(3)),
-          shipping: Number(shipping.toFixed(3)),
-          coupon: appliedPromo?.code ?? undefined,
-          items: cart.map((item) => ({
-            item_id: item.product_id,
-            item_name: item.name,
-            price: item.price,
-            quantity: item.qty,
-          })),
-        },
-        String(orderId ?? ""),
-      );
+      const purchasePayload = {
+        transaction_id: String(orderId ?? ""),
+        currency,
+        value: Number(grandTotal.toFixed(3)),
+        shipping: Number(shipping.toFixed(3)),
+        coupon: appliedPromo?.code ?? undefined,
+        items: cart.map((item) => ({
+          item_id: item.product_id,
+          item_name: item.name,
+          price: item.price,
+          quantity: item.qty,
+        })),
+      };
+      const scope = checkoutScope(brand.id, session?.user?.id);
+      if (method === "card" && orderId) writeCheckout(scope, "pending_order", String(orderId));
+      if (method !== "card" && orderId) {
+        void trackStorefrontEvent("purchase", purchasePayload, String(orderId));
+      }
       // If they chose to pay via Card, redirect to payment gateway (unless a gift card paid it all)
       if (method === "card" && !giftCoveredAll) {
         const toastId = toast.loading(
@@ -346,8 +353,6 @@ export function usePlaceOrder({
             toast.dismiss(toastId);
           } else {
             const { redirectUrl } = await chargeRes.json<{ redirectUrl: string }>();
-            // Leaving the page can cut the store's purchase event short: give it a moment.
-            await Promise.race([purchaseTracked, new Promise((done) => setTimeout(done, 1500))]);
             toast.dismiss(toastId);
             window.location.href = redirectUrl;
             return;
@@ -359,14 +364,7 @@ export function usePlaceOrder({
       }
 
       toast.success(t("تم استلام طلبك!", "Order placed!"));
-      if (typeof window !== "undefined") {
-        sessionStorage.removeItem("checkout_form");
-        sessionStorage.removeItem("checkout_method");
-        sessionStorage.removeItem("checkout_fulfillment");
-        sessionStorage.removeItem("checkout_branchId");
-        sessionStorage.removeItem("checkout_digitalChannel");
-        sessionStorage.removeItem("checkout_digitalContact");
-      }
+      if (method !== "card") clearCheckout(scope);
       // The appointment goes to the thank-you page with the order (the cart empties first).
       const cartBooking = bookingOfCart(cart);
       clearCart();

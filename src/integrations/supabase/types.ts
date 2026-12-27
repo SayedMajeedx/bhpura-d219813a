@@ -6835,6 +6835,7 @@ export type Database = {
           stage_changed_at: string | null;
           status: string;
           subtotal: number;
+          tap_terminal_failure_reference: string | null;
           tax_amount: number;
           tax_rate: number;
           tier_discount: number;
@@ -6926,6 +6927,7 @@ export type Database = {
           stage_changed_at?: string | null;
           status?: string;
           subtotal?: number;
+          tap_terminal_failure_reference?: string | null;
           tax_amount?: number;
           tax_rate?: number;
           tier_discount?: number;
@@ -7017,6 +7019,7 @@ export type Database = {
           stage_changed_at?: string | null;
           status?: string;
           subtotal?: number;
+          tap_terminal_failure_reference?: string | null;
           tax_amount?: number;
           tax_rate?: number;
           tier_discount?: number;
@@ -12626,6 +12629,10 @@ export type Database = {
           request_status: string;
           review_url_token: string;
         }[];
+      };
+      list_tap_reconciliation_candidates: {
+        Args: { p_cutoff: string; p_limit: number };
+        Returns: Json;
       };
       lock_booking_settings_for_staff: {
         Args: { p_brand_id: string };
