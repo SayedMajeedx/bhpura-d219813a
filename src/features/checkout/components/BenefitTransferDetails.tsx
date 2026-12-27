@@ -91,7 +91,7 @@ export function BenefitTransferDetails({
           </Button>
         </div>
       )}
-      <div className="mt-4 text-start">
+      <div id="checkout-receipt" tabIndex={-1} className="mt-4 text-start">
         <Label htmlFor="benefit-receipt" className="mb-2 block font-semibold">
           {t(
             "يرجى إرفاق صورة إيصال التحويل لتأكيد الطلب",
@@ -99,7 +99,7 @@ export function BenefitTransferDetails({
           )}
         </Label>
         <label
-          className="flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed bg-background p-4 text-center hover:bg-muted/40"
+          className="flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed bg-background p-4 text-center hover:bg-muted/40 focus-within:ring-2 focus-within:ring-primary"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -112,7 +112,7 @@ export function BenefitTransferDetails({
             name="benefit-receipt"
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            className="hidden"
+            className="sr-only"
             onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
           />
           {receipt ? (

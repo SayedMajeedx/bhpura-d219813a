@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Users } from "lucide-react";
 import { storefrontFunnelQueries } from "@/lib/data/storefront-funnel";
+import { OsLoadFailedState } from "@/components/os/os-load-failed-state";
+import { DashboardReadSection } from "./DashboardReadSection";
 import { CardPlaceholder } from "@/features/dashboard/components/CardPlaceholder";
 import {
   CampaignCounts,
@@ -66,13 +68,22 @@ export function StoreFunnelCard({
 }) {
   const period = useMemo(() => lastDays(new Date(), days), [days]);
   const [open, setOpen] = useState(false);
-  const { data, isPending } = useQuery(
-    storefrontFunnelQueries.period(brandId, period.from, period.to),
-  );
-  const { data: sources } = useQuery({
+  const visitsQ = useQuery(storefrontFunnelQueries.period(brandId, period.from, period.to));
+  const { data, isPending } = visitsQ;
+  const sourcesQ = useQuery({
     ...storefrontFunnelQueries.sources(brandId, period.from, period.to),
     enabled: open,
   });
+  const sources = sourcesQ.data;
+  if (visitsQ.isError || visitsQ.isPaused)
+    return (
+      <OsLoadFailedState
+        compact
+        isAr={isAr}
+        title={isAr ? "تعذر تحميل بيانات الزيارات" : "Could not load visits"}
+        queries={[visitsQ]}
+      />
+    );
   if (isPending) {
     return (
       <CardPlaceholder
@@ -168,21 +179,27 @@ export function StoreFunnelCard({
             </p>
           )}
 
-          {sources && sources.length > 0 ? (
-            <CountsTable
-              caption={isAr ? "من وين جاءت الزيارات" : "Where visits came from"}
-              heads={[
-                isAr ? "المصدر" : "Source",
-                isAr ? "زيارات" : "Visits",
-                isAr ? "طلبات" : "Orders",
-              ]}
-              rows={sources.map((row) => ({
-                key: row.source,
-                name: isAr ? SOURCE_WORDS[row.source].ar : SOURCE_WORDS[row.source].en,
-                counts: [row.visits, row.orders],
-              }))}
-            />
-          ) : null}
+          <DashboardReadSection
+            queries={[sourcesQ]}
+            isAr={isAr}
+            title={isAr ? "تعذر تحميل مصادر الزيارات" : "Could not load visit sources"}
+          >
+            {sources && sources.length > 0 ? (
+              <CountsTable
+                caption={isAr ? "من وين جاءت الزيارات" : "Where visits came from"}
+                heads={[
+                  isAr ? "المصدر" : "Source",
+                  isAr ? "زيارات" : "Visits",
+                  isAr ? "طلبات" : "Orders",
+                ]}
+                rows={sources.map((row) => ({
+                  key: row.source,
+                  name: isAr ? SOURCE_WORDS[row.source].ar : SOURCE_WORDS[row.source].en,
+                  counts: [row.visits, row.orders],
+                }))}
+              />
+            ) : null}
+          </DashboardReadSection>
           <CampaignCounts brandId={brandId} from={period.from} to={period.to} isAr={isAr} />
           <CheckoutStops brandId={brandId} from={period.from} to={period.to} isAr={isAr} />
           <div className="flex justify-end">

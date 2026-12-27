@@ -1,11 +1,11 @@
 import { publicSupabase as supabase } from "@/integrations/supabase/client";
 import type { SearchIndex } from "@/lib/product-search";
 import { regexFilters } from "@/lib/search-terms";
+import { canInstantSearch, normalizeStorefrontQuery } from "@/lib/storefront-search-query";
 import { readAll } from "../read-all";
 import { fetchProductsByIds, fetchStorefrontCategories } from "./queries";
-import { PRODUCT_CARD_SELECT, QUICK_SEARCH_SELECT, SEARCH_INDEX_SELECT } from "./selects";
+import { QUICK_SEARCH_SELECT, SEARCH_INDEX_SELECT } from "./selects";
 import type {
-  ProductRow,
   QuickSearchProduct,
   QuickSearchResult,
   SearchCatalogue,
@@ -48,19 +48,17 @@ export async function fetchSearchCatalogue(brandId: string): Promise<SearchCatal
 }
 
 /** Pieces whose description holds every word, for a search the catalogue's own words do not meet. */
-async function fetchByDescription(brandId: string, term: string): Promise<ProductRow[]> {
+async function fetchByDescription(brandId: string, term: string): Promise<string[]> {
   const filters = regexFilters(term, DESCRIPTION_COLUMNS);
   if (filters.length === 0) return [];
-  let query = supabase
-    .from("products")
-    .select(PRODUCT_CARD_SELECT)
-    .is("product_variants.archived_at", null)
-    .eq("brand_id", brandId)
-    .eq("is_active", true);
+  let query = supabase.from("products").select("id").eq("brand_id", brandId).eq("is_active", true);
   for (const filter of filters) query = query.or(filter);
-  const { data, error } = await query.limit(FULL_SEARCH_LIMIT);
+  const { data, error } = await query
+    .order("created_at", { ascending: false })
+    .order("id")
+    .limit(FULL_SEARCH_LIMIT);
   if (error) throw error;
-  return (data ?? []) as unknown as ProductRow[];
+  return (data ?? []).map((row) => row.id);
 }
 
 /** The index of a catalogue, built once for as long as the same reading of it is kept. */
@@ -85,27 +83,34 @@ export async function fetchStorefrontSearch(
   term: string,
   catalogue?: SearchCatalogue,
 ): Promise<StorefrontSearchResult> {
-  if (!sanitizeSearchTerm(term)) return { products: [], match: "all" };
-  const found = await searchCatalogue(catalogue ?? (await fetchSearchCatalogue(brandId)), term);
-  if (found.match === "closest" || found.ids.length === 0) {
-    const described = await fetchByDescription(brandId, term);
-    if (described.length > 0) return { products: described, match: "all" };
-  }
-  const products = await fetchProductsByIds(brandId, found.ids.slice(0, FULL_SEARCH_LIMIT));
+  const found = await resolveSearch(brandId, term, catalogue);
+  const products = await fetchProductsByIds(brandId, found.ids);
   return { products, match: found.match };
 }
 
-/** Instant search boxes: the same search, a handful of results and no descriptions. */
+/** Both surfaces resolve the same ranked IDs, including description-only matches. */
+async function resolveSearch(brandId: string, term: string, catalogue?: SearchCatalogue) {
+  const query = normalizeStorefrontQuery(term);
+  if (!sanitizeSearchTerm(query)) return { ids: [], match: "all" as const };
+  const found = await searchCatalogue(catalogue ?? (await fetchSearchCatalogue(brandId)), query);
+  if (found.match === "closest" || found.ids.length === 0) {
+    const conflicts = new Set(found.conflictedIds ?? []);
+    const described = (await fetchByDescription(brandId, query)).filter((id) => !conflicts.has(id));
+    if (described.length > 0) return { ids: described, match: "all" as const };
+  }
+  return { ids: found.ids.slice(0, FULL_SEARCH_LIMIT), match: found.match };
+}
+
+/** Instant search boxes: the same ranked IDs, with only a handful of light cards. */
 export async function fetchQuickSearch(
   brandId: string,
   term: string,
   limit: number,
   catalogue?: SearchCatalogue,
 ): Promise<QuickSearchResult> {
-  // Two letters at least, as before: one letter matches nearly everything.
-  if (sanitizeSearchTerm(term).length < 2) return { products: [], match: "all", total: 0 };
-  const found = await searchCatalogue(catalogue ?? (await fetchSearchCatalogue(brandId)), term);
-  const ids = found.ids.slice(0, limit);
+  if (!canInstantSearch(sanitizeSearchTerm(term))) return { products: [], match: "all", total: 0 };
+  const found = await resolveSearch(brandId, term, catalogue);
+  const ids = found.ids.slice(0, Math.max(0, Math.min(20, Math.floor(limit))));
   if (ids.length === 0) return { products: [], match: found.match, total: 0 };
   const { data, error } = await supabase
     .from("products")

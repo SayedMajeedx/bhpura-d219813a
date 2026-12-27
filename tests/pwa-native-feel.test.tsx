@@ -31,7 +31,9 @@ describe("opening with no connection", () => {
     const worker = runAdminWorker({
       fetch: async () => {
         if (!online) throw new TypeError("Failed to fetch");
-        return new Response("<html>offline</html>", { headers: { "content-type": "text/html" } });
+        const shell = new Response(offlinePage, { headers: { "content-type": "text/html" } });
+        Object.defineProperty(shell, "url", { value: "https://boutq.store/admin-app/offline" });
+        return shell;
       },
     });
     await worker.fire("install", {});
@@ -40,7 +42,8 @@ describe("opening with no connection", () => {
     expect(worker.caches.delete).toHaveBeenCalledWith("boutq-admin-offline-v0");
     online = false;
     const answer = (await worker.fire("fetch", navigate("/admin/b/pura/orders"))) as Response;
-    expect(await answer.text()).toBe("<html>offline</html>");
+    expect(answer.status).toBe(503);
+    expect(await answer.text()).toBe(offlinePage);
   });
 
   it("goes to the network as always while online, and leaves every other request alone", async () => {

@@ -1,5 +1,4 @@
-import { execSync } from "node:child_process";
-import { SUPABASE_CLI, queryRows } from "./supabase-cli.mjs";
+import { SUPABASE_CLI, queryRows, runLinkedRead } from "./supabase-cli.mjs";
 import { onMissingCredentials } from "./credentials.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,7 +55,7 @@ export function diffCatalogColumns(rows) {
 function readLive() {
   let output;
   try {
-    output = execSync(
+    output = runLinkedRead(
       `${SUPABASE_CLI} db query --linked -o json "${LIVE_COLUMNS_QUERY.replace(/\s+/g, " ").trim()}"`,
       { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
     );

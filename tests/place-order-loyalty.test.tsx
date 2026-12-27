@@ -119,6 +119,28 @@ beforeEach(() => {
 });
 
 describe("placing an order with loyalty points", () => {
+  it("does not place an offline order or replay it on reconnect, and locks rapid repeat clicks", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const { result } = renderHook(() => usePlaceOrder(props() as never));
+      await act(async () => {
+        await result.current.submit();
+      });
+      expect(stubs.placeStorefrontOrder).not.toHaveBeenCalled();
+      expect(stubs.redeemLoyaltyForOrder).not.toHaveBeenCalled();
+      expect(stubs.toast.error).toHaveBeenCalledWith("You are offline. Reconnect and try again.");
+      online.mockReturnValue(true);
+      window.dispatchEvent(new Event("online"));
+      expect(stubs.placeStorefrontOrder).not.toHaveBeenCalled();
+      await act(async () => {
+        await Promise.all([result.current.submit(), result.current.submit()]);
+      });
+      expect(stubs.placeStorefrontOrder).toHaveBeenCalledOnce();
+      expect(stubs.redeemLoyaltyForOrder).toHaveBeenCalledOnce();
+    } finally {
+      online.mockRestore();
+    }
+  });
   it("has the server redeem the points on the order that was just placed", async () => {
     await place();
     expect(stubs.placeStorefrontOrder).toHaveBeenCalledTimes(1);

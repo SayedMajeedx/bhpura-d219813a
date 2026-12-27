@@ -93,6 +93,8 @@ export const OsAppWindow = React.forwardRef<HTMLDivElement, OsAppWindowProps>(
         {/* Opaque Readable Content Area with Butter-Smooth Page Transition */}
         <div
           ref={scrollerRef}
+          id="admin-main"
+          tabIndex={-1}
           className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain os-scrollbar bg-card text-card-foreground"
           style={{ WebkitOverflowScrolling: "touch" }}
         >

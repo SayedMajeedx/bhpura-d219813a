@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
     standalone: false,
   },
   subscribed: false,
+  unavailable: false,
   on: vi.fn(async (_brand: string): Promise<"on" | "blocked"> => "on"),
   off: vi.fn(async () => undefined),
   test: vi.fn(
@@ -44,11 +45,21 @@ const webPush = async (importOriginal: () => Promise<object>) => ({
   ...(await importOriginal()),
   thisDevice: () => state.device,
   currentAlertSubscription: async () => (state.subscribed ? { endpoint: "x" } : null),
-  deviceAlertState: async () =>
-    state.subscribed ? { endpoint: "https://web.push.apple.com/x", state: state.platform } : null,
+  deviceAlertState: async () => {
+    if (state.unavailable) throw new Error("Failed to fetch");
+    return state.subscribed
+      ? { endpoint: "https://web.push.apple.com/x", state: state.platform }
+      : null;
+  },
   turnOnOrderAlerts: async (brand: string) => {
     const result = await state.on(brand);
-    if (result === "on") state.subscribed = true;
+    if (result === "on") {
+      state.subscribed = true;
+      Object.defineProperty(window, "Notification", {
+        value: { permission: "granted" },
+        configurable: true,
+      });
+    }
     return result;
   },
   turnOffOrderAlerts: async () => {
@@ -88,6 +99,7 @@ afterEach(() => {
     standalone: false,
   };
   state.subscribed = false;
+  state.unavailable = false;
   state.platform = {
     choices: {},
     gone: false,
@@ -132,7 +144,7 @@ describe("the order alerts card", () => {
     await waitFor(() => expect(state.test).toHaveBeenCalledWith("en"));
     await waitFor(() =>
       expect(toasts.success).toHaveBeenCalledWith(
-        "Sent through Apple. It shows on this device within seconds.",
+        "Sent through Apple. Check this device for the notification.",
         expect.objectContaining({
           description: expect.stringContaining("notifications for Boutq"),
         }),
@@ -195,6 +207,24 @@ describe("what the card says of this device's alerts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turn on again" }));
     await waitFor(() => expect(state.on).toHaveBeenCalledWith("brand-1"));
     expect(await screen.findByRole("button", { name: "Send a test" })).toBeTruthy();
+  });
+
+  it("does not claim alerts are on when the platform is unreachable, and recovers on focus", async () => {
+    subscribedDevice();
+    state.unavailable = true;
+    render(<OrderAlertsSettings />);
+    expect(await screen.findByText(/Could not verify alert status/)).toBeTruthy();
+    expect(screen.queryByText("On")).toBeNull();
+    state.unavailable = false;
+    fireEvent.focus(window);
+    expect(await screen.findByRole("button", { name: "Send a test" })).toBeTruthy();
+    Object.defineProperty(window, "Notification", {
+      value: { permission: "denied" },
+      configurable: true,
+    });
+    fireEvent.focus(window);
+    expect(await screen.findByText(/blocked for Boutq/)).toBeTruthy();
+    expect(screen.queryByText("On")).toBeNull();
   });
 
   it("treats a device the platform does not have as stopped", async () => {

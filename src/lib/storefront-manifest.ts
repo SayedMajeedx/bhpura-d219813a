@@ -80,6 +80,26 @@ export function manifestIcon(
   return isSvg(pick.src) ? svg(pick.src) : sized(pick.src, pick.facts as ImageFacts);
 }
 
+/** Retain the preferred brand icon and offer other real, square icon sizes when available. */
+export function manifestIcons(
+  candidates: ReadonlyArray<{ src: string; facts: ImageFacts | null }>,
+): ManifestIcon[] {
+  const preferred = manifestIcon(candidates);
+  if (preferred.sizes === "any") return [preferred];
+  const icons = [preferred];
+  for (const { src, facts } of candidates) {
+    if (src === preferred.src) continue;
+    if (isSvg(src)) {
+      icons.push(manifestIcon([{ src, facts }]));
+      continue;
+    }
+    if (!facts || facts.width !== facts.height || facts.width < 192) continue;
+    const icon = manifestIcon([{ src, facts }]);
+    if (!icons.some((existing) => existing.sizes === icon.sizes)) icons.push(icon);
+  }
+  return icons;
+}
+
 type StoreFacts = {
   slug: string;
   name_ar?: string | null;
@@ -102,11 +122,13 @@ export function storefrontManifest({
   brand,
   settings,
   icon,
+  icons,
   lang,
 }: {
   brand: StoreFacts;
   settings: SettingsFacts | null | undefined;
   icon: ManifestIcon;
+  icons?: ManifestIcon[];
   lang: "ar" | "en";
 }) {
   const ar = filled(brand.name_ar);
@@ -126,6 +148,6 @@ export function storefrontManifest({
     display: "standalone",
     background_color: /^#[0-9a-f]{3,8}$/i.test(background) ? background : "#ffffff",
     theme_color: storefrontThemeColor(settings?.header_bg),
-    icons: [icon],
+    icons: icons?.length ? icons : [icon],
   };
 }

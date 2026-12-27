@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -52,7 +52,7 @@ const PRESETS = {
 
 // ── The page's data, mocked ──────────────────────────────────────────────────────────────────
 
-const data = { orders: [] as unknown[], returns: 0 };
+const data = { orders: [] as unknown[], returns: 0, ordersFail: false };
 const q = (key: string, value: () => unknown) => (brandId: string) => ({
   queryKey: [key, brandId],
   queryFn: async () => value(),
@@ -65,7 +65,11 @@ const mock = (path: string, factory: () => object) => {
 mock("orders", () => ({
   ordersKeys: { all: (b: string) => ["orders", b] },
   ordersQueries: {
-    dashboard: q("orders-dashboard", () => (reads.push("orders"), data.orders)),
+    dashboard: q("orders-dashboard", () => {
+      reads.push("orders");
+      if (data.ordersFail) throw new Error("unreachable");
+      return data.orders;
+    }),
     variantSales: q("variant-sales", () => []),
   },
 }));
@@ -303,6 +307,7 @@ describe("Today's work", () => {
     person.perms = PRESETS.sales;
     data.orders = [order()];
     data.returns = 0;
+    data.ordersFail = false;
     reads.length = 0;
   });
 
@@ -330,6 +335,20 @@ describe("Today's work", () => {
     expect(await screen.findByText("Orders waiting on the team")).toBeTruthy();
     expect(screen.queryByTestId("outreach")).toBeNull();
     expect(screen.queryByTestId("reviews")).toBeNull();
+  });
+
+  it("never claims the workload is clear when orders failed, and can recover", async () => {
+    data.orders = [];
+    data.ordersFail = true;
+    renderHome();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load today’s work");
+    expect(screen.queryByText("Nothing needs you right now.")).toBeNull();
+    // Independent, permission-scoped navigation remains available.
+    expect(screen.getByTestId("outreach")).toBeTruthy();
+    data.ordersFail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Nothing needs you right now.")).toBeTruthy();
+    expect(reads).not.toContain("reporting");
   });
 
   it("says so calmly when nothing needs the person", async () => {

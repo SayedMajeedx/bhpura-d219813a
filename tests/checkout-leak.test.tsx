@@ -101,6 +101,21 @@ describe("how far into checkout a shopper is", () => {
     expect(phoneLooksComplete("٣٩٩٥٠٠١٦")).toBe(true);
   });
 
+  it("does not count invalid optional contact information as a completed contact step", () => {
+    const contact = {
+      ...base,
+      form: { ...form, ...address, name: "Maryam", phone: "3995 0016", email: "not-an-email" },
+    };
+    expect(checkoutProgress(contact)).toEqual({ part: 0, problem: "email" });
+    expect(
+      checkoutProgress({
+        ...contact,
+        fulfillment: "digital",
+        form: { ...contact.form, email: "", phone: "123" },
+      }),
+    ).toEqual({ part: 0, problem: "name_phone" });
+  });
+
   it("keeps the checkout's own words for the shopper", () => {
     expect(checkoutFormError(base)).toBe("Name and phone are required");
   });

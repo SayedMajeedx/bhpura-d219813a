@@ -132,6 +132,44 @@ describe("the store's search", () => {
   });
 });
 
+describe("same-variant search", () => {
+  it("does not call separate colour and size variants an exact combination", () => {
+    const mixed = piece("mixed", {
+      name: "Abaya",
+      product_variants: [
+        { size: "54", color: "Black", fabric: "Silk", stock_main: 2, stock_incubator: 0 },
+        { size: "56", color: "Red", fabric: "Cotton", stock_main: 2, stock_incubator: 0 },
+      ],
+    });
+    const exact = piece("exact", { name: "Abaya", color: "Black", sizes: [["56", 1]] });
+    expect(searchProducts(buildSearchIndex([mixed, exact]), "black 56")).toEqual({
+      ids: ["exact"],
+      match: "all",
+    });
+    expect(searchProducts(buildSearchIndex([mixed]), "black 56")).toEqual({
+      ids: ["mixed"],
+      match: "closest",
+      conflictedIds: ["mixed"],
+    });
+    expect(searchProducts(buildSearchIndex([mixed]), "black cotton").match).toBe("closest");
+  });
+
+  it("ranks the matching ready piece above a sold-out match even if a different size is in stock", () => {
+    const wrongStock = piece("other-size", {
+      color: "Black",
+      sizes: [
+        ["54", 9],
+        ["56", 0],
+      ],
+    });
+    const ready = piece("ready", { color: "Black", sizes: [["56", 1]] });
+    expect(searchProducts(buildSearchIndex([wrongStock, ready]), "black 56").ids).toEqual([
+      "ready",
+      "other-size",
+    ]);
+  });
+});
+
 describe("the forms of a word", () => {
   it("are its own first, then without the article, and in the singular", () => {
     expect(wordForms("العبايات")).toEqual([

@@ -1,7 +1,6 @@
-import { execSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { SUPABASE_CLI } from "./supabase-cli.mjs";
+import { SUPABASE_CLI, runLinkedRead } from "./supabase-cli.mjs";
 import { onMissingCredentials } from "./credentials.mjs";
 
 /**
@@ -48,7 +47,7 @@ export function checkMigrationDrift() {
 
   let output;
   try {
-    output = execSync(`${SUPABASE_CLI} migration list --linked`, {
+    output = runLinkedRead(`${SUPABASE_CLI} migration list --linked`, {
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
     });

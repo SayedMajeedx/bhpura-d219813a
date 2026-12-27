@@ -15,6 +15,8 @@ import {
   type AlertTestAnswer,
 } from "@/lib/data/push";
 import type { AlertDeviceState } from "@/lib/alert-device";
+import { browserOnline } from "@/lib/browser-connectivity";
+import { waitForAdminWorker } from "@/lib/admin-worker-activation";
 
 /**
  * Order alerts while the installed admin is closed (Web Push; the owner's request of 2026-10-27).
@@ -117,23 +119,21 @@ export async function currentAlertSubscription(): Promise<PushSubscription | nul
 export async function ensureAdminWorker(): Promise<void> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
   try {
-    await navigator.serviceWorker.register(ADMIN_WORKER, { scope: ADMIN_SCOPE });
+    await navigator.serviceWorker.register(ADMIN_WORKER, {
+      scope: ADMIN_SCOPE,
+      updateViaCache: "none",
+    });
   } catch {
     // A private window or a browser setting can refuse it: the admin works as a website.
   }
 }
 
 async function activeRegistration(): Promise<ServiceWorkerRegistration> {
-  const registration = await navigator.serviceWorker.register(ADMIN_WORKER, { scope: ADMIN_SCOPE });
-  if (registration.active) return registration;
-  const worker = registration.installing ?? registration.waiting;
-  await new Promise<void>((resolve) => {
-    if (!worker) return resolve();
-    worker.addEventListener("statechange", () => {
-      if (worker.state === "activated") resolve();
-    });
+  const registration = await navigator.serviceWorker.register(ADMIN_WORKER, {
+    scope: ADMIN_SCOPE,
+    updateViaCache: "none",
   });
-  return registration;
+  return waitForAdminWorker(registration);
 }
 
 /**
@@ -141,15 +141,22 @@ async function activeRegistration(): Promise<ServiceWorkerRegistration> {
  * asked at once. "blocked" when the person said no (only the browser's settings can undo it).
  */
 export async function turnOnOrderAlerts(brandId: string): Promise<"on" | "blocked"> {
+  if (!browserOnline()) throw new Error("OFFLINE_WRITE");
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return "blocked";
+  await pendingSync;
   const registration = await activeRegistration();
   // A subscription from before (under either scope) is kept: the device is the same. One its push
   // service dropped is given up for a new one, which keeps its choices.
   let subscription = await currentAlertSubscription();
-  let oldEndpoint: string | null = null;
+  const user = await getCurrentUser();
+  const remembered = rememberedAlertDevice();
+  let oldEndpoint: string | null =
+    remembered?.userId === user?.id && remembered?.endpoint !== subscription?.endpoint
+      ? (remembered?.endpoint ?? null)
+      : null;
   if (subscription) {
-    const state = await fetchAlertDeviceState(subscription.endpoint).catch(() => null);
+    const state = await fetchAlertDeviceState(subscription.endpoint);
     if (state?.gone) {
       oldEndpoint = subscription.endpoint;
       await subscription.unsubscribe().catch(() => false);
@@ -162,7 +169,6 @@ export async function turnOnOrderAlerts(brandId: string): Promise<"on" | "blocke
   });
   const { endpoint, keys } = subscription.toJSON();
   if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error("PUSH_SUBSCRIPTION_INCOMPLETE");
-  const user = await getCurrentUser();
   await giveSubscription(brandId, subscription, oldEndpoint, user?.id ?? null);
   return "on";
 }
@@ -177,7 +183,7 @@ async function giveSubscription(
   const { endpoint, keys } = subscription.toJSON();
   if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error("PUSH_SUBSCRIPTION_INCOMPLETE");
   // The old subscription's choices, while the platform still has it.
-  const choices = oldEndpoint ? await fetchAlertChoices(oldEndpoint).catch(() => null) : null;
+  const choices = oldEndpoint ? await fetchAlertChoices(oldEndpoint) : null;
   await registerWebPushSubscription({
     brandId,
     endpoint,
@@ -204,21 +210,37 @@ async function giveSubscription(
  * them, or it could not and a tap is needed (an iPhone may let only a tap take a new subscription).
  */
 export type AlertSyncResult =
-  { kind: "none" } | { kind: "repaired" } | { kind: "needs-tap"; brandId: string };
+  | { kind: "none" }
+  | { kind: "repaired" }
+  | { kind: "permission-blocked" }
+  | { kind: "needs-tap"; brandId: string };
 
 /**
  * When the admin opens (and when the worker says the browser renewed the subscription): keeps the
  * alerts this person turned on in this browser working (`alertSyncStep`). Quiet: a refusal (the
  * person lost the permission, the store is gone) leaves things as they are.
  */
-export async function syncAlertDevice(): Promise<AlertSyncResult> {
-  if (typeof window === "undefined" || !("Notification" in window)) return { kind: "none" };
+let pendingSync: Promise<AlertSyncResult> | undefined;
+let turningOff = false;
+
+export function syncAlertDevice(): Promise<AlertSyncResult> {
+  if (turningOff) return Promise.resolve({ kind: "none" });
+  pendingSync ??= repairAlertDevice().finally(() => {
+    pendingSync = undefined;
+  });
+  return pendingSync;
+}
+
+async function repairAlertDevice(): Promise<AlertSyncResult> {
+  if (!browserOnline() || typeof window === "undefined" || !("Notification" in window))
+    return { kind: "none" };
   let brandId: string | null = null;
   try {
     const remembered = rememberedAlertDevice();
-    if (!remembered || Notification.permission !== "granted") return { kind: "none" };
+    if (!remembered) return { kind: "none" };
     const user = await getCurrentUser();
-    if (!user) return { kind: "none" };
+    if (!user || remembered.userId !== user.id) return { kind: "none" };
+    if (Notification.permission !== "granted") return { kind: "permission-blocked" };
     const subscription = await currentAlertSubscription();
     // Not knowing (no connection, the platform did not answer) changes nothing.
     const state: AlertDeviceState | null = subscription
@@ -255,11 +277,23 @@ export async function syncAlertDevice(): Promise<AlertSyncResult> {
 
 /** Turns alerts off for this device: the platform forgets it, then the browser does. */
 export async function turnOffOrderAlerts(): Promise<void> {
-  const subscription = await currentAlertSubscription();
-  if (!subscription) return;
-  await removeWebPushSubscription(subscription.endpoint);
-  await subscription.unsubscribe();
-  forgetAlertDevice();
+  if (!browserOnline()) throw new Error("OFFLINE_WRITE");
+  turningOff = true;
+  try {
+    await pendingSync;
+    const subscription = await currentAlertSubscription();
+    const remembered = rememberedAlertDevice();
+    const user = await getCurrentUser();
+    const previous = remembered?.userId === user?.id ? remembered?.endpoint : null;
+    const endpoint = subscription?.endpoint ?? previous;
+    if (endpoint) await removeWebPushSubscription(endpoint);
+    // Once the platform accepts the removal, never auto-repair an explicitly disabled device.
+    if (previous && previous !== endpoint) await removeWebPushSubscription(previous);
+    forgetAlertDevice();
+    await subscription?.unsubscribe();
+  } finally {
+    turningOff = false;
+  }
 }
 
 /**

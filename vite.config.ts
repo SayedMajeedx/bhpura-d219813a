@@ -5,6 +5,8 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  // One opaque identity for the client and SSR bundles of this build. It is not a secret.
+  define: { __BOUTQ_BUILD_ID__: JSON.stringify(process.env.BOUTQ_BUILD_ID ?? "") },
   build: {
     // Order Detail is an explicitly documented temporary exception. All other
     // route chunks must remain below this ceiling.

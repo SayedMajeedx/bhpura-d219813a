@@ -29,7 +29,7 @@ export type NeedsYouInput = {
   tenantRequests: number;
   newResponses: ReadonlyArray<{ pageId: string; slug: string; count: number }>;
   /** Runs that went wrong in the last 24 hours, and services whose newest record is too old. */
-  health: { failed: number; silent: number } | null;
+  health: { failed: number; silent: number; unready?: boolean } | null;
 };
 
 const names = (rows: readonly StoreRow[], lang: "ar" | "en") => {
@@ -82,8 +82,16 @@ export function needsYou(input: NeedsYouInput, lang: "ar" | "en"): NeedsYouLine[
     });
   }
 
-  if (input.health && (input.health.failed > 0 || input.health.silent > 0)) {
+  if (
+    input.health &&
+    (input.health.failed > 0 || input.health.silent > 0 || input.health.unready)
+  ) {
     const parts = [
+      input.health.unready
+        ? ar
+          ? "تعذر التأكد من جاهزية المنصة"
+          : "Platform readiness not confirmed"
+        : null,
       input.health.failed > 0
         ? ar
           ? `تشغيلات متعثرة في آخر 24 ساعة: ${input.health.failed}`
@@ -97,7 +105,7 @@ export function needsYou(input: NeedsYouInput, lang: "ar" | "en"): NeedsYouLine[
     ].filter(Boolean);
     lines.push({
       key: "health",
-      tone: input.health.failed > 0 ? "urgent" : "warning",
+      tone: input.health.failed > 0 || input.health.unready ? "urgent" : "warning",
       title: ar ? "صحة النظام تحتاج نظرة" : "System health needs a look",
       detail: parts.join(ar ? "، " : ", "),
       target: { kind: "health" },

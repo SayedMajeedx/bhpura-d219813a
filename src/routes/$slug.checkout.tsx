@@ -523,7 +523,7 @@ function ScopedCheckout({ scope }: { scope: string }) {
   // Where checkout loses people: how far the shopper got and what stood in the way.
   useCheckoutProgress(formInput, Boolean(timeMissing), cart.length > 0);
   // "Place order" with something missing marks each field and goes to the first.
-  const { marks, showProblems } = useFieldMarks(formInput, timeMissing);
+  const { marks, showProblems, hasProblems } = useFieldMarks(formInput, timeMissing);
 
   const { submitting, submit } = usePlaceOrder({
     brand,
@@ -803,6 +803,7 @@ function ScopedCheckout({ scope }: { scope: string }) {
 
       <div>
         <OrderSummaryCard
+          review={hasProblems ? showProblems : undefined}
           termsPage={termsPageSlug(settings.pages)}
           acceptedTerms={acceptedTerms}
           appliedPromo={appliedPromo}
@@ -887,6 +888,7 @@ function ScopedCheckout({ scope }: { scope: string }) {
       </div>
 
       <MobileCheckoutBar
+        review={hasProblems ? showProblems : undefined}
         acceptedTerms={acceptedTerms}
         availableMethods={availableMethods}
         benefitReceipt={benefitReceipt}

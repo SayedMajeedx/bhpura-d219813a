@@ -30,8 +30,8 @@ export function AdminPageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <header className="flex min-w-0 items-center justify-between gap-3 py-1 sm:py-2">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+    <header className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-1 sm:py-2">
+      <div className="flex min-w-0 flex-1 basis-32 items-center gap-3">
         <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary sm:flex">
           <Icon className="h-4.5 w-4.5" aria-hidden="true" />
         </div>
@@ -78,6 +78,7 @@ export function AdminPageAction({
   short,
   iconOnPhone = false,
   busy = false,
+  disabled,
   className,
   ...props
 }: {
@@ -93,8 +94,10 @@ export function AdminPageAction({
     <Button
       type="button"
       aria-label={compact ? label : undefined}
+      aria-busy={busy}
+      disabled={disabled || busy}
       className={cn(
-        "h-9 gap-1.5 px-3 text-xs font-bold shadow-2xs sm:px-3.5",
+        "h-9 min-h-11 min-w-11 sm:min-h-9 sm:min-w-0 gap-1.5 px-3 text-xs font-bold shadow-2xs sm:px-3.5",
         iconOnPhone && "w-9 px-0 sm:w-auto sm:px-3.5",
         className,
       )}

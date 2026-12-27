@@ -294,7 +294,49 @@ describe("the searches", () => {
     requests.length = 0;
     respond = () => ({ data: [{ id: "p2" }], error: null });
     expect((await fetchStorefrontSearch("b1", "غصن مطرز", catalogue)).match).toBe("all");
-    expect(requests).toHaveLength(1);
+    expect(requests).toHaveLength(2);
+  });
+
+  it("uses the same description matches and ranking in instant search and the full page", async () => {
+    respond = (request) => ({
+      data: request.select === "id" ? [{ id: "p2" }, { id: "p1" }] : [{ id: "p1" }, { id: "p2" }],
+      error: null,
+    });
+    expect(await fetchQuickSearch("b1", "embroidered detail", 1, catalogue)).toEqual({
+      products: [{ id: "p2" }],
+      match: "all",
+      total: 2,
+    });
+    expect(await fetchStorefrontSearch("b1", "embroidered detail", catalogue)).toEqual({
+      products: [{ id: "p2" }, { id: "p1" }],
+      match: "all",
+    });
+    expect(requests.every((request) => filterValue(request, "eq", "brand_id") === "b1")).toBe(true);
+  });
+
+  it("does not let a description turn conflicting variant options into an exact hit", async () => {
+    const mixed = {
+      ...catalogue,
+      products: [
+        {
+          ...catalogue.products[0],
+          product_variants: [
+            { color: "Black", size: "54", fabric: null, stock_main: 1, stock_incubator: 0 },
+            { color: "Red", size: "56", fabric: null, stock_main: 1, stock_incubator: 0 },
+          ],
+        },
+      ],
+    };
+    respond = () => ({ data: [{ id: "p1" }], error: null });
+    expect(await fetchQuickSearch("b1", "black 56", 10, mixed)).toEqual({
+      products: [{ id: "p1" }],
+      match: "closest",
+      total: 1,
+    });
+    expect(await fetchStorefrontSearch("b1", "black 56", mixed)).toEqual({
+      products: [{ id: "p1" }],
+      match: "closest",
+    });
   });
 
   it("ask nothing for a search with nothing to look for", async () => {

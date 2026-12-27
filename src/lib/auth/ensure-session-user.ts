@@ -20,17 +20,13 @@ import { verifiedUser } from "@/lib/auth/session";
  *    after a single flaky request.
  */
 export async function ensureSessionUser(queryClient: QueryClient): Promise<User | null> {
-  try {
-    return await queryClient.ensureQueryData({
-      queryKey: ["auth_user"],
-      // Checked on this device (`verifiedUser`): a network failure is thrown, not returned, so
-      // the retry policy handles it.
-      queryFn: () => verifiedUser(),
-      staleTime: 1000 * 60 * 5,
-    });
-  } catch {
-    // Retries are exhausted; treat it as unauthenticated so the caller can
-    // redirect rather than leaving the route pending forever.
-    return null;
-  }
+  // fetchQuery rechecks a stale identity, rather than returning it indefinitely.
+  // Exhausted transport retries must reach the route's retry boundary, not /auth.
+  return await queryClient.fetchQuery({
+    queryKey: ["auth_user"],
+    // Checked on this device (`verifiedUser`): a network failure is thrown, not returned, so
+    // the retry policy handles it.
+    queryFn: () => verifiedUser(),
+    staleTime: 1000 * 60 * 5,
+  });
 }

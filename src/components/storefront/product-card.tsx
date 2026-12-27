@@ -10,11 +10,21 @@ export function ProductCard({
   badge,
   index,
   className,
+  photoSizes,
 }: {
   product: ProductRow;
   badge?: "trending" | "best";
   index?: number;
   className?: string;
+  photoSizes?: string;
 }) {
-  return <ProductCardV2 product={product} badge={badge} index={index} className={className} />;
+  return (
+    <ProductCardV2
+      product={product}
+      badge={badge}
+      index={index}
+      className={className}
+      photoSizes={photoSizes}
+    />
+  );
 }

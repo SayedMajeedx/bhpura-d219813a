@@ -10,6 +10,7 @@ import { ProductCard } from "./product-card";
 import { catalogCount } from "@/lib/catalog-count";
 import type { SmartKind } from "@/lib/smart-categories";
 import { emptyCollectionWords } from "@/lib/smart-collections";
+import { gridPhotoSizes } from "@/lib/storefront-image-sizes";
 
 /**
  * A list up to SHOW_ALL_UP_TO products is shown whole (images load lazily as they come into
@@ -74,8 +75,7 @@ export function ProductGrid({
 
   // [TECH ADVISOR #2]: Hydration guard. Initial render uses "2" columns.
   // Read preference from localStorage only in useEffect after mount to completely prevent hydration mismatches!
-  const [mobileCols, setMobileCols] = useState("2");
-  const [, setMounted] = useState(false);
+  const [mobileCols, setMobileCols] = useState<"1" | "2">("2");
   const [shown, setShown] = useState(PAGE_SIZE);
   // The same list again (a filter changed and came back, or the shopper returned from a product):
   // pick up how many were showing.
@@ -101,7 +101,6 @@ export function ProductGrid({
   const visible = paged ? products.slice(0, shown) : products;
 
   useEffect(() => {
-    setMounted(true);
     try {
       const saved = localStorage.getItem("storefront-mobile-cols");
       if (saved === "1" || saved === "2") {
@@ -247,7 +246,12 @@ export function ProductGrid({
         } md:grid-cols-3 ${wide} gap-4 sm:gap-6`}
       >
         {visible.map((p, i) => (
-          <ProductCard key={p.id} product={p} index={i} />
+          <ProductCard
+            key={p.id}
+            product={p}
+            index={i}
+            photoSizes={gridPhotoSizes(mobileCols, withSidebar)}
+          />
         ))}
       </div>
 

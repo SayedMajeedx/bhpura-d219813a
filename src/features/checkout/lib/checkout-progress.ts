@@ -1,6 +1,9 @@
 import { phoneProblem } from "@/lib/phone";
 import type { CheckoutPart, CheckoutProblem } from "@/lib/checkout-progress";
-import { checkoutFormProblem } from "@/features/checkout/lib/checkout-validation";
+import {
+  checkoutFieldProblems,
+  checkoutFormProblem,
+} from "@/features/checkout/lib/checkout-validation";
 
 type FormInput = Parameters<typeof checkoutFormProblem>[0];
 
@@ -19,20 +22,14 @@ export function checkoutProgress(
   input: FormInput,
   deliveryTimeMissing = false,
 ): { part: Exclude<CheckoutPart, 4>; problem: CheckoutProblem | null } {
-  const { form, fulfillment } = input;
-  const contact =
-    Boolean(form.name.trim()) &&
-    (fulfillment === "digital" || phoneLooksComplete(form.phone, input.home));
-  // The delivery part alone: the same rules with the other parts taken as done.
-  const delivery = !checkoutFormProblem({
-    ...input,
-    form: { ...form, name: "-", phone: "+97330000000", email: "" },
-    acceptedTerms: true,
-    method: input.method || "cod",
-    receiptRequired: false,
-  });
-  const problem =
-    checkoutFormProblem(input)?.code ?? (deliveryTimeMissing ? "delivery_time" : null);
+  const problems = checkoutFieldProblems(input);
+  // A provided but invalid digital phone or email is still a contact blocker. Never substitute
+  // a fake phone or payment method to calculate a section's progress.
+  const contact = !problems.some((p) => ["phone", "name", "email"].includes(p.field));
+  const delivery = !problems.some((p) =>
+    ["region", "block", "road", "house", "branch", "digital_contact"].includes(p.field),
+  );
+  const problem = problems[0]?.code ?? (deliveryTimeMissing ? "delivery_time" : null);
   const part = !problem ? 3 : contact && delivery ? 2 : contact ? 1 : 0;
   return { part, problem };
 }

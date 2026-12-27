@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock, PauseCircle, PlayCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { OsLoadFailedState } from "@/components/os/os-load-failed-state";
 import { CardPlaceholder } from "@/features/dashboard/components/CardPlaceholder";
 import { invalidateStoreStatus, setOrdersPause, storeStatusQueries } from "@/lib/data/store-status";
 import { arNoun } from "@/lib/arabic-count";
@@ -57,6 +58,15 @@ export function StoreStatusCard({
     onError: (error) =>
       toast.error(getFriendlyErrorMessage(error, isAr ? "تعذر الحفظ." : "Could not save.")),
   });
+  if (statusQ.isError || statusQ.isPaused)
+    return (
+      <OsLoadFailedState
+        compact
+        isAr={isAr}
+        title={isAr ? "تعذر تحميل حالة استقبال الطلبات" : "Could not load order intake status"}
+        queries={[statusQ]}
+      />
+    );
   if (statusQ.isPending) {
     return (
       <CardPlaceholder

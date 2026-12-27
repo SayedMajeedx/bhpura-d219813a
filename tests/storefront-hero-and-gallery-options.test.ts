@@ -158,6 +158,7 @@ describe("Storefront Hero & PDP Gallery Options Suite", () => {
     // Product widths (up to 800w), not the hero's (up to 1920w).
     expect(srcset).toContain(" 800w");
     expect(srcset).not.toContain(" 1920w");
+    expect(container.querySelector("img")?.getAttribute("fetchpriority")).toBe("high");
   });
 
   it("PDP gallery follows the ratio setting, fills its frame and has logical RTL arrows", () => {

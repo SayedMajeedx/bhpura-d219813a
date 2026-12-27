@@ -1,8 +1,13 @@
 import { VERTICAL_PLURALS } from "@/lib/addons/search-plurals";
 import { occasionLabel } from "@/lib/product-occasion";
-import { availabilityOf, type AvailabilityProduct } from "@/lib/product-availability";
+import {
+  availabilityOf,
+  variantSellable,
+  type AvailabilityProduct,
+} from "@/lib/product-availability";
 import { foldSearchText } from "@/lib/search-terms";
 import { translateOptionValue } from "@/lib/variant-i18n";
+import { normalizeStorefrontQuery } from "@/lib/storefront-search-query";
 
 /**
  * What a shopper's search finds. The database looked for the letters typed inside a name, so
@@ -37,7 +42,7 @@ export type SearchCategory = { slug: string; name_ar: string | null; name_en: st
 
 /** `all`: every word was found in each piece. `closest`: some were, the nearest pieces first. */
 export type SearchMatch = "all" | "closest";
-export type SearchOutcome = { ids: string[]; match: SearchMatch };
+export type SearchOutcome = { ids: string[]; match: SearchMatch; conflictedIds?: string[] };
 
 /** A search's words that say nothing about the piece. */
 const FILLER = new Set(
@@ -129,12 +134,11 @@ export function wordForms(word: string): string[] {
 }
 
 type Field = { weight: number; words: Set<string> };
+type Choice = { fields: Field[]; sizes: Set<string>; ready: boolean; sellable: boolean };
 type Entry = {
   id: string;
   fields: Field[];
-  /** Every size, and those with a piece on the shelf now. */
-  sizes: Set<string>;
-  ready: Set<string>;
+  choices: Choice[];
   sellable: boolean;
 };
 
@@ -162,7 +166,6 @@ export function buildSearchIndex(
   const entries = products.map((product): Entry => {
     const variants = product.product_variants ?? [];
     const category = product.category ? categoryOf.get(product.category) : undefined;
-    const sizeWords = (size: string | null) => wordsOf(size);
     const fields = [
       field(10, [product.name, product.name_ar, product.name_en].flatMap(wordsOf)),
       field(
@@ -171,27 +174,28 @@ export function buildSearchIndex(
           wordsOf,
         ),
       ),
-      field(
-        6,
-        variants.flatMap((v) => bothLanguages(v.color)),
-      ),
-      field(5, [product.fabric_type, ...variants.map((v) => v.fabric)].flatMap(bothLanguages)),
+      field(5, bothLanguages(product.fabric_type)),
       field(4, [
         ...bothLanguages(product.occasion),
         ...wordsOf(occasionLabel(product.occasion, "ar")),
         ...wordsOf(occasionLabel(product.occasion, "en")),
       ]),
     ];
-    for (const { words } of fields) for (const word of words) vocabulary.add(word);
+    const choices = variants.map((variant): Choice => ({
+      fields: [field(6, bothLanguages(variant.color)), field(5, bothLanguages(variant.fabric))],
+      sizes: new Set(wordsOf(variant.size)),
+      ready:
+        variantSellable(product, variant) &&
+        (variant.stock_main ?? 0) + (variant.stock_incubator ?? 0) > 0,
+      sellable: variantSellable(product, variant),
+    }));
+    for (const { words } of [...fields, ...choices.flatMap((choice) => choice.fields)]) {
+      for (const word of words) vocabulary.add(word);
+    }
     return {
       id: product.id,
       fields,
-      sizes: new Set(variants.flatMap((v) => sizeWords(v.size))),
-      ready: new Set(
-        variants
-          .filter((v) => (v.stock_main ?? 0) + (v.stock_incubator ?? 0) > 0)
-          .flatMap((v) => sizeWords(v.size)),
-      ),
+      choices,
       sellable: availabilityOf(product, variants).sellable,
     };
   });
@@ -238,7 +242,7 @@ type Asked = { forms: string[]; size: string | null; factor: number };
 
 /** The words asked for, a slip of the finger put right when a word is found nowhere. */
 function askedWords(query: string, index: SearchIndex): Asked[] {
-  const all = [...new Set(wordsOf(query))];
+  const all = [...new Set(wordsOf(normalizeStorefrontQuery(query)))];
   const telling = all.filter((word) => !FILLER.has(word));
   return (telling.length > 0 ? telling : all).slice(0, 8).map((word) => {
     const forms = wordForms(word);
@@ -266,30 +270,63 @@ function askedWords(query: string, index: SearchIndex): Asked[] {
 /** At most this many "closest" pieces: a page of guesses is not an answer. */
 const CLOSEST_LIMIT = 12;
 
+function scoreChoice(asked: Asked[], fields: Field[], choice?: Choice) {
+  let found = 0;
+  let score = 0;
+  for (const { forms, size, factor } of asked) {
+    let best = 0;
+    for (const { weight, words } of fields) {
+      const near = size ? (words.has(size) ? 1 : 0) : closeness(forms, words);
+      best = Math.max(best, near * weight);
+    }
+    if (size && choice?.sizes.has(size)) best = Math.max(best, choice.ready ? 8 : 4);
+    if (best > 0) found++;
+    score += best * factor;
+  }
+  return { found, score };
+}
+
 /** The pieces a search finds, best first. */
 export function searchProducts(index: SearchIndex, query: string): SearchOutcome {
   const asked = askedWords(query, index);
   if (asked.length === 0) return { ids: [], match: "all" };
   const scored = index.entries.map((entry, order) => {
-    let found = 0;
-    let score = 0;
-    for (const { forms, size, factor } of asked) {
-      let best = 0;
-      for (const { weight, words } of entry.fields) {
-        // A number or a letter size is a whole word or nothing: "5" is not "54".
-        const near = size ? (words.has(size) ? 1 : 0) : closeness(forms, words);
-        best = Math.max(best, near * weight);
-      }
-      if (size && entry.sizes.has(size)) best = Math.max(best, entry.ready.has(size) ? 8 : 4);
-      if (best > 0) found += 1;
-      score += best * factor;
-    }
-    return { id: entry.id, found, score: score + (entry.sellable ? 1 : 0), order };
+    // Match the actual option combination, rather than a colour on one variant and a size on another.
+    const candidates = entry.choices.length
+      ? entry.choices.map((choice) => {
+          const result = scoreChoice(asked, [...entry.fields, ...choice.fields], choice);
+          return { ...result, score: result.score + (choice.sellable ? 1 : 0) };
+        })
+      : [scoreChoice(asked, entry.fields)];
+    const best = candidates.reduce((a, b) =>
+      b.found > a.found || (b.found === a.found && b.score > a.score) ? b : a,
+    );
+    const conflicting =
+      best.found < asked.length &&
+      entry.choices.length > 1 &&
+      scoreChoice(asked, [...entry.fields, ...entry.choices.flatMap((c) => c.fields)], {
+        fields: [],
+        sizes: new Set(entry.choices.flatMap((c) => [...c.sizes])),
+        ready: false,
+        sellable: false,
+      }).found === asked.length;
+    return {
+      id: entry.id,
+      ...best,
+      score: best.score + (!entry.choices.length && entry.sellable ? 1 : 0),
+      order,
+      conflicting,
+    };
   });
   const full = scored.filter((s) => s.found === asked.length);
   const kept = full.length > 0 ? full : scored.filter((s) => s.found > 0);
   kept.sort((a, b) => b.found - a.found || b.score - a.score || a.order - b.order);
+  const conflictedIds = scored.filter((s) => s.conflicting).map((s) => s.id);
   return full.length > 0
     ? { ids: kept.map((s) => s.id), match: "all" }
-    : { ids: kept.slice(0, CLOSEST_LIMIT).map((s) => s.id), match: "closest" };
+    : {
+        ids: kept.slice(0, CLOSEST_LIMIT).map((s) => s.id),
+        match: "closest",
+        ...(conflictedIds.length ? { conflictedIds } : {}),
+      };
 }

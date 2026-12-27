@@ -4,6 +4,7 @@ import { useStorefront } from "@/lib/storefront-context";
 import { ProductCard } from "@/components/storefront/product-card";
 import { storefrontQueries } from "@/lib/data/storefront";
 import { Clock } from "lucide-react";
+import { RECENT_PHOTO_SIZES } from "@/lib/storefront-image-sizes";
 
 const STORAGE_PREFIX = "boutq_rv_";
 const MAX_RECENT_ITEMS = 12;
@@ -81,7 +82,7 @@ export function RecentlyViewed({ excludeProductId, className = "" }: RecentlyVie
       <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:scroll-px-0 sm:px-0 [scrollbar-width:thin]">
         {products.map((p) => (
           <div key={p.id} className="w-[180px] sm:w-[220px] md:w-[240px] shrink-0 snap-start">
-            <ProductCard product={p} />
+            <ProductCard product={p} photoSizes={RECENT_PHOTO_SIZES} />
           </div>
         ))}
       </div>

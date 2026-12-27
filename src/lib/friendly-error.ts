@@ -12,6 +12,7 @@
  * the raw text with `errorText` and names them first; this is the net under every other screen.
  */
 import { pageLanguage } from "@/lib/page-language";
+import { captureBrowserError } from "@/lib/browser-error-client";
 
 type Lang = "ar" | "en";
 type Words = { ar: string; en: string };
@@ -23,6 +24,10 @@ const GENERIC: Words = {
 
 /** The common refusals, by the code a migration raises. Feature screens name their own. */
 const CODES: Record<string, Words> = {
+  OFFLINE_WRITE: {
+    ar: "لا يوجد اتصال بالإنترنت. أعد الاتصال ثم حاول مرة أخرى.",
+    en: "You are offline. Reconnect and try again.",
+  },
   NOT_AUTHORIZED: {
     ar: "ليست لديك صلاحية لهذا. اطلب ذلك من صاحب المتجر.",
     en: "You do not have permission for this. Ask the store owner.",
@@ -306,12 +311,7 @@ function inLanguage(text: string, lang: Lang): boolean {
 
 /** An error hidden behind kinder words is still reported, so nothing is lost to support. */
 function reportHidden(err: unknown) {
-  if (typeof window === "undefined") return;
-  window.__appEvents?.captureException?.(
-    err,
-    { source: "friendly_error", route: window.location.pathname },
-    { mechanism: "manual", handled: true, severity: "warning" },
-  );
+  captureBrowserError(err, "handled");
 }
 
 /**

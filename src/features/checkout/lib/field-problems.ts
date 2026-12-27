@@ -16,6 +16,8 @@ const ELEMENTS: Partial<Record<CheckoutField, string[]>> = {
   branch: ["checkout-pickup"],
   digital_contact: ["digital-delivery-contact"],
   delivery_time: ["checkout-delivery-time"],
+  method: ["payment-methods-section"],
+  receipt: ["checkout-receipt"],
 };
 
 function elementOf(field: CheckoutField): HTMLElement | null {

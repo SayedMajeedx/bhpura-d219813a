@@ -11,6 +11,8 @@ import { captureInstallPrompt } from "@/lib/install-prompt";
 import { appBadgeFor, showAppBadge } from "@/lib/app-badge";
 import { useNewArrivals } from "@/lib/new-arrivals";
 import { useI18n } from "@/lib/i18n";
+import { watchDeviceHealth } from "@/lib/watch-device-health";
+import { watchAppRelease } from "@/lib/app-release";
 
 /**
  * The admin as an installed app, on this device (the PWA review of 2026-11-05): its worker is
@@ -34,9 +36,42 @@ export function AdminAppDevice() {
   useEffect(() => showAppBadge(appBadgeFor(arrivals, onOrders)), [arrivals, onOrders]);
 
   useEffect(() => {
+    if (!import.meta.env.PROD) return;
+    return watchAppRelease(() => {
+      const isAr = langRef.current === "ar";
+      toast.info(isAr ? "يتوفر تحديث جديد لبوتيك" : "A new Boutq update is available", {
+        id: "admin-app-update",
+        duration: Infinity,
+        description: isAr ? "احفظ عملك ثم حدّث الصفحة." : "Save your work, then refresh.",
+        action: {
+          label: isAr ? "تحديث" : "Refresh",
+          onClick: () => window.location.reload(),
+        },
+      });
+    });
+  }, []);
+
+  useEffect(() => {
     captureInstallPrompt();
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    let disposed = false;
     const askForTap = (result: AlertSyncResult) => {
+      if (disposed) return;
+      if (result.kind === "permission-blocked") {
+        toast.warning(
+          langRef.current === "ar"
+            ? "الإشعارات غير مسموح بها على هذا الجهاز"
+            : "Notifications are not allowed on this device",
+          {
+            id: "alerts-permission",
+            description:
+              langRef.current === "ar"
+                ? "تحقق من إعدادات الإشعارات في جهازك."
+                : "Check your device notification settings.",
+          },
+        );
+        return;
+      }
       if (result.kind !== "needs-tap") return;
       const isAr = langRef.current === "ar";
       toast.warning(isAr ? "توقفت تنبيهات الطلبات على هذا الجهاز" : "Order alerts stopped here", {
@@ -62,16 +97,21 @@ export function AdminAppDevice() {
         },
       });
     };
-    void ensureAdminWorker()
-      .then(() => syncAlertDevice())
-      .then(askForTap);
+    const health = watchDeviceHealth(async () => {
+      await ensureAdminWorker();
+      if (!disposed) askForTap(await syncAlertDevice());
+    });
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === "boutq:push-subscription-changed") {
-        void syncAlertDevice().then(askForTap);
+        health.wake();
       }
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
-    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+    return () => {
+      disposed = true;
+      health.stop();
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+    };
   }, []);
   return null;
 }

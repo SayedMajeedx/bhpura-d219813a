@@ -8,10 +8,7 @@ import {
   slideAt,
 } from "@/lib/card-photos";
 import { useSeenAndIdle } from "@/components/storefront/use-seen-idle";
-
-/** The width a card's photo is drawn at, for the browser's choice of file. */
-const CARD_SIZES =
-  "(min-width: 1280px) 20vw, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw";
+import { gridPhotoSizes } from "@/lib/storefront-image-sizes";
 
 const decodeThen = (img: HTMLImageElement, then: () => void) => {
   void (img.decode ? img.decode().then(then, then) : then());
@@ -32,6 +29,7 @@ export function CardPhotos({
   canHover,
   alt,
   swipeable,
+  sizes = gridPhotoSizes("2"),
 }: {
   photos: string[];
   /** The laptop's photo on a rest; null when the store turned it off or there is none. */
@@ -41,6 +39,7 @@ export function CardPhotos({
   alt: string;
   /** False for a sold-out piece, whose photo sits under its notice. */
   swipeable: boolean;
+  sizes?: string;
 }) {
   const swipe = swipeable && canHover === false && photos.length > 1;
   const trackRef = useRef<HTMLDivElement>(null);
@@ -132,7 +131,7 @@ export function CardPhotos({
               <ResponsiveImage
                 src={url}
                 preset="card"
-                sizes={CARD_SIZES}
+                sizes={sizes}
                 alt={alt}
                 data-photo-url={url}
                 data-current-photo={swipe ? shown === 0 : !hoverShown}
@@ -146,7 +145,7 @@ export function CardPhotos({
                 <ResponsiveImage
                   src={url}
                   preset="card"
-                  sizes={CARD_SIZES}
+                  sizes={sizes}
                   alt=""
                   aria-hidden="true"
                   data-photo-url={url}
@@ -175,7 +174,7 @@ export function CardPhotos({
         <ResponsiveImage
           src={hoverPhoto}
           preset="card"
-          sizes={CARD_SIZES}
+          sizes={sizes}
           alt=""
           aria-hidden="true"
           data-photo-url={hoverPhoto}

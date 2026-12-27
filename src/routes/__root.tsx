@@ -10,9 +10,12 @@ import {
 } from "@tanstack/react-router";
 import { ADMIN_THEME_COLOR } from "@/lib/theme-color";
 import { useEffect, type ReactNode } from "react";
+import { toast } from "sonner";
+import { browserOnline } from "@/lib/browser-connectivity";
 
 import appCss from "../styles.css?url";
 import { reportAppError } from "../lib/error-reporting";
+import { installBrowserErrorReporting } from "@/lib/browser-error-client";
 import { Toaster } from "@/components/ui/sonner";
 import { TruncationReveal } from "@/components/ui/truncation-reveal";
 import { ConfirmDialogHost } from "@/components/ui/confirm-dialog";
@@ -49,7 +52,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   useEffect(() => {
     // A page left open across a release asks for the old build's files: load the new one instead.
     if (isStaleBuildError(error) && reloadForNewBuild()) return;
-    reportAppError(error, { boundary: "tanstack_root_error_component" });
+    reportAppError(error);
   }, [error]);
 
   return (
@@ -164,6 +167,32 @@ function RootComponent() {
     installNumericInputBehavior();
   }, []);
   useEffect(() => installStaleBuildReload(), []);
+  useEffect(() => installBrowserErrorReporting(), []);
+  useEffect(() => {
+    const id = "browser-offline";
+    const update = () => {
+      if (browserOnline()) {
+        toast.dismiss(id);
+        return;
+      }
+      toast.warning(pageLang === "ar" ? "لا يوجد اتصال بالإنترنت" : "You are offline", {
+        id,
+        duration: Infinity,
+        description:
+          pageLang === "ar"
+            ? "أعد الاتصال قبل حفظ التغييرات أو إكمال الطلب."
+            : "Reconnect before saving changes or placing an order.",
+      });
+    };
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+      toast.dismiss(id);
+    };
+  }, [pageLang]);
   useEffect(() => {
     const handleNativePush = async (event: Event) => {
       const detail = (event as CustomEvent).detail;

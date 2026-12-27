@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
+import { EXPECTED_SCHEDULED_SERVICES } from "../src/lib/system-health";
 
 // These tests must never reach a real database: any network call fails loudly.
 vi.stubGlobal("fetch", () => {
@@ -220,18 +221,30 @@ describe("the health log", () => {
     respond = (request) =>
       request.filters.some(([kind]) => kind === "neq")
         ? { data: [incident], error: null }
-        : { data: [{ id: "e1", service: "order_email_retry", status: "healthy" }], error: null };
+        : {
+            data: request.filters.some(
+              ([kind, field, value]) =>
+                kind === "eq" && field === "service" && value === "order_email_retry",
+            )
+              ? [{ id: "e1", service: "order_email_retry", status: "healthy" }]
+              : [],
+            error: null,
+          };
 
     const health = await superAdmin.fetchSystemHealth();
 
     expect(health.incidents).toEqual([incident]);
     expect(health.events).toHaveLength(1);
     expect(health.readyOk).toBe(true);
-    const [latest, incidents] = requests.filter((r) => r.table === "system_health_events");
-    expect(latest.filters).toEqual([
-      ["order", "created_at", { ascending: false }],
-      ["limit", 1000],
-    ]);
+    const healthRequests = requests.filter((r) => r.table === "system_health_events");
+    const latest = healthRequests.filter((r) => r.filters.some(([kind]) => kind === "eq"));
+    const incidents = healthRequests.find((r) => r.filters.some(([kind]) => kind === "neq"))!;
+    expect(latest.map((r) => r.filters[0][2])).toEqual(EXPECTED_SCHEDULED_SERVICES);
+    for (const r of latest)
+      expect(r.filters.slice(1)).toEqual([
+        ["order", "created_at", { ascending: false }],
+        ["limit", 1],
+      ]);
     expect(incidents.filters[0]).toEqual(["neq", "status", "healthy"]);
     expect(incidents.filters[1][0]).toBe("gte");
     // A day back, to the minute.

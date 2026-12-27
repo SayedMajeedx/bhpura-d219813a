@@ -60,6 +60,9 @@ jobs:
       - name: Check the client bundle
         run: npm run check:client-bundle
 
+      - name: Check storefront static bundle budgets
+        run: node scripts/storefront-bundle-budget.mjs --check
+
   playwright-smoke:
     name: Playwright Browser Smoke Tests
     runs-on: ubuntu-latest

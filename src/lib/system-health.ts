@@ -1,7 +1,7 @@
 /**
  * What the health log keeps, and how the health page reads it.
  *
- * The scheduler runs four tasks every minute. Writing every run made the log 5,760 rows a day
+ * When the scheduler ran four tasks every minute, writing every run made the log 5,760 rows a day
  * that all say "nothing to do", and the page, which reads the latest rows, saw two hours of
  * them and nothing else. A quiet run is now written once every HEARTBEAT_MINUTES; a run that
  * did something, or went wrong, is always written.
@@ -19,13 +19,23 @@ export const DAILY_SERVICES: ReadonlySet<string> = new Set([
   "exchange_rates_refresh",
 ]);
 
+export const EXPECTED_SCHEDULED_SERVICES = [
+  "tap_payment_reconciliation",
+  "order_email_retry",
+  "gift_card_notices",
+  "whatsapp_retry",
+  "abandoned_cart_processing",
+  ...DAILY_SERVICES,
+] as const;
+export const HEALTH_INCIDENT_LIMIT = 200;
+
 /** The worker's two schedules, as `wrangler.json` lists them. */
 export const EVERY_MINUTE_CRON = "* * * * *";
 export const DAILY_CRON = "17 2 * * *";
 
 /**
  * Which tasks a scheduled run does. Each schedule starts its own run, so at 02:17 UTC there are
- * two: the daily one does the daily tasks only, or the four that run every minute would run
+ * two: the daily one does the daily tasks only, or the tasks that run every minute would run
  * twice at once that minute (they did). Any other schedule does the every-minute tasks.
  */
 export function scheduledWork(cron: string): "daily" | "every-minute" {
@@ -78,4 +88,14 @@ export function latestPerService<T extends Recorded>(events: T[]): T[] {
 export function isSilent(event: Recorded, now: number): boolean {
   const allowedMinutes = DAILY_SERVICES.has(event.service) ? 26 * 60 : HEARTBEAT_MINUTES * 3;
   return now - new Date(event.created_at).getTime() > allowedMinutes * 60_000;
+}
+
+/** A never-recorded task is missing, not healthy or absent from the denominator. */
+export function scheduledServiceHealth<T extends Recorded>(events: T[], now: number) {
+  const latest = new Map(latestPerService(events).map((event) => [event.service, event]));
+  return EXPECTED_SCHEDULED_SERVICES.map((service) => {
+    const event = latest.get(service) ?? null;
+    const state = !event ? "missing" : isSilent(event, now) ? "silent" : event.status;
+    return { service, event, state };
+  });
 }

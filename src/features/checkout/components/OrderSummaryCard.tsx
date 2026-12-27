@@ -1,7 +1,7 @@
 import type { CartBooking } from "@/lib/bookings/cart";
 import { dayTitle, formatClockRange } from "@/lib/bookings/format";
 import { minutesOf, timeOf } from "@/lib/bookings/rules";
-import { Link } from "@tanstack/react-router";
+import { OrderTermsNote } from "./OrderTermsNote";
 import { formatPrice, pickName } from "@/lib/storefront-context";
 import * as Member from "@/features/checkout/components/MemberDiscount";
 import { postName } from "@/lib/product-name";
@@ -33,6 +33,8 @@ import { arNoun } from "@/lib/arabic-count";
 import { ApproxPrice } from "@/components/storefront/CurrencySwitcher";
 import { ReturnsLine } from "@/components/storefront/ReturnsLine";
 import { placeOrderHint } from "@/features/checkout/lib/checkout-validation";
+import { useBrowserOnline } from "@/lib/browser-connectivity";
+import { CheckoutReviewHint } from "./CheckoutReviewHint";
 import { appliedOfferName, type OffersOutcome } from "@/lib/offers";
 
 export type SummaryTax = { amount: number; added: boolean; rate: number };
@@ -92,6 +94,7 @@ export function OrderSummaryCard({
   giftCardBox = null,
   giftCardLines = null,
   receiptRequired = true,
+  review,
 }: {
   acceptedTerms: boolean;
   appliedPromo: ReturnType<typeof usePromoCode>["appliedPromo"];
@@ -160,9 +163,11 @@ export function OrderSummaryCard({
   giftCardLines?: ReactNode;
   /** False when a gift card pays all a transfer would have asked for. */
   receiptRequired?: boolean;
+  review?: () => boolean;
 }) {
   // A refused code shakes its field (transitions.dev's error state shake).
   const [promoRow, shakePromo] = useShake<HTMLDivElement>();
+  const online = useBrowserOnline();
   const orderHint = placeOrderHint({ acceptedTerms, method, benefitReceipt, receiptRequired, t });
   useEffect(() => {
     if (promoRefusals > 0) shakePromo();
@@ -526,25 +531,7 @@ export function OrderSummaryCard({
         appointment={Boolean(appointment)}
       />
       {!appointment && <ReturnsLine />}
-      {/* Placing the order is agreeing to the terms: said, not ticked. */}
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {t("بتأكيد طلبك فإنك توافق على", "By placing your order you agree to the")}{" "}
-        {termsPage ? (
-          <Link
-            to="/$slug/$category"
-            params={{ slug: brand.slug, category: termsPage }}
-            className="font-semibold text-foreground underline underline-offset-2"
-          >
-            {t("الشروط والأحكام", "terms and conditions")}
-          </Link>
-        ) : (
-          t("شروط المتجر وأحكامه", "store's terms and conditions")
-        )}{" "}
-        {t(
-          "وسياسة الخصوصية المعروضة ضمن خيارات الخصوصية.",
-          "and the privacy policy in Privacy Preferences.",
-        )}
-      </p>
+      <OrderTermsNote slug={brand.slug} termsPage={termsPage} t={t} />
 
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border-strong bg-muted/20 p-3">
         <Checkbox
@@ -572,14 +559,20 @@ export function OrderSummaryCard({
           {intakeNote}
         </p>
       )}
-      {orderHint && !closedToOrders && (
-        <p role="status" className="text-xs font-medium text-muted-foreground">
-          {orderHint}
-        </p>
+      {!closedToOrders && (
+        <CheckoutReviewHint
+          hint={orderHint}
+          offline={!online}
+          review={!submitting ? review : undefined}
+          noPayment={!availableMethods.length}
+          noFulfillment={!fulfillmentOptions.length}
+          t={t}
+        />
       )}
       <Button
         className="w-full h-12 bg-primary text-primary-foreground rounded-lg"
         disabled={
+          !online ||
           submitting ||
           closedToOrders ||
           availableMethods.length === 0 ||

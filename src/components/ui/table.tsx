@@ -1,13 +1,45 @@
 import * as React from "react";
 
+import { pageLanguage } from "@/lib/page-language";
 import { cn } from "@/lib/utils";
 
 const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
-  ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-x-auto">
-      <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
-    </div>
-  ),
+  ({ className, ...props }, ref) => {
+    const wrapper = React.useRef<HTMLDivElement>(null);
+    const [overflow, setOverflow] = React.useState(false);
+    React.useEffect(() => {
+      const node = wrapper.current;
+      if (!node) return;
+      const measure = () => setOverflow(node.scrollWidth > node.clientWidth + 1);
+      measure();
+      const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+      observer?.observe(node);
+      const table = node.querySelector("table");
+      if (table) observer?.observe(table);
+      window.addEventListener("resize", measure);
+      return () => {
+        observer?.disconnect();
+        window.removeEventListener("resize", measure);
+      };
+    }, []);
+    const label =
+      props["aria-label"] ??
+      (pageLanguage() === "ar" ? "جدول قابل للتمرير أفقيًا" : "Horizontally scrollable table");
+    return (
+      <div
+        ref={wrapper}
+        role={overflow ? "region" : undefined}
+        aria-label={overflow ? label : undefined}
+        tabIndex={overflow ? 0 : undefined}
+        className={cn(
+          "relative w-full overflow-x-auto",
+          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        )}
+      >
+        <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
+      </div>
+    );
+  },
 );
 Table.displayName = "Table";
 
@@ -58,6 +90,7 @@ const TableHead = React.forwardRef<
   React.ThHTMLAttributes<HTMLTableCellElement>
 >(({ className, ...props }, ref) => (
   <th
+    scope="col"
     ref={ref}
     className={cn(
       "h-10 px-2 text-start align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pe-0 [&>[role=checkbox]]:translate-y-[2px]",

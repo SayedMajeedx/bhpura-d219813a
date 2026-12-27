@@ -7,10 +7,10 @@ interface DashboardCommandHeaderProps {
   lang: "ar" | "en";
   slug: string;
   brandName: string;
-  salesTransactionCount: number;
+  salesTransactionCount: number | null;
   periodLabel: string;
   isCatalog?: boolean;
-  inquiryCount?: number;
+  inquiryCount?: number | null;
   /** The store sells through incubators (consignment shops); only then are they in its sales. */
   hasIncubators?: boolean;
   /** A services store: its sales are bookings, not parcels. */
@@ -43,10 +43,12 @@ export function DashboardCommandHeader({
       actions={actions}
       badges={
         isCatalog ? (
-          <span className="inline-flex items-center rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-xs font-bold text-success">
-            {inquiryCount} {isAr ? "استفسار واتساب" : "inquiries"}
-          </span>
-        ) : (
+          inquiryCount === null ? undefined : (
+            <span className="inline-flex items-center rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-xs font-bold text-success">
+              {inquiryCount} {isAr ? "استفسار واتساب" : "inquiries"}
+            </span>
+          )
+        ) : salesTransactionCount === null ? undefined : (
           <AdminPageCount>
             {/* "0 عملية بيع" read badly: none is said in words. */}
             {salesTransactionCount === 0

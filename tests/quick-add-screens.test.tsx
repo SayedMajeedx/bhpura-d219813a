@@ -233,6 +233,14 @@ describe("the last pieces and a service", () => {
 });
 
 describe("quick add on a phone", () => {
+  it("opens a deferred quick view from the card on its first click", async () => {
+    store.lang = "en";
+    withQueries(<ProductCardV2 product={abaya([variant("v54", "54", 1)])} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Quick view" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Abaya");
+  });
+
   it("the card's bag button opens the sheet, which adds the exact piece chosen", async () => {
     const variants = [
       variant("v55b", "55", 1, "Black"),

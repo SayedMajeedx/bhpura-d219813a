@@ -11,6 +11,11 @@ import { Search, X, Sparkles, Clock, ShoppingBag } from "lucide-react";
 import { useLiveOffers } from "@/hooks/use-live-offers";
 import { offeredCardPrice } from "@/lib/offer-price";
 import { countOf } from "@/lib/arabic-count";
+import {
+  canInstantSearch,
+  MAX_STOREFRONT_SEARCH_LENGTH,
+  normalizeStorefrontQuery,
+} from "@/lib/storefront-search-query";
 
 /** How many products the overlay lists while typing. */
 const OVERLAY_RESULT_LIMIT = 10;
@@ -91,7 +96,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   // Debounce query
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebounced(query.trim());
+      setDebounced(normalizeStorefrontQuery(query));
     }, 200);
     return () => clearTimeout(timer);
   }, [query]);
@@ -138,17 +143,28 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   );
 
   // Live product search
-  const { data: found, isFetching } = useQuery({
+  const typed = normalizeStorefrontQuery(query);
+  const searchable = canInstantSearch(typed);
+  const settled = typed === debounced;
+  const {
+    data: found,
+    isFetching,
+    isError,
+    isPaused,
+    refetch,
+  } = useQuery({
     ...storefrontQueries.quickSearch(brand, debounced, OVERLAY_RESULT_LIMIT),
-    enabled: isOpen && debounced.length >= 2,
+    enabled: isOpen && searchable && settled,
   });
-  const results = found?.products ?? [];
+  const unavailable = isError || isPaused;
+  const results = settled && !unavailable ? (found?.products ?? []) : [];
+  const pending = searchable && (!settled || isFetching);
   // The catalogue the search reads is asked for as the search opens, so the first word is quick.
   useQuery({ ...storefrontQueries.searchCatalogue(brand), enabled: isOpen });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const q = query.trim();
+    const q = normalizeStorefrontQuery(query);
     if (!q) return;
     saveRecentSearch(q);
     onClose();
@@ -160,13 +176,14 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   };
 
   const handleSelectRecent = (term: string) => {
-    setQuery(term);
-    saveRecentSearch(term);
+    const q = normalizeStorefrontQuery(term);
+    setQuery(q);
+    saveRecentSearch(q);
     onClose();
     navigate({
       to: "/$slug/search",
       params: { slug: brand.slug },
-      search: { q: term },
+      search: { q },
     });
   };
 
@@ -205,6 +222,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
               // The browser's own clear (x) for a search field is hidden: the field has its own.
               className={`h-11 w-full appearance-none rounded-full border border-border bg-muted/50 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none ps-9 ${query ? "pe-11" : "pe-4"} text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent`}
               autoComplete="off"
+              maxLength={MAX_STOREFRONT_SEARCH_LENGTH}
               autoCorrect="off"
               spellCheck={false}
             />
@@ -239,7 +257,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
       {/* 2. Content Area */}
       <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 max-w-3xl mx-auto w-full space-y-6">
         {/* Case A: Query too short -> Show Recent Searches & Discover Categories */}
-        {debounced.length < 2 && (
+        {!searchable && (
           <div className="space-y-6">
             {/* Recent Searches */}
             {recentSearches.length > 0 && (
@@ -306,7 +324,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
         )}
 
         {/* Case B: Loading State */}
-        {debounced.length >= 2 && isFetching && (
+        {pending && (
           <div className="space-y-3 py-2">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="flex items-center gap-3 animate-pulse p-2 rounded-xl">
@@ -321,7 +339,24 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
         )}
 
         {/* Case C: No results */}
-        {debounced.length >= 2 && !isFetching && results.length === 0 && (
+        {searchable && !pending && unavailable && (
+          <div role="alert" className="space-y-3 py-12 text-center">
+            <p className="text-sm font-medium">
+              {isPaused
+                ? t("أعد الاتصال بالإنترنت للبحث.", "Reconnect to search.")
+                : t("تعذر تحميل نتائج البحث", "Could not load search results")}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isPaused}
+              onClick={() => void refetch()}
+            >
+              {t("إعادة المحاولة", "Try again")}
+            </Button>
+          </div>
+        )}
+        {searchable && !pending && !unavailable && results.length === 0 && (
           <div className="py-16 text-center space-y-2">
             <div className="mx-auto w-12 h-12 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
               <ShoppingBag className="h-6 w-6" />
@@ -329,6 +364,27 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
             <p className="text-base font-semibold text-foreground">
               {t("لا توجد نتائج مطابقة", "No products found")}
             </p>
+            <div className="flex flex-wrap justify-center gap-2 pt-3">
+              {topCategories.map((cat) => (
+                <Link
+                  key={cat.id}
+                  to="/$slug/$category"
+                  params={{ slug: brand.slug, category: cat.slug }}
+                  onClick={onClose}
+                  className="rounded-full border border-border px-3 py-2 text-sm"
+                >
+                  {isAr ? cat.name_ar || cat.name_en : cat.name_en || cat.name_ar}
+                </Link>
+              ))}
+              <Link
+                to="/$slug"
+                params={{ slug: brand.slug }}
+                onClick={onClose}
+                className="rounded-full border border-border px-3 py-2 text-sm"
+              >
+                {t("تصفح المتجر", "Browse store")}
+              </Link>
+            </div>
             <p className="text-xs text-muted-foreground">
               {t(
                 "جرب البحث بكلمات أخرى أو تصفح الأقسام الرئيسية.",
@@ -339,7 +395,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
         )}
 
         {/* Case D: Live Results */}
-        {debounced.length >= 2 && !isFetching && results.length > 0 && (
+        {searchable && !pending && !unavailable && results.length > 0 && (
           // The results take the placeholders' place with their blur (skeleton reveal).
           <div className="t-skel-reveal space-y-2">
             <p className="text-xs font-semibold text-muted-foreground px-1">

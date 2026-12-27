@@ -16,6 +16,9 @@ import { serveMediaWithEdgeCache } from "./lib/media-edge-cache";
 import { serveStorePageWithEdgeCache, storePageCacheKey } from "./lib/storefront-page-cache";
 import { storeHostRedirectResponse } from "./lib/seo/host-redirect";
 import { wholeDocument } from "./lib/whole-document";
+import { RELEASE_PATH, releaseResponse } from "./lib/app-release";
+import { BROWSER_ERROR_PATH } from "./lib/browser-error-report";
+import { ingestBrowserError } from "./lib/browser-error-ingest.server";
 import { isHeartbeatMinute, scheduledWork } from "./lib/system-health";
 
 const SECURITY_HEADERS = {
@@ -207,6 +210,14 @@ export default {
       g.__CLOUDFLARE_ENV__ = env;
 
       const url = new URL(request.url);
+      if (url.pathname === BROWSER_ERROR_PATH) {
+        // Anonymous diagnostic callers cannot supply their own log correlation identifier.
+        const reportId = createCorrelationId();
+        return withSecurityHeaders(await ingestBrowserError(request, reportId), reportId);
+      }
+      if (url.pathname === RELEASE_PATH) {
+        return withSecurityHeaders(releaseResponse(request.method), correlationId);
+      }
       if (url.pathname === "/api/health/live") {
         return withSecurityHeaders(
           Response.json(

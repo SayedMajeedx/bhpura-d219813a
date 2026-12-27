@@ -9,8 +9,9 @@
 
 // The one page kept on the device: what the installed app shows when it opens with no connection.
 // Pages, data and files are never cached, so the app is always the latest version.
-const OFFLINE_CACHE = "boutq-admin-offline-v2";
+const OFFLINE_CACHE = "boutq-admin-offline-v3";
 const OFFLINE_PAGE = "/admin-app/offline.html";
+const isAdminPath = (path) => path === "/admin" || path.startsWith("/admin/");
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -18,13 +19,24 @@ self.addEventListener("install", (event) => {
       try {
         // Kept as a plain page: Cloudflare redirects .html addresses, and a browser refuses to
         // open a redirected answer from a worker, so the page itself was a failure.
-        const fetched = await fetch(new Request(OFFLINE_PAGE, { cache: "reload" }));
-        if (fetched.ok) {
+        const fetched = await fetch(
+          new Request(OFFLINE_PAGE, { cache: "reload", credentials: "omit" }),
+        );
+        if (
+          fetched.ok &&
+          fetched.headers.get("content-type")?.includes("text/html") &&
+          [OFFLINE_PAGE, "/admin-app/offline"].some(
+            (path) => fetched.url === self.location.origin + path,
+          )
+        ) {
+          const html = await fetched.text();
+          if (!html.includes('name="boutq-offline-shell"'))
+            throw new Error("OFFLINE_SHELL_INVALID");
           const cache = await caches.open(OFFLINE_CACHE);
           await cache.put(
             OFFLINE_PAGE,
-            new Response(await fetched.text(), {
-              status: 200,
+            new Response(html, {
+              status: 503,
               headers: { "Content-Type": "text/html; charset=utf-8" },
             }),
           );
@@ -40,11 +52,11 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const names = await caches.keys();
+      const names = await caches.keys().catch(() => []);
       await Promise.all(
         names
           .filter((name) => name.startsWith("boutq-admin-offline-") && name !== OFFLINE_CACHE)
-          .map((name) => caches.delete(name)),
+          .map((name) => caches.delete(name).catch(() => false)),
       );
       // The page's own request starts at once, while the worker wakes: no wait added online.
       if (self.registration.navigationPreload) {
@@ -69,7 +81,8 @@ const NO_PAGE_KEPT =
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.mode !== "navigate" || request.method !== "GET") return;
-  if (!new URL(request.url).pathname.startsWith("/admin")) return;
+  const target = new URL(request.url);
+  if (target.origin !== self.location.origin || !isAdminPath(target.pathname)) return;
   event.respondWith(
     (async () => {
       const preloaded = await Promise.resolve(event.preloadResponse).catch(() => undefined);
@@ -77,7 +90,9 @@ self.addEventListener("fetch", (event) => {
       try {
         return await fetch(request);
       } catch {
-        const offline = await caches.match(OFFLINE_PAGE);
+        const offline = await caches
+          .match(OFFLINE_PAGE, { cacheName: OFFLINE_CACHE })
+          .catch(() => undefined);
         return (
           offline ||
           new Response(NO_PAGE_KEPT, {
@@ -143,14 +158,23 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = new URL(event.notification.data?.url || "/admin", self.location.origin);
   // An admin page of this same site only: a message never sends anyone elsewhere.
-  const path = target.pathname.startsWith("/admin") ? target.pathname + target.search : "/admin";
-  const url = self.location.origin + path;
+  let url = self.location.origin + "/admin";
+  try {
+    const target = new URL(event.notification.data?.url || "/admin", self.location.origin);
+    if (target.origin === self.location.origin && isAdminPath(target.pathname)) url = target.href;
+  } catch {
+    // Malformed notification data: open the admin home.
+  }
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const open = windows.find((w) => new URL(w.url).pathname.startsWith("/admin"));
+      const open = windows.find(
+        (w) =>
+          w.url &&
+          isAdminPath(new URL(w.url).pathname) &&
+          new URL(w.url).origin === self.location.origin,
+      );
       if (open) {
         try {
           await open.focus();

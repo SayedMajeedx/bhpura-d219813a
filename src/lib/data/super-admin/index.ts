@@ -1,6 +1,8 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { publicSupabase, supabase } from "@/integrations/supabase/client";
 import type { TablesUpdate } from "@/integrations/supabase/types";
+import { EXPECTED_SCHEDULED_SERVICES, HEALTH_INCIDENT_LIMIT } from "@/lib/system-health";
+import { probePlatformReadiness } from "@/lib/readiness-probe";
 
 /**
  * The super admin's platform screens: tenants (plans, pending subscriptions,
@@ -197,39 +199,38 @@ const HEALTH_EVENT_COLUMNS =
   "id,service,status,correlation_id,duration_ms,metrics,error_code,created_at";
 
 /**
- * The health log and the app's own readiness probe. `events` are the latest records (enough to
- * hold each service's newest, a daily task's included); `incidents` are every run of the last
- * 24 hours that was not healthy, asked for by themselves so quiet records cannot crowd them out.
+ * The health log and the app's own readiness probe. `events` holds the latest record per expected
+ * service; `incidents` holds up to 200 non-healthy runs in the last 24 hours, separately queried
+ * so quiet records cannot crowd them out.
  */
 export async function fetchSystemHealth() {
   const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
-  const [{ data, error }, incidentsReply, readyResponse] = await Promise.all([
-    supabase
-      .from("system_health_events")
-      .select(HEALTH_EVENT_COLUMNS)
-      .order("created_at", { ascending: false })
-      .limit(1000),
+  const [latestReplies, incidentsReply, probe] = await Promise.all([
+    Promise.all(
+      EXPECTED_SCHEDULED_SERVICES.map((service) =>
+        supabase
+          .from("system_health_events")
+          .select(HEALTH_EVENT_COLUMNS)
+          .eq("service", service)
+          .order("created_at", { ascending: false })
+          .limit(1),
+      ),
+    ),
     supabase
       .from("system_health_events")
       .select(HEALTH_EVENT_COLUMNS)
       .neq("status", "healthy")
       .gte("created_at", dayAgo)
       .order("created_at", { ascending: false })
-      .limit(200),
-    fetch("/api/health/ready", { cache: "no-store" }),
+      .limit(HEALTH_INCIDENT_LIMIT),
+    probePlatformReadiness(),
   ]);
-  if (error) throw error;
+  for (const reply of latestReplies) if (reply.error) throw reply.error;
   if (incidentsReply.error) throw incidentsReply.error;
-  const readiness = (await readyResponse.json()) as {
-    status: string;
-    database: string;
-    latencyMs: number;
-  };
   return {
-    events: data ?? [],
+    events: latestReplies.flatMap((reply) => reply.data ?? []),
     incidents: incidentsReply.data ?? [],
-    readiness,
-    readyOk: readyResponse.ok,
+    ...probe,
   };
 }
 

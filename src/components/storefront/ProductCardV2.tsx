@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { lazy, Suspense, useState } from "react";
 import { CardFactLine } from "@/components/storefront/CardFactLine";
 import { ProductPhotoPlaceholder } from "@/components/storefront/ProductPhotoPlaceholder";
 import { productCover } from "@/lib/product-photo";
@@ -18,8 +18,6 @@ import { isCatalogMode, shouldShowPrices } from "@/lib/storefront-mode";
 import { trackProductEngagement } from "@/lib/storefront-tracking";
 import { Eye, ShoppingBag } from "lucide-react";
 import { LikeHeart } from "@/components/motion/LikeHeart";
-import { QuickViewModal } from "@/components/storefront/QuickViewModal";
-import { QuickAddSheet } from "@/components/storefront/quick-add/QuickAddSheet";
 import {
   PageIcon,
   pageWords,
@@ -38,12 +36,23 @@ import { offeredCardPrice } from "@/lib/offer-price";
 import { SALE_BADGE_CLASS } from "@/lib/storefront-badges";
 import { postName } from "@/lib/product-name";
 
+const loadQuickView = () => import("@/components/storefront/QuickViewModal");
+const QuickViewModal = lazy(() =>
+  loadQuickView().then((module) => ({ default: module.QuickViewModal })),
+);
+const QuickAddSheet = lazy(() =>
+  import("@/components/storefront/quick-add/QuickAddSheet").then((module) => ({
+    default: module.QuickAddSheet,
+  })),
+);
+
 export interface ProductCardV2Props {
   product: any;
   index?: number;
   badge?: "best" | "sale" | "trending";
   className?: string;
   onOpenQuickView?: () => void;
+  photoSizes?: string;
 }
 
 export function ProductCardV2({
@@ -52,6 +61,7 @@ export function ProductCardV2({
   badge,
   className,
   onOpenQuickView,
+  photoSizes,
 }: ProductCardV2Props) {
   const { brand, settings, currency, lang, t, wishlist, toggleWishlist } = useStorefront();
   const isAr = lang === "ar";
@@ -59,6 +69,7 @@ export function ProductCardV2({
 
   // Quick View state
   const [quickViewOpen, setQuickViewOpen] = useState(false);
+  const [quickViewVisited, setQuickViewVisited] = useState(false);
   // Quick view is an add-to-cart surface (price, quantity, cart CTA), so it is
   // suppressed on catalog / inquiry-only storefronts. The card still links to
   // the product page, which has the inquiry flow.
@@ -71,6 +82,7 @@ export function ProductCardV2({
     if (onOpenQuickView) {
       onOpenQuickView();
     } else {
+      setQuickViewVisited(true);
       setQuickViewOpen(true);
     }
   };
@@ -202,6 +214,12 @@ export function ProductCardV2({
           variant="ghost"
           size="icon-touch"
           onClick={handleTriggerQuickView}
+          onPointerEnter={() => {
+            if (!onOpenQuickView) void loadQuickView().catch(() => undefined);
+          }}
+          onFocus={() => {
+            if (!onOpenQuickView) void loadQuickView().catch(() => undefined);
+          }}
           aria-label={t("معاينة سريعة", "Quick view")}
           className="group/icon absolute end-11 top-1 z-20 hidden rounded-full bg-transparent shadow-none transition-opacity duration-(--motion-fast) hover:bg-transparent pointer-fine:opacity-0 pointer-fine:group-data-hover:opacity-100 pointer-fine:focus-visible:opacity-100 md:inline-flex"
         >
@@ -271,6 +289,7 @@ export function ProductCardV2({
               canHover={canHover}
               alt={displayName}
               swipeable={!isOos}
+              sizes={photoSizes}
             />
           ) : (
             <ProductPhotoPlaceholder />
@@ -400,16 +419,40 @@ export function ProductCardV2({
             </Button>
           </div>
         )}
-      {quickAddOpen && <QuickAddSheet product={product} onOpenChange={setQuickAddOpen} />}
+      {quickAddOpen && (
+        <Suspense
+          fallback={
+            <span
+              role="status"
+              className="absolute bottom-2 end-2 z-30 rounded-md bg-background px-2 py-1 text-xs shadow"
+            >
+              {t("جارٍ التحميل…", "Loading…")}
+            </span>
+          }
+        >
+          <QuickAddSheet product={product} onOpenChange={setQuickAddOpen} />
+        </Suspense>
+      )}
 
       {/* Quick View Modal */}
-      {showQuickView && (
-        <QuickViewModal
-          open={quickViewOpen}
-          onOpenChange={setQuickViewOpen}
-          product={product}
-          brandSlug={brand.slug}
-        />
+      {showQuickView && quickViewVisited && (
+        <Suspense
+          fallback={
+            <span
+              role="status"
+              className="absolute top-12 end-2 z-30 rounded-md bg-background px-2 py-1 text-xs shadow"
+            >
+              {t("جارٍ التحميل…", "Loading…")}
+            </span>
+          }
+        >
+          <QuickViewModal
+            open={quickViewOpen}
+            onOpenChange={setQuickViewOpen}
+            product={product}
+            brandSlug={brand.slug}
+          />
+        </Suspense>
       )}
     </div>
   );
