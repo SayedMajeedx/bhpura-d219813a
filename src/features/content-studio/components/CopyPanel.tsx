@@ -197,7 +197,7 @@ export function CopyPanel({ studio }: { studio: ContentStudio }) {
             <span>{copiedCaption ? (isAr ? "تم النسخ" : "Copied") : isAr ? "نسخ" : "Copy"}</span>
           </Button>
         </div>
-        {isAr ? (
+        {isAr && templateId !== "offer-carousel" ? (
           <div
             role="radiogroup"
             aria-label="تخاطبون مين في الكابشن"
@@ -219,7 +219,7 @@ export function CopyPanel({ studio }: { studio: ContentStudio }) {
           </div>
         ) : null}
         <pre
-          dir="rtl"
+          dir={isAr ? "rtl" : "ltr"}
           className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-muted-foreground bg-background/80 p-3 rounded-xl border border-border-subtle select-all"
         >
           {captionText}

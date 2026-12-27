@@ -109,7 +109,7 @@ describe("one event id for the pixel and the server", () => {
 
   it("sends the ad's click id kept from the landing page", async () => {
     window.history.replaceState(null, "", "/pura?fbclid=IwAR2abcDEF_123");
-    rememberAdClick();
+    rememberAdClick(BRAND);
     window.history.replaceState(null, "", "/pura/checkout");
     configure(true);
     await trackStorefrontEvent("begin_checkout", { currency: "BHD", value: 5 });

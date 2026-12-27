@@ -8,7 +8,12 @@ import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { uploadBenefitReceipt } from "@/lib/benefit-receipt";
-import { recordCheckoutProgress, trackStorefrontEvent } from "@/lib/storefront-analytics";
+import {
+  checkoutAttribution,
+  recordCheckoutProgress,
+  trackStorefrontEvent,
+} from "@/lib/storefront-analytics";
+import { linkCheckoutVisit } from "@/lib/campaign-attribution.functions";
 import { problemFromFailure } from "@/lib/checkout-progress";
 import { redeemLoyaltyForOrder } from "@/lib/loyalty-checkout.functions";
 import { redeemGiftCardAtCheckout } from "@/lib/gift-card-checkout.functions";
@@ -226,6 +231,37 @@ export function usePlaceOrder({
         );
         orderId = placed.orderId;
         confirmationToken = placed.confirmationToken;
+        // Attribution is optional and cannot block checkout or payment.
+        if (orderId && confirmationToken) {
+          const attributionOrderId = String(orderId);
+          const attributionToken = String(confirmationToken);
+          let deadline: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const link = async () => {
+              const sessionId = await checkoutAttribution(brand.slug);
+              if (sessionId)
+                await linkCheckoutVisit({
+                  data: {
+                    orderId: attributionOrderId,
+                    brandId: brand.id,
+                    sessionId,
+                    confirmationToken: attributionToken,
+                  },
+                });
+            };
+            await Promise.race([
+              link(),
+              new Promise<void>((resolve) => {
+                deadline = setTimeout(resolve, 1500);
+              }),
+            ]);
+          } catch {
+            // A missed analytics link is not an order failure.
+          } finally {
+            clearTimeout(deadline);
+          }
+        }
+
         if (whatsappOrderUpdates && orderId && confirmationToken) {
           const recorded = await recordOrderWhatsappOptIn(orderId, confirmationToken);
           if (!recorded) {

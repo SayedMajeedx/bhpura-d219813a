@@ -1036,6 +1036,11 @@
       "authenticated": true,
       "reason": "Signed-in staff: the function checks the caller (can_access_brand)"
     },
+    "storefront_campaign_attribution(p_brand_id uuid, p_from timestamp with time zone, p_to timestamp with time zone)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Signed-in staff: checks tenant access and returns aggregate visit and linked order counts"
+    },
     "storefront_funnel_campaigns(p_brand_id uuid, p_from timestamp with time zone, p_to timestamp with time zone)": {
       "anon": false,
       "authenticated": true,

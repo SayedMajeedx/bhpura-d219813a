@@ -28,12 +28,16 @@ export function CampaignLinkDialog({
   path = "",
   pageName,
   isAr,
+  pageLang = "ar",
+  requireCampaign = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   path?: string;
   pageName?: string;
   isAr: boolean;
+  pageLang?: "ar" | "en";
+  requireCampaign?: boolean;
 }) {
   const brand = useBrandOptional();
   const [platform, setPlatform] = useState<LinkPlatform>("instagram");
@@ -41,10 +45,11 @@ export function CampaignLinkDialog({
   const [copied, setCopied] = useState(false);
   const fieldId = useId();
   if (!brand) return null;
-  const link = campaignLink(storefrontCanonical(brand, path), platform, campaign);
+  const link = campaignLink(storefrontCanonical(brand, path, pageLang), platform, campaign);
   const word = campaignWord(campaign);
 
   const copy = async () => {
+    if (requireCampaign && !word) return;
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -95,6 +100,7 @@ export function CampaignLinkDialog({
               id={`${fieldId}-campaign`}
               dir="ltr"
               value={campaign}
+              maxLength={80}
               placeholder="final-call"
               onChange={(event) => setCampaign(event.target.value)}
             />
@@ -118,7 +124,12 @@ export function CampaignLinkDialog({
                 value={link}
                 onFocus={(event) => event.target.select()}
               />
-              <Button type="button" onClick={copy} className="shrink-0 gap-1.5">
+              <Button
+                type="button"
+                onClick={copy}
+                disabled={requireCampaign && !word}
+                className="shrink-0 gap-1.5"
+              >
                 {copied ? (
                   <Check className="h-4 w-4" aria-hidden />
                 ) : (

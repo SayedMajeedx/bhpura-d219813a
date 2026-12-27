@@ -137,7 +137,16 @@ export function campaignLink(address: string, platform: LinkPlatform, campaign: 
   return url.toString();
 }
 
-export type CampaignCounts = { campaign: string; visits: number; orders: number };
+export type CampaignCounts = {
+  source: string | null;
+  campaign: string | null;
+  visits: number;
+  product_views: number;
+  carts: number;
+  checkouts: number;
+  purchase_sessions: number;
+  linked_orders: number;
+};
 
 /** A campaign word that is only a number: an ad platform's own campaign id, not a name. */
 export function isAdCampaignId(word: string): boolean {

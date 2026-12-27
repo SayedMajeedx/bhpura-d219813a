@@ -51,15 +51,18 @@ export function useStudioCaption({
 
   // A convenience of this device, per store: a caption is always there to read and change.
   const voiceKey = `studio-caption-voice:${brandId}`;
-  const [voice, setVoiceState] = useState<CaptionVoice>(() => {
+  const readVoice = () => {
     try {
       return readCaptionVoice(localStorage.getItem(voiceKey));
     } catch {
-      return "plural";
+      return "plural" as const;
     }
-  });
+  };
+  const [voiceState, setVoiceState] = useState(() => ({ key: voiceKey, voice: readVoice() }));
+  // The studio may stay mounted when changing tenant. Never carry over another brand's voice.
+  const voice = voiceState.key === voiceKey ? voiceState.voice : readVoice();
   const setCaptionVoice = (next: CaptionVoice) => {
-    setVoiceState(next);
+    setVoiceState({ key: voiceKey, voice: next });
     try {
       localStorage.setItem(voiceKey, next);
     } catch {

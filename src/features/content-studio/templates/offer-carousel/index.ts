@@ -6,6 +6,7 @@ import {
   drawOrderSlide,
 } from "@/features/content-studio/templates/offer-carousel/closing";
 import { drawDealSlide } from "@/features/content-studio/templates/offer-carousel/deal";
+import { drawHookSlide } from "@/features/content-studio/templates/offer-carousel/hook";
 import { boutique } from "@/features/content-studio/templates/offer-carousel/look-boutique";
 import { gallery } from "@/features/content-studio/templates/offer-carousel/look-gallery";
 import { magazine } from "@/features/content-studio/templates/offer-carousel/look-magazine";
@@ -85,7 +86,8 @@ function drawSlide(
   };
   const pieces = slide.pieces.map((place) => deck.pieces[place]).filter(Boolean);
   const look = LOOKS[deck.look];
-  if (slide.kind === "cover") look.cover(stage, pieces);
+  if (slide.kind === "hook") drawHookSlide(stage);
+  else if (slide.kind === "cover") look.cover(stage, pieces);
   else if (slide.kind === "deal") drawDealSlide(stage, pieces);
   else if (slide.kind === "list") drawListSlide(stage, pieces);
   else if (slide.kind === "order") drawOrderSlide(stage);

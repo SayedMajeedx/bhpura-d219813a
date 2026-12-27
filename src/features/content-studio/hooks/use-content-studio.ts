@@ -443,6 +443,9 @@ export function useContentStudio(slug: string) {
       ? {
           pieces: offerCarousel.deckPieces.length,
           withoutPhoto: offerCarousel.deckWithoutPhoto,
+          unavailable: offerCarousel.deckPieces.filter((piece) => !piece.available).length,
+          stockUnverified:
+            product.productsQ.isError || product.variantsQ.isError || offersQ.isError,
           loading: product.productsQ.isLoading || product.variantsQ.isLoading || offersQ.isLoading,
         }
       : null,

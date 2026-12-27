@@ -184,6 +184,7 @@ vi.mock("../src/lib/data/business-settings", (io) => settings(io));
 vi.mock("@/lib/data/business-settings", (io) => settings(io));
 const brandContext = {
   useBrand: () => ({ id: "b1", slug: "pura", name_en: "Pura", name_ar: "بورا", logo_url: null }),
+  useBrandOptional: () => brandContext.useBrand(),
 };
 vi.mock("../src/lib/brand-context", () => brandContext);
 vi.mock("@/lib/brand-context", () => brandContext);
@@ -355,6 +356,24 @@ describe("the content studio", () => {
     expect(caption).toContain("Ready now in M");
     expect(caption).not.toContain("M · L");
     expect(caption).not.toContain("✨");
+  });
+
+  it("creates a named campaign link for the chosen product without changing its caption", async () => {
+    await renderStudio();
+    fireEvent.click(screen.getByRole("button", { name: "Create tracked link" }));
+    const dialog = await screen.findByRole("dialog");
+    const copy = within(dialog).getByRole("button", { name: "Copy" });
+    expect(copy).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("The post's or campaign's name"), {
+      target: { value: "Weekend edit" },
+    });
+    const url = new URL((within(dialog).getByLabelText("The link") as HTMLInputElement).value);
+    expect(url.pathname).toBe("/pura/product/p1");
+    expect(url.searchParams.get("lang")).toBe("en");
+    expect(url.searchParams.get("utm_campaign")).toBe("weekend-edit");
+    expect(copy).toBeEnabled();
+    fireEvent.click(copy);
+    await waitFor(() => expect(clipboard.writeText).toHaveBeenCalledWith(url.toString()));
   });
 
   it("offers the product's own video once it is picked", async () => {
@@ -969,6 +988,15 @@ describe("the content studio", () => {
 
       fireEvent.click(screen.getByRole("radio", { name: "Price tag" }));
       fireEvent.change(screen.getByLabelText("Cover words"), { target: { value: "Last days" } });
+      fireEvent.click(screen.getByRole("button", { name: "What catches your eye first?" }));
+      expect(screen.getByLabelText("First-slide hook (optional)")).toHaveValue(
+        "What catches your eye first?",
+      );
+      expect(screen.getByLabelText("Offer reveal words")).toHaveValue("Last days");
+      expect(screen.getByRole("button", { name: "Download slides (4)" })).toBeEnabled();
+      fireEvent.change(screen.getByLabelText("First-slide hook (optional)"), {
+        target: { value: "" },
+      });
       fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
       expect(screen.getByRole("button", { name: "Slide 2" })).toHaveAttribute(
         "aria-pressed",

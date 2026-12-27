@@ -21,6 +21,8 @@ import { SwitchRow } from "@/features/content-studio/components/MomentPanel";
 import { ProductTileGrid } from "@/features/content-studio/components/ProductTileGrid";
 import { TemplateThumb } from "@/features/content-studio/components/TemplateThumb";
 import type { ContentStudio } from "@/features/content-studio/hooks/use-content-studio";
+import { editorialHookIdeas } from "@/features/content-studio/lib/hook-ideas";
+import { CAPTION_VOICES } from "@/features/content-studio/lib/studio-caption";
 
 const LOOK_NAMES: Record<DeckLook, { ar: string; en: string }> = {
   boutique: { ar: "بوتيك", en: "Boutique" },
@@ -246,9 +248,19 @@ const PER_SLIDE: ReadonlyArray<{ value: DeckSettings["perSlide"]; ar: string; en
 
 /** The carousel's words, and which slides it has. */
 export function OfferCarouselWords({ studio }: { studio: ContentStudio }) {
-  const { isAr, deck, changeDeck, deckHasDeal, deckLineDefault, deckPieces } = studio;
+  const {
+    isAr,
+    deck,
+    changeDeck,
+    deckHasDeal,
+    deckLineDefault,
+    deckPieces,
+    captionVoice,
+    setCaptionVoice,
+  } = studio;
+  const ideas = editorialHookIdeas(isAr ? "ar" : "en", captionVoice);
   const field = (
-    key: "title" | "line" | "closing",
+    key: "hook" | "title" | "line" | "closing",
     label: string,
     placeholder: string,
     hint?: string,
@@ -272,8 +284,61 @@ export function OfferCarouselWords({ studio }: { studio: ContentStudio }) {
   return (
     <div className="space-y-4">
       {field(
+        "hook",
+        isAr ? "هوك الصفحة الأولى (اختياري)" : "First-slide hook (optional)",
+        ideas[0],
+        isAr
+          ? "ابدأ بفكرة أو سؤال. تفاصيل العرض تظهر في الصفحة الثانية، مو الأولى."
+          : "Start with a question or idea. The actual offer is revealed on slide two, not the cover.",
+      )}
+      {isAr && (
+        <fieldset className="space-y-1.5">
+          <legend className="text-xs font-bold text-foreground">أسلوب مخاطبة العملاء</legend>
+          <div className="flex flex-wrap gap-2">
+            {CAPTION_VOICES.map((voice) => (
+              <Button
+                key={voice.id}
+                type="button"
+                size="sm"
+                variant={captionVoice === voice.id ? "default" : "outline"}
+                aria-pressed={captionVoice === voice.id}
+                onClick={() => setCaptionVoice(voice.id)}
+              >
+                {voice.label}
+              </Button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <fieldset className="space-y-1.5">
+        <legend className="text-xs font-bold text-foreground">
+          {isAr ? "أفكار للهوك" : "Hook ideas"}
+        </legend>
+        <div className="grid gap-1.5">
+          {ideas.map((idea) => (
+            <Button
+              key={idea}
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-auto min-h-11 justify-start whitespace-normal text-start text-xs"
+              aria-pressed={deck.hook === idea}
+              onClick={() => changeDeck({ hook: idea })}
+            >
+              {idea}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+      {field(
         "title",
-        isAr ? "جملة الغلاف" : "Cover words",
+        deck.hook.trim()
+          ? isAr
+            ? "جملة ربط العرض بالهوك"
+            : "Offer reveal words"
+          : isAr
+            ? "جملة الغلاف"
+            : "Cover words",
         isAr ? "فاضي: يظهر رقم العرض كبير" : "Empty: the offer's number is set large",
       )}
       {field("line", isAr ? "السطر تحتها" : "The line under them", deckLineDefault)}

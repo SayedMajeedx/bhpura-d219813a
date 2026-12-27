@@ -154,6 +154,7 @@ export function useOfferCarousel({
       planSlides({
         pieces: pieces.length,
         perSlide: deck.perSlide,
+        hook: !!deck.hook.trim(),
         deal: deck.showDeal ? dealPlaces : [],
         list: deck.showList && showPrice,
         order: deck.showOrder,
@@ -161,6 +162,7 @@ export function useOfferCarousel({
     [
       pieces.length,
       deck.perSlide,
+      deck.hook,
       deck.showDeal,
       deck.showList,
       deck.showOrder,
@@ -190,6 +192,7 @@ export function useOfferCarousel({
       })),
       slides,
       currency: currencySymbol,
+      hook: deck.hook.trim(),
       eyebrow: words.eyebrow,
       title: deck.title.trim(),
       number: words.number,
@@ -212,6 +215,7 @@ export function useOfferCarousel({
     active,
     pieces,
     deck.look,
+    deck.hook,
     deck.title,
     deck.closing,
     showPrice,
@@ -231,6 +235,7 @@ export function useOfferCarousel({
     (ask: string) =>
       active && pieces.length > 0
         ? deckCaption({
+            hook: deck.hook,
             title: deck.title,
             ...words,
             deal: deal ? dealWords(deal, lang, currencySymbol) : null,
@@ -247,6 +252,7 @@ export function useOfferCarousel({
       active,
       pieces,
       deck.title,
+      deck.hook,
       deck.closing,
       words,
       deal,
