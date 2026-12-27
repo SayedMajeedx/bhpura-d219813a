@@ -27,7 +27,13 @@ export function shareChecks({
   /** Last Chance: its day comes from a live offer or a chosen code. */
   deadlineBacked: boolean;
   /** The offers carousel: how many pieces it shows and how many of them have no photo. */
-  deck?: { pieces: number; withoutPhoto: number; loading: boolean } | null;
+  deck?: {
+    pieces: number;
+    withoutPhoto: number;
+    loading: boolean;
+    unavailable?: number;
+    stockUnverified?: boolean;
+  } | null;
   now: Date;
   lang: "ar" | "en";
 }): ShareCheck[] {
@@ -61,7 +67,22 @@ export function shareChecks({
     });
   }
   if (deck) {
-    if (deck.pieces === 0 && !deck.loading) {
+    if (deck.stockUnverified) {
+      checks.push({
+        key: "deck-stock-unverified",
+        text: ar
+          ? "ما قدرنا نتحقق من توفر المنتجات والعروض. حدّث الصفحة قبل النشر."
+          : "Product availability and offers could not be verified. Refresh before posting.",
+      });
+    } else if (!deck.loading && (deck.unavailable ?? 0) > 0) {
+      checks.push({
+        key: "deck-stock",
+        text: ar
+          ? `منتجات غير متاحة للشراء: ${deck.unavailable}. راجع الاختيار قبل النشر.`
+          : `${deck.unavailable} selected ${deck.unavailable === 1 ? "product cannot" : "products cannot"} be bought right now. Review your selection before posting.`,
+      });
+    }
+    if (deck.pieces === 0 && !deck.loading && !deck.stockUnverified) {
       checks.push({
         key: "deck-empty",
         text: ar

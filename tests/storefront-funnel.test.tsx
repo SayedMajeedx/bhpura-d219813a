@@ -56,7 +56,7 @@ vi.mock("@/lib/data/storefront-funnel", () => ({
 
 const { stepToSend, funnelStages, conversionRate, share, visitSource } =
   await import("../src/lib/funnel");
-const { trackStorefrontEvent, setFunnelRecording } =
+const { trackStorefrontEvent, setFunnelRecording, checkoutAttribution } =
   await import("../src/lib/storefront-analytics");
 const { StoreFunnelCard, lastDays } =
   await import("../src/features/dashboard/components/StoreFunnelCard");
@@ -218,6 +218,47 @@ describe("the storefront", () => {
     expect(calls.map(([, , step]) => step)).toEqual([1, 5]);
     expect(new Set(calls.map(([, , , source]) => source)).size).toBe(1);
     expect(calls[0][3]).toBe("direct");
+  });
+
+  it("starts a separate visit for a new tagged campaign, not ordinary navigation", async () => {
+    setFunnelRecording({ slug: "pura", allowed: true });
+    window.history.replaceState({}, "", "/?utm_source=instagram&utm_campaign=first");
+    trackStorefrontEvent("page_view");
+    window.history.replaceState({}, "", "/");
+    trackStorefrontEvent("view_item");
+    window.history.replaceState({}, "", "/?utm_source=whatsapp&utm_campaign=second");
+    trackStorefrontEvent("page_view");
+    try {
+      const calls = data.recordFunnelStep.mock.calls as unknown as [
+        string,
+        string,
+        number,
+        string,
+        string,
+      ][];
+      expect(calls.map((call) => [call[2], call[3], call[4]])).toEqual([
+        [1, "instagram", "first"],
+        [2, "instagram", "first"],
+        [1, "whatsapp", "second"],
+      ]);
+      expect(calls[0][1]).toBe(calls[1][1]);
+      expect(calls[2][1]).not.toBe(calls[0][1]);
+      expect(await checkoutAttribution("another-store")).toBeNull();
+      expect(await checkoutAttribution("pura")).toBe(calls[2][1]);
+      setFunnelRecording({ slug: "pura", allowed: false });
+      expect(await checkoutAttribution("pura")).toBeNull();
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
+  });
+
+  it("can retry a failed step on the next event", async () => {
+    setFunnelRecording({ slug: "pura", allowed: true });
+    data.recordFunnelStep.mockRejectedValueOnce(new Error("offline"));
+    trackStorefrontEvent("page_view");
+    await Promise.resolve();
+    trackStorefrontEvent("page_view");
+    expect(data.recordFunnelStep).toHaveBeenCalledTimes(2);
   });
 
   it("sends nothing when the store asks for consent and analytics was not allowed", () => {

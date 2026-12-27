@@ -15,7 +15,7 @@ const data = vi.hoisted(() => ({
     progress: Record<string, number>;
     problems: { problem: string; visits: number }[];
   },
-  campaigns: [] as { campaign: string; visits: number; orders: number }[],
+  campaigns: [] as import("../src/lib/funnel").CampaignCounts[],
 }));
 const funnelModule = vi.hoisted(() => () => ({
   recordFunnelStep: data.recordFunnelStep,
@@ -212,17 +212,42 @@ describe("the dashboard", () => {
   });
 
   it("lists each post's visits and orders", async () => {
-    data.campaigns = [{ campaign: "final-call", visits: 120, orders: 4 }];
+    data.campaigns = [
+      {
+        campaign: "final-call",
+        source: "instagram",
+        visits: 120,
+        product_views: 80,
+        carts: 20,
+        checkouts: 10,
+        purchase_sessions: 6,
+        linked_orders: 4,
+      },
+    ];
     show(<CampaignCounts brandId="b1" from="a" to="b" isAr={false} />);
-    const row = (await screen.findByText("final call")).closest("tr") as HTMLElement;
+    const row = (await screen.findByText(/final call/)).closest("tr") as HTMLTableRowElement;
     expect(row).toHaveTextContent("120");
     expect(row).toHaveTextContent("4");
+    expect(row.cells[5]).toHaveTextContent("6");
+    expect(row.cells[6]).toHaveTextContent("4");
+    expect(screen.getByRole("columnheader", { name: "Linked orders" })).toBeInTheDocument();
   });
 
   it("names an ad platform's campaign number as its ad, and says where its name is", async () => {
-    data.campaigns = [{ campaign: "120250283409310510", visits: 36, orders: 0 }];
+    data.campaigns = [
+      {
+        campaign: "120250283409310510",
+        source: "facebook",
+        visits: 36,
+        product_views: 12,
+        carts: 6,
+        checkouts: 4,
+        purchase_sessions: 2,
+        linked_orders: 0,
+      },
+    ];
     show(<CampaignCounts brandId="b1" from="a" to="b" isAr />);
-    expect(await screen.findByText("إعلان ميتا · رقم ينتهي بـ 0510")).toBeInTheDocument();
+    expect(await screen.findByText(/إعلان ميتا · رقم ينتهي بـ 0510/)).toBeInTheDocument();
     expect(screen.getByText(/مدير الإعلانات/)).toBeInTheDocument();
   });
 });

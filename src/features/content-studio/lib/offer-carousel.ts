@@ -51,6 +51,8 @@ export type DeckSettings = {
   photos: Record<string, string>;
   look: DeckLook;
   perSlide: "auto" | 1 | 2;
+  /** Optional editorial opener; the actual offer is revealed on the following slide. */
+  hook: string;
   /** The cover's own words, in place of the offer's number ("" shows the number). */
   title: string;
   /** The line under it ("" says how many pieces the offer is on). */
@@ -71,6 +73,7 @@ export const DEFAULT_DECK: DeckSettings = {
   photos: {},
   look: "boutique",
   perSlide: "auto",
+  hook: "",
   title: "",
   line: "",
   closing: "",
@@ -80,7 +83,7 @@ export const DEFAULT_DECK: DeckSettings = {
   showSizes: true,
 };
 
-export const DECK_TEXT_MAX = { title: 60, line: 70, closing: 90 } as const;
+export const DECK_TEXT_MAX = { hook: 72, title: 60, line: 70, closing: 90 } as const;
 
 /** Saved settings read back defensively: anything missing or malformed takes the default. */
 export function readDeckSettings(raw: unknown): DeckSettings {
@@ -104,6 +107,7 @@ export function readDeckSettings(raw: unknown): DeckSettings {
     photos,
     look: DECK_LOOKS.includes(s.look as DeckLook) ? (s.look as DeckLook) : DEFAULT_DECK.look,
     perSlide: s.perSlide === 1 || s.perSlide === 2 ? s.perSlide : "auto",
+    hook: text(s.hook, DECK_TEXT_MAX.hook),
     title: text(s.title, DECK_TEXT_MAX.title),
     line: text(s.line, DECK_TEXT_MAX.line),
     closing: text(s.closing, DECK_TEXT_MAX.closing),
@@ -227,6 +231,8 @@ export function productPhotos(product: Product, variants: readonly Variant[]): s
 
 /** One piece as the carousel says it, before its photo is loaded. */
 export type DeckPieceInfo = {
+  /** At least one variant can be purchased under the storefront's availability rule. */
+  available: boolean;
   id: string;
   kind: string | null;
   name: string;
@@ -277,6 +283,7 @@ export function deckPiece(
   const named = postName(name);
   return {
     id: product.id,
+    available: own.some((variant) => variantSellable(product, variant)),
     kind: named.kind,
     name: named.name,
     label: named.label,
@@ -325,12 +332,14 @@ export function sourcePieces(
 export function planSlides({
   pieces,
   perSlide,
+  hook = false,
   deal,
   list,
   order,
 }: {
   pieces: number;
   perSlide: DeckSettings["perSlide"];
+  hook?: boolean;
   /** The places of the pieces the deal reaches; none, no deal slide. */
   deal: readonly number[];
   list: boolean;
@@ -339,7 +348,8 @@ export function planSlides({
   const count = Math.min(pieces, DECK_MAX_PIECES);
   const all = Array.from({ length: count }, (_, index) => index);
   const size = perSlide === "auto" ? (count <= SINGLE_UP_TO ? 1 : 2) : perSlide;
-  const slides: DeckPlanSlide[] = [{ kind: "cover", pieces: all.slice(0, 3) }];
+  const slides: DeckPlanSlide[] = hook ? [{ kind: "hook", pieces: [] }] : [];
+  slides.push({ kind: "cover", pieces: all.slice(0, 3) });
   const reached = deal.filter((place) => place < count);
   if (reached.length > 0) slides.push({ kind: "deal", pieces: reached.slice(0, 2) });
   let at = 0;
@@ -348,7 +358,9 @@ export function planSlides({
     slides.push({ kind: "pieces", pieces: all.slice(at, at + take) });
     at += take;
   }
-  if (list && count >= 3) slides.push({ kind: "list", pieces: all });
+  // Preserve every product and the closing CTA when the extra editorial slide uses a slot.
+  if (list && count >= 3 && slides.length + (order ? 1 : 0) < DECK_MAX_SLIDES)
+    slides.push({ kind: "list", pieces: all });
   if (order) slides.push({ kind: "order", pieces: [] });
   return slides.slice(0, DECK_MAX_SLIDES);
 }
@@ -423,6 +435,7 @@ export function deckLine(count: number, lang: Lang): string {
 
 /** The caption that goes with it: the offer, every piece with its prices, and where to order. */
 export function deckCaption({
+  hook = "",
   title,
   number,
   line,
@@ -436,6 +449,7 @@ export function deckCaption({
   showPrice,
   lang,
 }: {
+  hook?: string;
   title: string;
   number: DeckNumber | null;
   line: string;
@@ -471,6 +485,7 @@ export function deckCaption({
     return detail ? `${piece.label}: ${detail}` : piece.label;
   });
   const blocks = [
+    hook.trim(),
     [title.trim(), offer, deal].filter(Boolean).join("\n"),
     rows.join("\n"),
     [closing.trim(), ask].filter(Boolean).join("\n"),

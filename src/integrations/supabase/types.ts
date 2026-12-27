@@ -14184,6 +14184,28 @@ export type Database = {
           visits: number;
         }[];
       };
+      link_storefront_order_visit: {
+        Args: {
+          p_order_id: string;
+          p_brand_id: string;
+          p_session: string;
+          p_confirmation_token: string;
+        };
+        Returns: undefined;
+      };
+      storefront_campaign_attribution: {
+        Args: { p_brand_id: string; p_from: string; p_to: string };
+        Returns: {
+          source: string | null;
+          campaign: string | null;
+          visits: number;
+          product_views: number;
+          carts: number;
+          checkouts: number;
+          purchase_sessions: number;
+          linked_orders: number;
+        }[];
+      };
       storefront_funnel_campaigns: {
         Args: { p_brand_id: string; p_from: string; p_to: string };
         Returns: {

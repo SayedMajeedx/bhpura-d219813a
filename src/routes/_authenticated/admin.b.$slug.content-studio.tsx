@@ -10,6 +10,7 @@ import { ProductMediaPicker } from "@/features/content-studio/components/Product
 import { FormatStylePicker } from "@/features/content-studio/components/FormatStylePicker";
 import { TemplateBrandPanel } from "@/features/content-studio/components/TemplateBrandPanel";
 import { CopyPanel } from "@/features/content-studio/components/CopyPanel";
+import { StudioCampaignLink } from "@/features/content-studio/components/StudioCampaignLink";
 import { TemplatePicker } from "@/features/content-studio/components/TemplatePicker";
 import { TemplatePreview } from "@/features/content-studio/components/TemplatePreview";
 import { LookbookPicker } from "@/features/content-studio/components/LookbookPicker";
@@ -150,6 +151,7 @@ function StudioDetails({ studio }: { studio: ReturnType<typeof useContentStudio>
         <TemplateBrandPanel studio={studio} />
         {/* A greeting has its own words (in the occasion panel), not the product's copy. */}
         {studio.templateId !== "occasion-pack" && <CopyPanel studio={studio} />}
+        <StudioCampaignLink studio={studio} />
       </div>
     </Card>
   );

@@ -130,16 +130,21 @@ export async function fetchFunnelCampaigns(
   from: string,
   to: string,
 ): Promise<CampaignCounts[]> {
-  const { data, error } = await supabase.rpc("storefront_funnel_campaigns", {
+  const { data, error } = await supabase.rpc("storefront_campaign_attribution", {
     p_brand_id: brandId,
     p_from: from,
     p_to: to,
   });
   if (error) throw error;
   return (data ?? []).map((row) => ({
+    source: row.source,
     campaign: row.campaign,
     visits: Number(row.visits),
-    orders: Number(row.orders),
+    product_views: Number(row.product_views),
+    carts: Number(row.carts),
+    checkouts: Number(row.checkouts),
+    purchase_sessions: Number(row.purchase_sessions),
+    linked_orders: Number(row.linked_orders),
   }));
 }
 

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { storefrontFunnelQueries, type CheckoutProgressCounts } from "@/lib/data/storefront-funnel";
 import { problemLabel } from "@/lib/checkout-progress";
 import { campaignLabel, isAdCampaignId } from "@/lib/funnel";
+import { DashboardReadSection } from "./DashboardReadSection";
 
 type Words = { ar: string; en: string };
 
@@ -123,7 +124,7 @@ export function CheckoutStops({
   );
 }
 
-/** Each campaign the store tagged its links with, and the visits and orders it brought. */
+/** Campaign and source cohorts, with verified order links separate from browser events. */
 export function CampaignCounts({
   brandId,
   from,
@@ -135,31 +136,57 @@ export function CampaignCounts({
   to: string;
   isAr: boolean;
 }) {
-  const { data } = useQuery(storefrontFunnelQueries.campaigns(brandId, from, to));
-  if (!data?.length) return null;
+  const query = useQuery(storefrontFunnelQueries.campaigns(brandId, from, to));
+  const data = query.data ?? [];
   const lang = isAr ? "ar" : "en";
   return (
-    <div className="space-y-1">
-      <CountsTable
-        caption={isAr ? "الحملات والمنشورات" : "Campaigns and posts"}
-        heads={[
-          isAr ? "الحملة" : "Campaign",
-          isAr ? "زيارات" : "Visits",
-          isAr ? "طلبات" : "Orders",
-        ]}
-        rows={data.map((row) => ({
-          key: row.campaign,
-          name: campaignLabel(row.campaign, lang),
-          counts: [row.visits, row.orders],
-        }))}
-      />
-      {data.some((row) => isAdCampaignId(row.campaign)) && (
-        <p className="text-xs text-muted-foreground">
-          {isAr
-            ? "منصة الإعلان ترسل رقم الحملة لا اسمها: طابقه مع آخر أرقام الحملة في مدير الإعلانات، أو استعمل «رابط لمنشور» ليظهر باسم تختاره."
-            : "The ad platform sends the campaign's number, not its name: match it with the last digits in its ads manager, or use “Link for a post” to see it under a name you choose."}
-        </p>
+    <DashboardReadSection
+      queries={[query]}
+      isAr={isAr}
+      title={isAr ? "تعذر تحميل الحملات" : "Could not load campaign attribution"}
+    >
+      {data.length > 0 && (
+        <div className="space-y-2">
+          <div className="overflow-x-auto">
+            <CountsTable
+              caption={isAr ? "الحملات والمصادر" : "Campaigns and sources"}
+              heads={[
+                isAr ? "الحملة / المصدر" : "Campaign / source",
+                isAr ? "الزيارات" : "Visits",
+                isAr ? "المشاهدات" : "Product views",
+                isAr ? "السلال" : "Carts",
+                isAr ? "إتمام الشراء" : "Checkout",
+                isAr ? "إشارات الشراء" : "Purchase signals",
+                isAr ? "طلبات مرتبطة" : "Linked orders",
+              ]}
+              rows={data.map((row) => ({
+                key: JSON.stringify([row.campaign, row.source]),
+                name: `${row.campaign ? campaignLabel(row.campaign, lang) : isAr ? "بدون حملة" : "No campaign tag"} · ${row.source ?? (isAr ? "غير معروف" : "Unknown source")}`,
+                counts: [
+                  row.visits,
+                  row.product_views,
+                  row.carts,
+                  row.checkouts,
+                  row.purchase_sessions,
+                  row.linked_orders,
+                ],
+              }))}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {isAr
+              ? "أكثر 30 مجموعة زيارة. إشارات الشراء ليست طلبات مؤكدة. يبدأ ربط الطلبات من تفعيل الميزة، ولا يعني تحصيل الدفع."
+              : "Top 30 visit groups. Purchase signals are browser events, not verified orders. Linked orders count only orders associated with a consenting visit since this feature began, not confirmed payments. Unlinked orders are not attributed here."}
+          </p>
+          {data.some((row) => row.campaign && isAdCampaignId(row.campaign)) && (
+            <p className="text-xs text-muted-foreground">
+              {isAr
+                ? "قارن آخر أرقام الحملة مع مدير الإعلانات."
+                : "Match numeric ad campaign IDs with the last digits in your ads manager."}
+            </p>
+          )}
+        </div>
       )}
-    </div>
+    </DashboardReadSection>
   );
 }

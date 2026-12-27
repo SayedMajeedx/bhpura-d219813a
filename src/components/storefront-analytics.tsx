@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useLocation } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,31 +17,38 @@ import { validSnapPixel } from "@/lib/ad-events/snap-conversions";
 type Choice = { decided: boolean; analytics: boolean; marketing: boolean };
 const empty: Choice = { decided: false, analytics: false, marketing: false };
 
+function savedChoice(storageKey: string): Choice {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(storageKey) ?? "null") as Partial<Choice> | null;
+    const decided = parsed?.decided === true;
+    return {
+      decided,
+      analytics: decided && parsed?.analytics === true,
+      marketing: decided && parsed?.marketing === true,
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export function StorefrontAnalytics() {
+  const { brand } = useStorefront();
+  return <BrandAnalytics key={brand.id} />;
+}
+
+function BrandAnalytics() {
   const { brand, settings, lang, t } = useStorefront();
   const location = useLocation();
   const storageKey = `boutq-consent:${brand.id}`;
-  const [choice, setChoice] = useState<Choice>(empty);
+  const [choice, setChoice] = useState<Choice>(() => savedChoice(storageKey));
   const [visible, setVisible] = useState(false);
 
-  // An ad's click id is read from the landing address before a later page drops it.
-  useEffect(() => rememberAdClick(), []);
-
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(storageKey);
-      if (stored) {
-        const parsed = JSON.parse(stored) as Choice;
-        setChoice(parsed);
-        if (!parsed.decided) setVisible(true);
-      } else {
-        setVisible(true);
-      }
-    } catch {
-      setVisible(true);
-    }
+    const saved = savedChoice(storageKey);
+    if (!saved.decided) setVisible(true);
   }, [storageKey]);
   const [customizing, setCustomizing] = useState(false);
+  const [draft, setDraft] = useState<Choice>(empty);
   const effective = useMemo(
     () =>
       settings.analytics_consent_required
@@ -202,9 +209,14 @@ export function StorefrontAnalytics() {
     settings.snap_pixel_id,
   ]);
 
-  // The store's own visit count: kept unless the store asks for consent and it was not given.
-  const funnelAllowed = !settings.analytics_consent_required || Boolean(choice.analytics);
   useEffect(() => {
+    if (effective.decided && effective.marketing) rememberAdClick(brand.id);
+  }, [brand.id, effective.decided, effective.marketing, location.searchStr]);
+
+  // The store's own visit count: kept unless the store asks for consent and it was not given.
+  const funnelAllowed =
+    !settings.analytics_consent_required || (choice.decided && choice.analytics);
+  useLayoutEffect(() => {
     setFunnelRecording({ slug: brand.slug, allowed: funnelAllowed });
     return () => setFunnelRecording(null);
   }, [brand.slug, funnelAllowed]);
@@ -216,10 +228,14 @@ export function StorefrontAnalytics() {
         { page_location: window.location.href, page_title: document.title },
         `${location.pathname}${location.searchStr}`,
       );
-  }, [effective.decided, location.pathname, location.searchStr]);
+  }, [effective.decided, funnelAllowed, location.pathname, location.searchStr]);
 
   const save = (next: Choice) => {
-    localStorage.setItem(storageKey, JSON.stringify(next));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      // Keep the choice for this page when storage is unavailable.
+    }
     setChoice(next);
     setCustomizing(false);
     setVisible(false);
@@ -245,15 +261,15 @@ export function StorefrontAnalytics() {
           <label className="flex items-center justify-between gap-3">
             <span>{t("التحليلات", "Analytics")}</span>
             <Switch
-              checked={choice.analytics}
-              onCheckedChange={(v) => setChoice((c) => ({ ...c, analytics: v }))}
+              checked={draft.analytics}
+              onCheckedChange={(v) => setDraft((c) => ({ ...c, analytics: v }))}
             />
           </label>
           <label className="flex items-center justify-between gap-3">
             <span>{t("التسويق", "Marketing")}</span>
             <Switch
-              checked={choice.marketing}
-              onCheckedChange={(v) => setChoice((c) => ({ ...c, marketing: v }))}
+              checked={draft.marketing}
+              onCheckedChange={(v) => setDraft((c) => ({ ...c, marketing: v }))}
             />
           </label>
         </div>
@@ -270,11 +286,18 @@ export function StorefrontAnalytics() {
           {t("الضروري فقط", "Essential only")}
         </Button>
         {customizing ? (
-          <Button variant="secondary" size="sm" onClick={() => save({ ...choice, decided: true })}>
+          <Button variant="secondary" size="sm" onClick={() => save({ ...draft, decided: true })}>
             {t("حفظ", "Save choices")}
           </Button>
         ) : (
-          <Button variant="ghost" size="sm" onClick={() => setCustomizing(true)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setDraft(choice);
+              setCustomizing(true);
+            }}
+          >
             {t("تخصيص", "Customize")}
           </Button>
         )}

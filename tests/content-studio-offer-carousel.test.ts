@@ -151,6 +151,14 @@ describe("what a piece says", () => {
     expect(deckPiece(made, [size("وتر", 3)], [], "ar").left).toBeNull();
   });
 
+  it("checks purchasability for manually selected products as well as offer selections", () => {
+    expect(deckPiece(product("a"), [size("a", 0)], [], "en").available).toBe(false);
+    expect(deckPiece(product("a"), [size("a", 1)], [], "en").available).toBe(true);
+    expect(
+      deckPiece(product("a", { is_made_to_order: true }), [size("a", 0)], [], "en").available,
+    ).toBe(true);
+  });
+
   it("takes the photo the merchant chose while the product still has it, never a video", () => {
     const shown = product("a", {
       media: [
@@ -250,6 +258,17 @@ describe("the slides", () => {
       "pieces",
     ]);
   });
+
+  it("reveals the offer second after an optional editorial slide, preserving pieces and CTA", () => {
+    const slides = kinds({ pieces: 16, perSlide: 1, hook: true });
+    expect(slides.slice(0, 2)).toEqual([
+      { kind: "hook", pieces: [] },
+      { kind: "cover", pieces: [0, 1, 2] },
+    ]);
+    expect(slides).toHaveLength(20);
+    expect(slides.filter((s) => s.kind === "pieces")).toHaveLength(16);
+    expect(slides.at(-1)?.kind).toBe("order");
+  });
 });
 
 it("writes a caption with every piece, its two prices and where to order", () => {
@@ -282,11 +301,29 @@ it("writes a caption with every piece, its two prices and where to order", () =>
       "اطلبوا من الرابط في البايو",
     ].join("\n"),
   );
+  const hookCaption = deckCaption({
+    hook: "What catches your eye first?",
+    title: "Discover our offer",
+    number: deckNumber(pieces, null, "en", "BHD"),
+    line: "On selected pieces",
+    ends: null,
+    deal: null,
+    pieces,
+    closing: "",
+    ask: "Shop now",
+    currency: "BHD",
+    showSizes: false,
+    showPrice: true,
+    lang: "en",
+  });
+  expect(hookCaption).toMatch(/^What catches your eye first\?\n\nDiscover our offer/);
+  expect(hookCaption).toContain("Shop now");
 });
 
 it("reads a saved draft's choices back, and defaults for what it cannot read", () => {
   const saved = {
     ...DEFAULT_DECK,
+    hook: "What catches your eye first?",
     look: "tag" as const,
     ids: ["a"],
     perSlide: 2 as const,
@@ -294,6 +331,7 @@ it("reads a saved draft's choices back, and defaults for what it cannot read", (
   };
   expect(readDeckSettings(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
   expect(readDeckSettings(null)).toEqual(DEFAULT_DECK);
+  expect(readDeckSettings({ hook: "x".repeat(100) }).hook).toHaveLength(72);
   expect(
     readDeckSettings({ look: "neon", perSlide: 9, ids: [1, "a"], photos: [], title: 4 }),
   ).toEqual({
@@ -404,6 +442,30 @@ describe("the drawing", () => {
     return texts();
   };
 
+  for (const format of ["story", "portrait", "square"] as const) {
+    it(`keeps the hook editorial and reveals actual offer details next (${format})`, () => {
+      const offerDeck = deck("boutique", 3, {
+        hook: "What catches your eye first?",
+        slides: planSlides({
+          pieces: 3,
+          perSlide: 1,
+          hook: true,
+          deal: [],
+          list: true,
+          order: true,
+        }),
+      });
+      const data = { ...scene(format, offerDeck), lang: "en" as const };
+      const cover = slideTexts(data, 0).join(" ");
+      expect(cover).toContain("What catches your eye first?");
+      expect(cover).toContain("Swipe to continue");
+      expect(cover).not.toContain("30%");
+      expect(cover).not.toContain("22.400");
+      expect(cover).not.toContain(offerDeck.eyebrow);
+      expect(slideTexts(data, 1)).toContain("30%");
+    });
+  }
+
   for (const look of ["boutique", "gallery", "tag", "magazine"] as const) {
     for (const format of ["story", "portrait", "square"] as const) {
       it(`shows every piece with both prices and the phone on each slide (${look}, ${format})`, () => {
@@ -465,7 +527,7 @@ describe("where the studio offers it", () => {
   });
 
   it("says before sharing that no offer reaches a piece, or that some have no photo", () => {
-    const check = (deck: { pieces: number; withoutPhoto: number; loading: boolean }) =>
+    const check = (deck: NonNullable<Parameters<typeof shareChecks>[0]["deck"]>) =>
       shareChecks({
         templateId: "offer-carousel",
         saleEndsAt: null,
@@ -480,5 +542,15 @@ describe("where the studio offers it", () => {
     expect(check({ pieces: 0, withoutPhoto: 0, loading: true })).toEqual([]);
     expect(check({ pieces: 5, withoutPhoto: 2, loading: false })).toEqual(["deck-photos"]);
     expect(check({ pieces: 5, withoutPhoto: 0, loading: false })).toEqual([]);
+    expect(check({ pieces: 5, withoutPhoto: 0, loading: false, unavailable: 1 })).toEqual([
+      "deck-stock",
+    ]);
+    expect(check({ pieces: 5, withoutPhoto: 0, loading: true, unavailable: 1 })).toEqual([]);
+    expect(
+      check({ pieces: 5, withoutPhoto: 0, loading: false, unavailable: 1, stockUnverified: true }),
+    ).toEqual(["deck-stock-unverified"]);
+    expect(check({ pieces: 0, withoutPhoto: 0, loading: false, stockUnverified: true })).toEqual([
+      "deck-stock-unverified",
+    ]);
   });
 });

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import funnel from "../supabase/migrations/20261031100000_storefront_funnel.sql?raw";
 import sources from "../supabase/migrations/20261122100000_storefront_visit_source.sql?raw";
 import migration from "../supabase/migrations/20261207100000_checkout_progress_and_campaigns.sql?raw";
+import attribution from "../supabase/migrations/20270112100000_campaign_attribution.sql?raw";
 import { CHECKOUT_PROBLEMS } from "../src/lib/checkout-progress";
 
 // Where checkout stops and which post a visit came from (migration 20261207100000), run in a real
@@ -14,7 +15,7 @@ const SCHEMA = `
   GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
   CREATE TABLE public.brands (id uuid PRIMARY KEY, slug text UNIQUE, is_active boolean NOT NULL DEFAULT true);
   CREATE TABLE public.orders (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), brand_id uuid, channel text, status text,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), brand_id uuid, channel text, status text, confirmation_email_token text,
     created_at timestamptz NOT NULL DEFAULT now()
   );
   CREATE FUNCTION public.can_access_brand(p_brand uuid) RETURNS boolean LANGUAGE sql STABLE AS
@@ -75,6 +76,7 @@ beforeAll(async () => {
     visit(900),
   ]);
   await db.exec(migration);
+  await db.exec(attribution);
   await db.exec(`SET test.staff_of = '${PURA}'`);
 });
 
@@ -175,11 +177,78 @@ describe("who may read it", () => {
       "storefront_checkout_progress",
       "storefront_checkout_problems",
       "storefront_funnel_campaigns",
+      "storefront_campaign_attribution",
     ]) {
       expect((await read(fn, "anon")).error).toMatch(/permission denied/);
       await db.exec("SET test.staff_of = '00000000-0000-4000-8000-000000000099'");
       expect((await read(fn)).error).toMatch(/FORBIDDEN/);
       await db.exec(`SET test.staff_of = '${PURA}'`);
     }
+  });
+});
+
+describe("verified campaign attribution", () => {
+  it("does not confuse purchase signals with linked orders and refuses forged or duplicate links", async () => {
+    await db.exec("DELETE FROM public.storefront_sessions");
+    await step(301, 5, "new-drop");
+    await step(302, 4, "new-drop");
+    await step(303, 4);
+    const ids = [visit(401), visit(402), visit(403)];
+    for (const id of ids) {
+      await db.query(
+        "INSERT INTO public.orders(id, brand_id, channel, status, confirmation_email_token) VALUES ($1, $2, 'storefront', 'confirmed', 'valid-token')",
+        [id, PURA],
+      );
+    }
+    const link = "SELECT public.link_storefront_order_visit($1, $2, $3, $4)";
+    expect((await as("anon", link, [ids[0], PURA, visit(302), "valid-token"])).error).toMatch(
+      /permission denied/,
+    );
+    await db.query(link, [ids[0], PURA, visit(302), "wrong-token"]);
+    await db.query(link, [
+      ids[0],
+      "00000000-0000-4000-8000-000000000099",
+      visit(302),
+      "valid-token",
+    ]);
+    expect((await read("storefront_campaign_attribution")).rows[0]).toMatchObject({
+      campaign: "new-drop",
+      visits: 2,
+      purchase_sessions: 1,
+      linked_orders: 0,
+    });
+    await db.query(link, [ids[0], PURA, visit(302), "valid-token"]);
+    await db.query(link, [ids[0], PURA, visit(303), "valid-token"]);
+    await db.query(link, [ids[1], PURA, visit(302), "valid-token"]);
+    await db.query(link, [ids[2], PURA, visit(303), "valid-token"]);
+    await db.query("UPDATE public.orders SET status = 'failed' WHERE id = $1", [ids[1]]);
+    const { rows } = await read("storefront_campaign_attribution");
+    expect(rows).toEqual([
+      {
+        source: "instagram",
+        campaign: "new-drop",
+        visits: 2,
+        product_views: 2,
+        carts: 2,
+        checkouts: 2,
+        purchase_sessions: 1,
+        linked_orders: 1,
+      },
+      {
+        source: "instagram",
+        campaign: null,
+        visits: 1,
+        product_views: 1,
+        carts: 1,
+        checkouts: 1,
+        purchase_sessions: 0,
+        linked_orders: 1,
+      },
+    ]);
+    expect(
+      (await as("authenticated", "SELECT * FROM public.storefront_order_attributions")).error,
+    ).toMatch(/permission denied/);
+    await db.query("DELETE FROM public.storefront_sessions WHERE brand_id = $1", [PURA]);
+    expect((await db.query("SELECT * FROM public.storefront_order_attributions")).rows).toEqual([]);
   });
 });

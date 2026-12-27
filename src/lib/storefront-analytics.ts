@@ -73,46 +73,70 @@ export function setFunnelRecording(next: { slug: string; allowed: boolean } | nu
 /** Checkout's progress from before the funnel was set up (a page's effects run first). */
 let heldCheckout: { part: number; problem: string | null } | null = null;
 
-/** This tab's visit id for the store, made on its first step. */
-function visitId(slug: string): string {
-  const visitKey = `boutq-visit:${slug}`;
-  let visit = sessionStorage.getItem(visitKey);
-  if (!visit) {
+/** A new tagged campaign starts a separate visit; ordinary navigation keeps the visit. */
+function currentVisit(slug: string) {
+  const prefix = "boutq-visit";
+  const key = (part: string) => `${prefix}${part}:${slug}`;
+  const params = new URLSearchParams(window.location.search);
+  const campaign = campaignWord(params.get("utm_campaign"));
+  const source = visitSource({
+    search: window.location.search,
+    referrer: document.referrer,
+    userAgent: navigator.userAgent,
+    host: window.location.hostname,
+  });
+  let visit = sessionStorage.getItem(key(""));
+  const previousSource = sessionStorage.getItem(key("-source"));
+  const previousCampaign = sessionStorage.getItem(key("-campaign")) || null;
+  if (
+    !visit ||
+    ((campaign || params.get("utm_source")?.trim()) &&
+      (campaign !== previousCampaign || source !== previousSource))
+  ) {
     visit = crypto.randomUUID();
-    sessionStorage.setItem(visitKey, visit);
+    sessionStorage.setItem(key(""), visit);
+    sessionStorage.setItem(key("-source"), source);
+    sessionStorage.setItem(key("-campaign"), campaign ?? "");
+    sessionStorage.removeItem(key("-step"));
   }
-  return visit;
+  return {
+    visit,
+    source: sessionStorage.getItem(key("-source")) || source,
+    campaign: sessionStorage.getItem(key("-campaign")) || null,
+    stepKey: key("-step"),
+  };
+}
+
+/** Order attribution is opt-in and never crosses tenant boundaries. */
+export async function checkoutAttribution(slug: string): Promise<string | null> {
+  if (funnel?.slug !== slug || !funnel.allowed) return null;
+  const { visit, source, campaign } = currentVisit(slug);
+  // The order link must not race the browser's first asynchronous step write.
+  await recordFunnelStep(slug, visit, 4, source, campaign);
+  return funnel?.slug === slug && funnel.allowed ? visit : null;
 }
 
 function recordFunnel(event: StorefrontEvent) {
   if (!funnel?.allowed) return;
   const { slug } = funnel;
   try {
-    const stepKey = `boutq-visit-step:${slug}`;
-    const step = stepToSend(event, Number(sessionStorage.getItem(stepKey) ?? 0));
+    if (!stepToSend(event, 0)) return;
+    const { visit, source, campaign, stepKey } = currentVisit(slug);
+    const previous = Number(sessionStorage.getItem(stepKey) ?? 0);
+    const step = stepToSend(event, previous);
     if (!step) return;
-    const visit = visitId(slug);
     sessionStorage.setItem(stepKey, String(step));
-    // Read once, as the visit starts: later pages of the store are not where it came from.
-    const sourceKey = `boutq-visit-source:${slug}`;
-    let source = sessionStorage.getItem(sourceKey);
-    if (!source) {
-      source = visitSource({
-        search: window.location.search,
-        referrer: document.referrer,
-        userAgent: navigator.userAgent,
-        host: window.location.hostname,
-      });
-      sessionStorage.setItem(sourceKey, source);
-      // The campaign word the store tagged its link with (`?utm_campaign=final-call`), if any.
-      sessionStorage.setItem(
-        `boutq-visit-campaign:${slug}`,
-        campaignWord(new URLSearchParams(window.location.search).get("utm_campaign")) ?? "",
-      );
-    }
-    const campaign = sessionStorage.getItem(`boutq-visit-campaign:${slug}`) || null;
     void recordFunnelStep(slug, visit, step, source, campaign).catch(() => {
-      // A step that could not be sent is not counted; the page goes on.
+      // Retry on a later event, unless another step or campaign has superseded this one.
+      try {
+        if (
+          sessionStorage.getItem(`boutq-visit:${slug}`) === visit &&
+          sessionStorage.getItem(stepKey) === String(step)
+        )
+          sessionStorage.setItem(stepKey, String(previous));
+      } catch {
+        // Storage unavailable.
+      }
     });
   } catch {
     // Storage unavailable (a private window): this visit is not counted.
@@ -131,7 +155,7 @@ export function recordCheckoutProgress(part: number, problem: string | null) {
   if (!funnel.allowed) return;
   const { slug } = funnel;
   try {
-    void recordCheckoutStep(slug, visitId(slug), part, problem).catch(() => {
+    void recordCheckoutStep(slug, currentVisit(slug).visit, part, problem).catch(() => {
       // Not recorded; checkout goes on.
     });
   } catch {
@@ -142,37 +166,37 @@ export function recordCheckoutProgress(part: number, problem: string | null) {
 /** The ads' click ids from the landing page's address, kept for the tab (`landingClicks`). */
 const CLICK_KEYS = { fbc: "boutq-fbc", ttclid: "boutq-ttclid", scClickId: "boutq-sccid" } as const;
 
-export function rememberAdClick() {
+export function rememberAdClick(brandId: string) {
   try {
     const clicks = landingClicks(window.location.search, Date.now());
     for (const key of Object.keys(CLICK_KEYS) as (keyof typeof CLICK_KEYS)[]) {
       const value = clicks[key];
-      if (value) sessionStorage.setItem(CLICK_KEYS[key], value);
+      if (value) sessionStorage.setItem(`${CLICK_KEYS[key]}:${brandId}`, value);
     }
   } catch {
     // Storage unavailable: the pixels' own cookies, if any, still name the ad.
   }
 }
 
-function keptClick(key: keyof typeof CLICK_KEYS): string | null {
+function keptClick(key: keyof typeof CLICK_KEYS, brandId: string): string | null {
   try {
-    return sessionStorage.getItem(CLICK_KEYS[key]);
+    return sessionStorage.getItem(`${CLICK_KEYS[key]}:${brandId}`);
   } catch {
     return null;
   }
 }
 
 /** The visit's ad cookies and click ids, for the store's server. */
-function visitCookies() {
+function visitCookies(brandId: string) {
   const cookies = document.cookie;
   return {
     pageUrl: window.location.href,
     fbp: readCookie(cookies, "_fbp"),
-    fbc: readCookie(cookies, "_fbc") ?? keptClick("fbc"),
+    fbc: readCookie(cookies, "_fbc") ?? keptClick("fbc", brandId),
     ttp: readCookie(cookies, "_ttp"),
-    ttclid: keptClick("ttclid"),
+    ttclid: keptClick("ttclid", brandId),
     scid: readCookie(cookies, "_scid"),
-    scClickId: keptClick("scClickId"),
+    scClickId: keptClick("scClickId", brandId),
   };
 }
 
@@ -188,7 +212,7 @@ function sendToServer(
   eventId: string,
   brandId: string,
 ): Promise<void> {
-  const cookies = visitCookies();
+  const cookies = visitCookies(brandId);
   const meta = metaPayload(payload);
   let sending: Promise<unknown> | null = null;
   const giftCardPurchase = payload.gift_card_purchase_id;

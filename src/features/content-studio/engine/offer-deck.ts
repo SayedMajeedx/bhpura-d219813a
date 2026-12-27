@@ -27,7 +27,7 @@ export type DeckPiece = {
 
 /** A slide and the places of its pieces in the deck. */
 export type DeckPlanSlide = {
-  kind: "cover" | "deal" | "pieces" | "list" | "order";
+  kind: "hook" | "cover" | "deal" | "pieces" | "list" | "order";
   pieces: number[];
 };
 
@@ -37,6 +37,8 @@ export type OfferDeck = {
   pieces: DeckPiece[];
   slides: DeckPlanSlide[];
   currency: string;
+  /** Merchant's editorial opener, independent of the offer's words. */
+  hook?: string;
   /** The offer's name over the cover's words. */
   eyebrow: string;
   /** The merchant's own words for the cover ("" sets the number large instead). */
