@@ -3,6 +3,7 @@ import { wholeDocument, isWholeDocument, DOCUMENT_RETRIES } from "../src/lib/who
 import { appBootGuardScript, BOOT_GUARD_AFTER_MS } from "../src/lib/app-boot-guard";
 import { adminAppHead } from "../src/lib/admin-app-head";
 import { runAdminWorker } from "./helpers/admin-worker";
+import offlinePage from "../public/admin-app/offline.html?raw";
 
 // The owner's report of 2026-11-06: the admin opened on a white page most of the time, with no way
 // to reload it. The first render on a fresh server copy lost its body to a failed stream.
@@ -205,19 +206,35 @@ describe("the worker when a page cannot be fetched", () => {
     // open a redirected answer from a worker: the page meant for no connection was itself a failure.
     const worker = runAdminWorker({
       fetch: async () => {
-        const answer = new Response("<html>offline</html>", {
+        const answer = new Response(offlinePage, {
           headers: { "content-type": "text/html" },
         });
         Object.defineProperty(answer, "redirected", { value: true });
+        Object.defineProperty(answer, "url", { value: "https://boutq.store/admin-app/offline" });
         return answer;
       },
     });
     await worker.fire("install", {});
     const kept = worker.stored.get("/admin-app/offline.html") as Response;
     expect(kept.redirected).toBe(false);
-    expect(kept.status).toBe(200);
+    expect(kept.status).toBe(503);
     expect(kept.headers.get("content-type")).toContain("text/html");
-    expect(await kept.text()).toBe("<html>offline</html>");
+    expect(await kept.text()).toBe(offlinePage);
+  });
+
+  it.each([
+    ["https://boutq.store/admin-app/offline", "<html>unmarked</html>"],
+    ["https://other.example/admin-app/offline", offlinePage],
+  ])("rejects an untrusted offline shell from %s", async (url, body) => {
+    const worker = runAdminWorker({
+      fetch: async () => {
+        const answer = html(body);
+        Object.defineProperty(answer, "url", { value: url });
+        return answer;
+      },
+    });
+    await worker.fire("install", {});
+    expect(worker.stored.has("/admin-app/offline.html")).toBe(false);
   });
 
   it("clears the offline page an earlier version kept, redirected", async () => {
