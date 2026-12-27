@@ -578,7 +578,7 @@ function NabdaOtpPilotCard({ isAr }: { isAr: boolean }) {
         <Input
           dir="ltr"
           inputMode="numeric"
-          maxLength={6}
+          data-no-auto-zero
           value={code}
           onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
           placeholder={isAr ? "الرمز من 6 أرقام" : "6-digit code"}

@@ -1,3 +1,4 @@
+import { checkoutScope, writeCheckout } from "@/features/checkout/lib/checkout-session";
 import { termsPageSlug } from "@/lib/cms-pages";
 import { SectionSkeleton } from "@/components/ui/section-skeleton";
 import { useDeliveryTime } from "@/features/checkout/hooks/use-delivery-time";
@@ -60,7 +61,10 @@ import { useCheckoutGiftCard } from "@/features/checkout/hooks/use-checkout-gift
 import { giftSummaryLines, useCheckoutGift } from "@/features/checkout/hooks/use-checkout-gift";
 import { GiftOrderFields } from "@/features/checkout/components/GiftOrderFields";
 import { advanceAfterGiftCard, giftCardPay } from "@/features/checkout/lib/gift-card-pay";
-import { AccountExistsDialog } from "@/features/checkout/components/AccountExistsDialog";
+import { CheckoutSignInLink } from "@/features/checkout/components/CheckoutSignInLink";
+import { OrderExtrasCard } from "@/features/checkout/components/OrderExtrasCard";
+import { useFieldMarks } from "@/features/checkout/hooks/use-field-marks";
+import { useRememberedDetails } from "@/features/checkout/hooks/use-remembered-details";
 import { AppointmentDetailsCard } from "@/features/checkout/components/AppointmentDetailsCard";
 import {
   appointmentCheckoutForm,
@@ -73,6 +77,13 @@ export const Route = createFileRoute("/$slug/checkout")({
 });
 
 function Checkout() {
+  const { brand, session, sessionReady } = useStorefront();
+  if (sessionReady === false) return <SectionSkeleton rows={3} />;
+  const scope = checkoutScope(brand.id, session?.user?.id);
+  return <ScopedCheckout key={scope} scope={scope} />;
+}
+
+function ScopedCheckout({ scope }: { scope: string }) {
   const {
     brand,
     settings,
@@ -95,7 +106,7 @@ function Checkout() {
   }, [brand.slug, navigate, settings]);
 
   const [shareOpen, setShareOpen] = useState(false);
-  const { paymentErrorState, mounted } = usePaymentReturnError(t);
+  const { paymentErrorState } = usePaymentReturnError(t);
 
   // Marketing (offers, cart reminders) is the shopper's to opt into: the box starts unticked.
   const [marketingConsent, setMarketingConsent] = useState<boolean>(false);
@@ -109,7 +120,7 @@ function Checkout() {
     setGiftRecipient,
     giftMessage,
     setGiftMessage,
-  } = useCheckoutForm();
+  } = useCheckoutForm(scope);
   const {
     customerId,
     savedAddresses,
@@ -126,12 +137,7 @@ function Checkout() {
   // of 2026-11-15: a required tick held the button greyed out until it was found).
   const acceptedTerms = true;
 
-  const {
-    showAccountPopup,
-    setShowAccountPopup,
-    setIgnoredAccountWarning,
-    checkRegisteredAccount,
-  } = useRegisteredAccountCheck({ brand, session });
+  const { account, checkRegisteredAccount } = useRegisteredAccountCheck({ brand, session });
 
   // A cart finishing a booking is a service appointment, not a delivery.
   const appointment = bookingOfCart(cart);
@@ -171,7 +177,29 @@ function Checkout() {
     setMethod,
     estimatedDeliveryLines,
     homeEstimateLines,
-  } = useCheckoutFulfillment({ settings, lang, appointment, kinds: estimateKinds });
+  } = useCheckoutFulfillment({ scope, settings, lang, appointment, kinds: estimateKinds });
+
+  const resetDeliveryAddress = () => {
+    setSelectedAddressId("manual");
+    setForm((current) => ({
+      ...current,
+      label: "",
+      region: "",
+      block: "",
+      road: "",
+      house: "",
+      flat: "",
+    }));
+  };
+  // A guest who asked for it finds their details filled in on this device.
+  const remembered = useRememberedDetails({
+    slug: brand.slug,
+    form,
+    setForm,
+    country: selectedCountryCode,
+    signedIn: Boolean(session),
+    enabled: cartReady && cart.length > 0 && !appointment,
+  });
 
   // A booking happens at its own place: not picked up, not delivered, not digital.
   useEffect(() => {
@@ -191,18 +219,30 @@ function Checkout() {
     pickupPartners,
     partnerId,
     setPartnerId,
-  } = usePickupAndDigital({ brand, settings, lang, cart, madeToOrderIds });
+  } = usePickupAndDigital({ scope, brand, settings, lang, cart, madeToOrderIds });
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      sessionStorage.setItem("checkout_form", JSON.stringify(form));
-      sessionStorage.setItem("checkout_method", method);
-      sessionStorage.setItem("checkout_fulfillment", fulfillment);
-      sessionStorage.setItem("checkout_branchId", branchId);
-      sessionStorage.setItem("checkout_digitalChannel", digitalChannel);
-      sessionStorage.setItem("checkout_digitalContact", digitalContact);
+      writeCheckout(scope, "checkout_form", JSON.stringify(form));
+      writeCheckout(scope, "checkout_method", method);
+      writeCheckout(scope, "checkout_destination", selectedDestination);
+      writeCheckout(scope, "checkout_country", selectedCountryCode);
+      writeCheckout(scope, "checkout_fulfillment", fulfillment);
+      writeCheckout(scope, "checkout_branchId", branchId);
+      writeCheckout(scope, "checkout_digitalChannel", digitalChannel);
+      writeCheckout(scope, "checkout_digitalContact", digitalContact);
     }
-  }, [form, method, fulfillment, branchId, digitalChannel, digitalContact]);
+  }, [
+    scope,
+    form,
+    method,
+    fulfillment,
+    branchId,
+    digitalChannel,
+    digitalContact,
+    selectedDestination,
+    selectedCountryCode,
+  ]);
   const {
     promoInput,
     setPromoInput,
@@ -462,28 +502,28 @@ function Checkout() {
     t,
   });
 
+  const formInput = {
+    form,
+    fulfillment,
+    acceptedTerms,
+    selectedCountryCode,
+    home,
+    method,
+    benefitReceipt,
+    branches,
+    branchId,
+    partnerId,
+    digitalChannel,
+    digitalContact,
+    appointment: Boolean(appointment),
+    receiptRequired: !giftPay?.coversNow,
+    t,
+  };
+  const timeMissing = deliveryTime.requested?.missing ?? null;
   // Where checkout loses people: how far the shopper got and what stood in the way.
-  useCheckoutProgress(
-    {
-      form,
-      fulfillment,
-      acceptedTerms,
-      selectedCountryCode,
-      home,
-      method,
-      benefitReceipt,
-      branches,
-      branchId,
-      partnerId,
-      digitalChannel,
-      digitalContact,
-      appointment: Boolean(appointment),
-      receiptRequired: !giftPay?.coversNow,
-      t,
-    },
-    Boolean(deliveryTime.requested?.missing),
-    cart.length > 0,
-  );
+  useCheckoutProgress(formInput, Boolean(timeMissing), cart.length > 0);
+  // "Place order" with something missing marks each field and goes to the first.
+  const { marks, showProblems } = useFieldMarks(formInput, timeMissing);
 
   const { submitting, submit } = usePlaceOrder({
     brand,
@@ -526,6 +566,7 @@ function Checkout() {
     marketingConsent,
     giftCardCode: giftPay ? giftCard.card?.code : null,
     giftCardCoversNow: Boolean(giftPay?.coversNow),
+    showProblems,
   });
 
   // Until the saved cart is read, the page's shape, not "your cart is empty".
@@ -580,14 +621,9 @@ function Checkout() {
           {!session && !appointment && (
             <p className="text-sm text-muted-foreground">
               {t("لديك حساب؟", "Have an account?")}{" "}
-              <Link
-                to="/$slug/auth"
-                params={{ slug: brand.slug }}
-                search={{ redirect: mounted ? window.location.pathname : "" }}
-                className="font-semibold text-foreground underline underline-offset-4"
-              >
+              <CheckoutSignInLink>
                 {t("سجّل الدخول لملء بياناتك", "Sign in to fill in your details")}
-              </Link>
+              </CheckoutSignInLink>
             </p>
           )}
         </div>
@@ -599,6 +635,7 @@ function Checkout() {
             grandTotal={grandTotal}
             currency={currency}
             lang={lang}
+            delivery={fulfillment === "delivery" ? shipping : null}
             t={t}
           />
         )}
@@ -616,24 +653,11 @@ function Checkout() {
             home={home}
             form={form}
             fulfillment={fulfillment}
-            giftFields={
-              <GiftOrderFields
-                gift={gift}
-                isGift={isGift}
-                setIsGift={setIsGift}
-                recipient={giftRecipient}
-                setRecipient={setGiftRecipient}
-                message={giftMessage}
-                setMessage={setGiftMessage}
-                currency={currency}
-                lang={lang}
-                t={t}
-              />
-            }
-            saveToProfile={saveToProfile}
-            session={session}
+            account={account}
+            filledFromDevice={remembered.filled}
+            onClearDetails={remembered.forget}
+            marks={marks}
             setForm={setForm}
-            setSaveToProfile={setSaveToProfile}
             setWhatsappOrderUpdates={setWhatsappOrderUpdates}
             t={t}
             whatsappOrderUpdates={whatsappOrderUpdates}
@@ -665,6 +689,7 @@ function Checkout() {
             pickupPartners={pickupPartners}
             partnerId={partnerId}
             setPartnerId={setPartnerId}
+            mark={marks.branch}
           />
         )}
 
@@ -674,6 +699,7 @@ function Checkout() {
             digitalContact={digitalContact}
             setDigitalChannel={setDigitalChannel}
             setDigitalContact={setDigitalContact}
+            mark={marks.digital_contact}
             t={t}
           />
         )}
@@ -695,16 +721,57 @@ function Checkout() {
             selectedZone={selectedZone}
             setForm={setForm}
             setSelectedAddressId={setSelectedAddressId}
-            setSelectedCountryCode={setSelectedCountryCode}
-            setSelectedDestination={setSelectedDestination}
+            setSelectedCountryCode={(next) => {
+              if (next !== selectedCountryCode) resetDeliveryAddress();
+              setSelectedCountryCode(next);
+            }}
+            setSelectedDestination={(next) => {
+              if (next !== selectedDestination) resetDeliveryAddress();
+              setSelectedDestination(next);
+            }}
             settings={settings}
             t={t}
             totalCartQuantity={totalCartQuantity}
             zones={zones}
+            marks={marks}
           />
         )}
 
-        <DeliveryTimeCard time={deliveryTime} fulfillment={fulfillment} lang={lang} t={t} />
+        <DeliveryTimeCard
+          time={deliveryTime}
+          fulfillment={fulfillment}
+          lang={lang}
+          mark={marks.delivery_time}
+          t={t}
+        />
+
+        {!appointment && (
+          <OrderExtrasCard
+            account={account}
+            checkRegisteredAccount={checkRegisteredAccount}
+            form={form}
+            setForm={setForm}
+            giftFields={
+              <GiftOrderFields
+                gift={gift}
+                isGift={isGift}
+                setIsGift={setIsGift}
+                recipient={giftRecipient}
+                setRecipient={setGiftRecipient}
+                message={giftMessage}
+                setMessage={setGiftMessage}
+                currency={currency}
+                lang={lang}
+                t={t}
+              />
+            }
+            marks={marks}
+            signedIn={Boolean(session)}
+            save={session ? saveToProfile : remembered.remember}
+            onSave={session ? setSaveToProfile : remembered.chooseRemember}
+            t={t}
+          />
+        )}
 
         <PaymentMethodCard
           availableMethods={availableMethods}
@@ -833,16 +900,6 @@ function Checkout() {
         closedToOrders={closedToOrders}
         receiptRequired={!giftPay?.coversNow}
         leftToPay={giftPay ? giftPay.left : null}
-        t={t}
-      />
-
-      <AccountExistsDialog
-        brand={brand}
-        lang={lang}
-        mounted={mounted}
-        setIgnoredAccountWarning={setIgnoredAccountWarning}
-        setShowAccountPopup={setShowAccountPopup}
-        showAccountPopup={showAccountPopup}
         t={t}
       />
     </div>

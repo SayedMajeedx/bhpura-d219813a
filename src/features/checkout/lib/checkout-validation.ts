@@ -8,37 +8,33 @@ import type {
   Storefront,
 } from "@/features/checkout/types";
 
-type CheckoutFormInput = Parameters<typeof checkoutFormProblem>[0];
+/** A place on the page a problem can be shown at (`fieldElement` in `field-problems.ts`). */
+export type CheckoutField =
+  | "phone"
+  | "name"
+  | "email"
+  | "region"
+  | "block"
+  | "road"
+  | "house"
+  | "terms"
+  | "method"
+  | "receipt"
+  | "branch"
+  | "digital_contact"
+  | "delivery_time";
 
-/** What stops the order from being placed, in the shopper's words, or null. */
-export function checkoutFormError(input: CheckoutFormInput): string | null {
-  return checkoutFormProblem(input)?.message ?? null;
-}
+export type FieldProblem = {
+  field: CheckoutField;
+  /** What the store's checkout report counts (`record_checkout_step`). */
+  code: CheckoutProblem;
+  /** Said under the field. */
+  message: string;
+  /** Said for the order as a whole, when it is not the field's own words. */
+  summary?: string;
+};
 
-/**
- * What stops the order from being placed, or null: name and phone (no phone
- * for digital), a valid email when given, the terms, a full address (as
- * the country it goes to writes one), a payment method, the Benefit receipt, a pickup branch,
- * and the digital delivery contact. Its code is what the store's checkout
- * report counts (`record_checkout_step`).
- */
-export function checkoutFormProblem({
-  form,
-  fulfillment,
-  acceptedTerms,
-  selectedCountryCode,
-  home = DEFAULT_HOME_COUNTRY,
-  method,
-  benefitReceipt,
-  branches,
-  branchId,
-  partnerId = "",
-  digitalChannel,
-  digitalContact,
-  appointment = false,
-  receiptRequired = true,
-  t,
-}: {
+type CheckoutFormInput = {
   form: CheckoutForm;
   fulfillment: Fulfillment;
   acceptedTerms: boolean;
@@ -59,22 +55,69 @@ export function checkoutFormProblem({
   /** False when a gift card pays all the transfer would have asked for. */
   receiptRequired?: boolean;
   t: Storefront["t"];
-}): { code: CheckoutProblem; message: string } | null {
-  const problem = (code: CheckoutProblem, message: string) => ({ code, message });
-  if (!form.name.trim() || (fulfillment !== "digital" && !form.phone.trim())) {
-    return problem("name_phone", t("الاسم والهاتف مطلوبان", "Name and phone are required"));
+};
+
+/** What stops the order from being placed, in the shopper's words, or null. */
+export function checkoutFormError(input: CheckoutFormInput): string | null {
+  return checkoutFormProblem(input)?.message ?? null;
+}
+
+/** The first thing that stops the order, for the order as a whole, or null. */
+export function checkoutFormProblem(
+  input: CheckoutFormInput,
+): { code: CheckoutProblem; message: string } | null {
+  const first = checkoutFieldProblems(input)[0];
+  return first ? { code: first.code, message: first.summary ?? first.message } : null;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Everything that stops the order from being placed, one entry a field: phone and name (no phone
+ * for digital), a valid email when given, the terms, a full address (as the country it goes to
+ * writes one), a payment method, the Benefit receipt, a pickup place, and the digital delivery
+ * contact. The page marks each one; it once named only the first, in a note that went away.
+ */
+export function checkoutFieldProblems({
+  form,
+  fulfillment,
+  acceptedTerms,
+  selectedCountryCode,
+  home = DEFAULT_HOME_COUNTRY,
+  method,
+  benefitReceipt,
+  branches,
+  branchId,
+  partnerId = "",
+  digitalChannel,
+  digitalContact,
+  appointment = false,
+  receiptRequired = true,
+  t,
+}: CheckoutFormInput): FieldProblem[] {
+  const problems: FieldProblem[] = [];
+  const add = (field: CheckoutField, code: CheckoutProblem, message: string, summary?: string) =>
+    problems.push({ field, code, message, summary });
+
+  const contact = t("الاسم والهاتف مطلوبان", "Name and phone are required");
+  if (!form.phone.trim()) {
+    if (fulfillment !== "digital") {
+      add("phone", "name_phone", t("رقم الهاتف مطلوب", "Phone number is required"), contact);
+    }
+  } else {
+    // A number that cannot be right is said now: the store cannot reach the shopper with it.
+    const wrong = phoneProblem(form.phone, home);
+    if (wrong) {
+      add("phone", "name_phone", t(phoneProblemText(wrong, "ar"), phoneProblemText(wrong, "en")));
+    }
   }
-  // A number that cannot be right is said now: the store cannot reach the shopper with it.
-  const wrongPhone = form.phone.trim() ? phoneProblem(form.phone, home) : null;
-  if (wrongPhone) {
-    return problem(
-      "name_phone",
-      t(phoneProblemText(wrongPhone, "ar"), phoneProblemText(wrongPhone, "en")),
-    );
+  if (!form.name.trim()) {
+    add("name", "name_phone", t("الاسم مطلوب", "Name is required"), contact);
   }
   const customerEmail = form.email.trim();
-  if (customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
-    return problem(
+  if (customerEmail && !EMAIL.test(customerEmail)) {
+    add(
+      "email",
       "email",
       t(
         "يرجى إدخال بريد إلكتروني صحيح لتصلك تحديثات الطلب",
@@ -83,7 +126,8 @@ export function checkoutFormProblem({
     );
   }
   if (!acceptedTerms) {
-    return problem(
+    add(
+      "terms",
       "terms",
       t(
         "يرجى الموافقة على الشروط والأحكام وسياسة الخصوصية",
@@ -93,32 +137,35 @@ export function checkoutFormProblem({
   }
   if (fulfillment === "delivery" && !appointment) {
     if (addressShape(selectedCountryCode) === "block") {
-      if (!form.region || !form.block.trim() || !form.road.trim() || !form.house.trim()) {
-        return problem(
-          "address",
-          t(
-            `يرجى تعبئة كامل عنوان التوصيل داخل ${countryName(selectedCountryCode, "ar")}`,
-            `Please complete the delivery address in ${countryName(selectedCountryCode, "en")}`,
-          ),
-        );
-      }
+      const whole = t(
+        `يرجى تعبئة كامل عنوان التوصيل داخل ${countryName(selectedCountryCode, "ar")}`,
+        `Please complete the delivery address in ${countryName(selectedCountryCode, "en")}`,
+      );
+      if (!form.region.trim())
+        add("region", "address", t("المنطقة مطلوبة", "Area is required"), whole);
+      if (!form.block.trim())
+        add("block", "address", t("المجمع مطلوب", "Block is required"), whole);
+      if (!form.road.trim()) add("road", "address", t("الطريق مطلوب", "Road is required"), whole);
+      if (!form.house.trim())
+        add("house", "address", t("المنزل مطلوب", "House is required"), whole);
     } else {
-      if (!form.region.trim() || !form.road.trim() || !form.house.trim()) {
-        return problem(
-          "address",
-          t(
-            "يرجى إدخال المدينة والحي واسم الشارع والمبنى",
-            "Please enter the city, district, and street address",
-          ),
-        );
-      }
+      const whole = t(
+        "يرجى إدخال المدينة والحي واسم الشارع والمبنى",
+        "Please enter the city, district, and street address",
+      );
+      if (!form.region.trim())
+        add("region", "address", t("المدينة مطلوبة", "City is required"), whole);
+      if (!form.road.trim()) add("road", "address", t("الحي مطلوب", "District is required"), whole);
+      if (!form.house.trim())
+        add("house", "address", t("الشارع مطلوب", "Street is required"), whole);
     }
   }
   if (!method) {
-    return problem("payment_method", t("اختر طريقة دفع", "Choose a payment method"));
+    add("method", "payment_method", t("اختر طريقة دفع", "Choose a payment method"));
   }
   if (method === "benefit" && receiptRequired && !benefitReceipt) {
-    return problem(
+    add(
+      "receipt",
       "receipt",
       t(
         "يرجى إرفاق صورة إيصال التحويل لتأكيد الطلب",
@@ -127,27 +174,28 @@ export function checkoutFormProblem({
     );
   }
   if (fulfillment === "pickup" && branches.length > 0 && !branchId && !partnerId) {
-    return problem("branch", t("اختر الفرع", "Select a branch"));
+    add("branch", "branch", t("اختر الفرع", "Select a branch"));
   }
   if (fulfillment === "digital") {
-    const contact = digitalContact.trim();
-    if (!contact) {
-      return problem(
+    const contactTo = digitalContact.trim();
+    if (!contactTo) {
+      add(
+        "digital_contact",
         "digital_contact",
         t(
           "أدخل البريد الإلكتروني أو رقم/معرّف واتساب",
           "Enter the email or WhatsApp number/user ID",
         ),
       );
-    }
-    if (digitalChannel === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
-      return problem(
+    } else if (digitalChannel === "email" && !EMAIL.test(contactTo)) {
+      add(
+        "digital_contact",
         "digital_email",
         t("أدخل بريداً إلكترونياً صحيحاً", "Enter a valid email address"),
       );
     }
   }
-  return null;
+  return problems;
 }
 
 /**

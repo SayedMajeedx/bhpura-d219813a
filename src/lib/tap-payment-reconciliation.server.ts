@@ -19,6 +19,8 @@ export interface TapReconciliationCandidate {
   brand_id: string;
   payment_gateway_reference: string;
   total?: number | string | null;
+  expectedAmount?: number;
+  gift_card_paid?: number | null;
   currency?: string | null;
 }
 
@@ -40,6 +42,7 @@ export interface TapReconciliationResult {
 
 export interface TapReconciliationDependencies {
   listCandidates(cutoffIso: string, limit: number): Promise<TapReconciliationCandidate[]>;
+  getExpectedAmount?(candidate: TapReconciliationCandidate): Promise<number>;
   getApiKey(brandId: string): Promise<string | null>;
   fetchCharge(chargeId: string, apiKey: string): Promise<TapCharge>;
   applyVerifiedStatus(
@@ -109,8 +112,17 @@ export async function reconcileTapPaymentCandidates(
 
       if (decision === "paid") {
         const chargeAmount = Number(charge.amount);
-        const orderTotal = Number(candidate.total);
-        if (isNaN(chargeAmount) || Math.abs(chargeAmount - orderTotal) > 0.001) {
+        const orderTotal = Number(
+          dependencies.getExpectedAmount
+            ? await dependencies.getExpectedAmount(candidate)
+            : (candidate.expectedAmount ?? candidate.total),
+        );
+        if (
+          charge.amount == null ||
+          !Number.isFinite(chargeAmount) ||
+          !Number.isFinite(orderTotal) ||
+          Math.abs(chargeAmount - orderTotal) > 0.001
+        ) {
           result.errors += 1;
           console.error(
             JSON.stringify({
@@ -172,48 +184,58 @@ function createProductionDependencies(): TapReconciliationDependencies {
   return {
     async listCandidates(cutoffIso, limit) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data, error } = await supabaseAdmin
-        .from("orders")
-        .select("id, brand_id, payment_gateway_reference, total, currency")
-        .in("payment_method", [
-          "card",
-          "tap",
-          "creimax",
-          "credit",
-          "credit_card",
-          "debit_card",
-          "apple_pay",
-          "google_pay",
-        ])
-        .in("payment_status", ["unpaid", "UNPAID"])
-        .not("payment_gateway_reference", "is", null)
-        .lt("created_at", cutoffIso)
-        .not("status", "in", '("cancelled","completed","shipped","delivered","returned")')
-        .order("created_at", { ascending: true })
-        .limit(limit);
+      const { data, error } = await supabaseAdmin.rpc("list_tap_reconciliation_candidates", {
+        p_cutoff: cutoffIso,
+        p_limit: limit,
+      });
       if (error) throw new Error(`candidate query failed: ${error.message}`);
-      return (data ?? [])
-        .filter(
-          (row) =>
-            typeof row.id === "string" &&
-            typeof row.brand_id === "string" &&
-            typeof row.payment_gateway_reference === "string",
-        )
-        .map((row) => ({
+      if (!Array.isArray(data)) throw new Error("candidate query returned invalid data");
+      return data.map((row): TapReconciliationCandidate => {
+        if (
+          !row ||
+          typeof row !== "object" ||
+          Array.isArray(row) ||
+          typeof row.id !== "string" ||
+          typeof row.brand_id !== "string" ||
+          typeof row.payment_gateway_reference !== "string" ||
+          (row.total != null && typeof row.total !== "number" && typeof row.total !== "string") ||
+          (row.gift_card_paid != null && typeof row.gift_card_paid !== "number") ||
+          (row.currency != null && typeof row.currency !== "string")
+        ) {
+          throw new Error("candidate query returned an invalid order");
+        }
+        return {
           id: row.id,
           brand_id: row.brand_id,
           payment_gateway_reference: row.payment_gateway_reference,
           total: row.total,
+          gift_card_paid: row.gift_card_paid,
           currency: row.currency,
-        }));
+        };
+      });
+    },
+    async getExpectedAmount(candidate) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { orderChargePlan } = await import("@/lib/payments/booking-deposit.server");
+      return (
+        await orderChargePlan(
+          supabaseAdmin,
+          {
+            id: candidate.id,
+            total: candidate.total ?? null,
+            gift_card_paid: candidate.gift_card_paid,
+          },
+          candidate.brand_id,
+        )
+      ).amount;
     },
 
     async getApiKey(brandId) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data, error } = await (supabaseAdmin.rpc as CallableFunction)(
-        "get_integration_credential_secret",
-        { p_brand_id: brandId, p_provider: "tap" },
-      );
+      const { data, error } = await supabaseAdmin.rpc("get_integration_credential_secret", {
+        p_brand_id: brandId,
+        p_provider: "tap",
+      });
       if (error) throw new Error(`credential lookup failed: ${error.message}`);
       const credential = Array.isArray(data) ? data[0] : null;
       return credential && typeof credential.api_key === "string" ? credential.api_key : null;

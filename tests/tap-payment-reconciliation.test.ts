@@ -100,6 +100,19 @@ describe("Tap payment reconciliation", () => {
     expect(result.errors).toBe(1);
   });
 
+  test("accepts the actual upfront charge after gift-card tender", async () => {
+    const deps = dependencies({
+      status: "CAPTURED",
+      amount: 15,
+      currency: "BHD",
+      metadata: { order_id: candidate.id, brand_id: candidate.brand_id },
+    });
+    const deposit = { ...candidate, expectedAmount: 15 };
+    vi.mocked(deps.listCandidates).mockResolvedValue([deposit]);
+    expect(await reconcileTapPaymentCandidates(deps)).toMatchObject({ paid: 1, errors: 0 });
+    expect(deps.applyVerifiedStatus).toHaveBeenCalledWith(deposit, "CAPTURED", 15, "BHD");
+  });
+
   test("rejects transition when charge amount does not match order total", async () => {
     const deps = dependencies({
       status: "CAPTURED",

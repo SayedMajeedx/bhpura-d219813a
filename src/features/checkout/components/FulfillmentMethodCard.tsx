@@ -30,7 +30,7 @@ export function FulfillmentMethodCard({
           ? t("أين تُقدَّم الخدمة؟", "Where is the service?")
           : t("طريقة التسليم", "Fulfillment method")}
       </h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         {fulfillmentOptions.map((opt) => {
           const Icon = opt.icon;
           const active = fulfillment === opt.id;
@@ -38,14 +38,15 @@ export function FulfillmentMethodCard({
             <Button
               key={opt.id}
               type="button"
+              aria-pressed={active}
               variant={active ? "outline" : "ghost"}
               onClick={() => setFulfillment(opt.id)}
-              className={`text-start flex items-center justify-start gap-3 h-auto whitespace-normal p-4 rounded-lg border transition ${
+              className={`text-start flex items-center justify-start gap-3 h-auto whitespace-normal p-3 sm:p-4 rounded-lg border transition ${
                 active ? "border-primary bg-primary/10" : ""
               }`}
             >
               <div
-                className={`h-10 w-10 rounded-md grid place-items-center shrink-0 transition-colors ${
+                className={`hidden h-10 w-10 rounded-md sm:grid place-items-center shrink-0 transition-colors ${
                   active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
                 }`}
               >

@@ -2,6 +2,7 @@ import { useId } from "react";
 import { CalendarClock } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { FieldMark } from "@/features/checkout/components/FieldMark";
 import { cn } from "@/lib/utils";
 import { dayLabel, slotLabel, slotValue } from "@/lib/delivery-schedule";
 import type { DeliveryTime } from "@/features/checkout/hooks/use-delivery-time";
@@ -20,26 +21,37 @@ export function DeliveryTimeCard({
   time,
   fulfillment,
   lang,
+  mark,
   t,
 }: {
   time: DeliveryTime;
   fulfillment: string;
   lang: "ar" | "en";
+  /** What "Place order" found missing here. */
+  mark?: string;
   t: (ar: string, en: string) => string;
 }) {
   const daysId = useId();
   const slotsId = useId();
   if (!time.applies) return null;
   return (
-    <Card className="space-y-4 p-5">
+    <Card
+      id="checkout-delivery-time"
+      role="group"
+      aria-labelledby="checkout-delivery-time-title"
+      tabIndex={-1}
+      className="space-y-4 p-5 outline-none"
+      aria-describedby={mark ? "checkout-delivery-time-problem" : undefined}
+    >
       <div className="flex items-center gap-2">
         <CalendarClock className="size-5 text-primary" aria-hidden="true" />
-        <h2 className="font-display text-xl">
+        <h2 id="checkout-delivery-time-title" className="font-display text-xl">
           {fulfillment === "pickup"
             ? t("متى تستلم طلبك؟", "When will you collect it?")
             : t("متى تريد طلبك؟", "When would you like it?")}
         </h2>
       </div>
+      <FieldMark id="checkout-delivery-time" message={mark} />
 
       {time.now && time.days.length === 0 ? (
         <p className="text-sm text-muted-foreground">

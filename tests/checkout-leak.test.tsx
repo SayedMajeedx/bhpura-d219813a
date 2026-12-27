@@ -221,10 +221,7 @@ describe("the customer's details", () => {
         checkRegisteredAccount={() => undefined}
         form={form}
         fulfillment="delivery"
-        saveToProfile={false}
-        session={null}
         setForm={() => undefined}
-        setSaveToProfile={() => undefined}
         setWhatsappOrderUpdates={() => undefined}
         t={t}
         whatsappOrderUpdates={false}
@@ -233,7 +230,7 @@ describe("the customer's details", () => {
     );
     const fields = [...document.querySelectorAll("input")].map((field) => field.name);
     expect(fields).toEqual(["phone", "name"]);
-    // An email is offered under them, not one more empty box to pass.
-    expect(screen.getByRole("button", { name: /email/i })).toBeInTheDocument();
+    // An email is offered among the extras (OrderExtrasCard), not one more thing to pass here.
+    expect(screen.queryByRole("button", { name: /email/i })).toBeNull();
   });
 });

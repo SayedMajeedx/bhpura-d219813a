@@ -37,6 +37,7 @@ export function PhoneInput({
   home = DEFAULT_PHONE_COUNTRY,
   required = false,
   check = false,
+  mark = null,
 }: {
   value: string | null | undefined;
   onChange: (fullE164: string) => void;
@@ -49,6 +50,8 @@ export function PhoneInput({
   home?: string;
   required?: boolean;
   check?: boolean;
+  /** What the form says is wrong with it, shown while the field has no word of its own. */
+  mark?: string | null;
 }) {
   const lang = pageLanguage();
   const [chosen, setChosen] = useState<string | null>(null);
@@ -78,6 +81,7 @@ export function PhoneInput({
   };
 
   const problem = check && left && (required || field.local) ? phoneProblem(value, home) : null;
+  const said = problem ? phoneProblemText(problem, lang) : mark;
   const noteId = id ? `${id}-problem` : undefined;
 
   return (
@@ -128,8 +132,8 @@ export function PhoneInput({
           inputMode="tel"
           autoComplete="tel"
           required={required}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? noteId : undefined}
+          aria-invalid={said ? true : undefined}
+          aria-describedby={said ? noteId : undefined}
           placeholder={placeholder}
           value={field.local}
           onChange={(e) => {
@@ -142,9 +146,9 @@ export function PhoneInput({
           }}
         />
       </div>
-      {problem && (
+      {said && (
         <p id={noteId} role="alert" className="mt-1 text-xs text-destructive">
-          {phoneProblemText(problem, lang)}
+          {said}
         </p>
       )}
     </div>

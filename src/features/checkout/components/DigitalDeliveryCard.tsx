@@ -2,6 +2,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FieldMark, markProps } from "@/features/checkout/components/FieldMark";
 import { Mail, MessageCircle } from "lucide-react";
 import type { Storefront } from "@/features/checkout/types";
 import type { usePickupAndDigital } from "@/features/checkout/hooks/use-pickup-and-digital";
@@ -12,12 +13,15 @@ export function DigitalDeliveryCard({
   digitalContact,
   setDigitalChannel,
   setDigitalContact,
+  mark,
   t,
 }: {
   digitalChannel: ReturnType<typeof usePickupAndDigital>["digitalChannel"];
   digitalContact: ReturnType<typeof usePickupAndDigital>["digitalContact"];
   setDigitalChannel: ReturnType<typeof usePickupAndDigital>["setDigitalChannel"];
   setDigitalContact: ReturnType<typeof usePickupAndDigital>["setDigitalContact"];
+  /** What "Place order" found wrong with the contact. */
+  mark?: string;
   t: Storefront["t"];
 }) {
   return (
@@ -81,7 +85,9 @@ export function DigitalDeliveryCard({
               ? "name@example.com"
               : t("مثال: +973… أو معرّف المستخدم", "e.g. +973… or user ID")
           }
+          {...markProps("digital-delivery-contact", mark)}
         />
+        <FieldMark id="digital-delivery-contact" message={mark} />
       </div>
     </Card>
   );

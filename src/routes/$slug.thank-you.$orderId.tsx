@@ -1,3 +1,10 @@
+import { trackStorefrontEvent } from "@/lib/storefront-analytics";
+import {
+  checkoutScope,
+  clearCheckout,
+  readCheckout,
+} from "@/features/checkout/lib/checkout-session";
+import { isCardPurchase } from "@/lib/payments/purchase-eligibility";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { requestedTimeLabel } from "@/lib/delivery-schedule";
 import { useStorefront } from "@/lib/storefront-context";
@@ -59,7 +66,7 @@ export const Route = createFileRoute("/$slug/thank-you/$orderId")({
 });
 
 function ThankYou() {
-  const { brand, settings, t, lang, clearCart } = useStorefront();
+  const { brand, settings, t, lang, clearCart, session, sessionReady } = useStorefront();
   const search = Route.useSearch();
   const { fulfillment, channel } = search;
   const appointment = parseConfirmation(search);
@@ -77,6 +84,29 @@ function ThankYou() {
   useEffect(() => {
     clearCart();
   }, [clearCart]);
+
+  useEffect(() => {
+    if (!receipt?.purchaseEligible || !isCardPurchase(receipt.paymentMethod)) return;
+    if (sessionReady === false) return;
+    const scope = checkoutScope(brand.id, session?.user?.id);
+    if (readCheckout(scope, "pending_order") === orderId) clearCheckout(scope);
+    void trackStorefrontEvent(
+      "purchase",
+      {
+        transaction_id: orderId,
+        currency: receipt.currency,
+        value: receipt.total,
+        shipping: receipt.shipping,
+        items: receipt.lines.map((line) => ({
+          item_id: line.product_id,
+          item_name: line.name_en || line.name_ar || line.description,
+          price: line.unit_price,
+          quantity: line.quantity,
+        })),
+      },
+      orderId,
+    );
+  }, [receipt, orderId, brand.id, session?.user?.id, sessionReady]);
 
   const isPickup = fulfillment === "pickup";
   const isDigital = fulfillment === "digital";

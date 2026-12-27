@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { orderChargePlan } from "@/lib/payments/booking-deposit.server";
-import { chargeMatches, paidOrderUpdate } from "@/lib/payments/charge-plan";
+import { chargeMatches, alreadySettled } from "@/lib/payments/charge-plan";
 import { orderBookingConfirmation } from "@/lib/bookings/confirmation.server";
 import { confirmationSearch as appointmentSearch } from "@/lib/bookings/confirmation";
 
@@ -46,13 +46,16 @@ export const Route = createFileRoute("/api/public/payments/tap-redirect")({
           }
 
           // 3. Query Tap Charges API for the status
-          const tapRes = await fetch(`https://api.tap.company/v2/charges/${tapId}`, {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${credential.api_key}`,
-              "Content-Type": "application/json",
+          const tapRes = await fetch(
+            `https://api.tap.company/v2/charges/${encodeURIComponent(tapId)}`,
+            {
+              method: "GET",
+              headers: {
+                Authorization: `Bearer ${credential.api_key}`,
+                "Content-Type": "application/json",
+              },
             },
-          });
+          );
 
           if (!tapRes.ok) {
             throw new Error(`Failed to fetch charge status from Tap: ${await tapRes.text()}`);
@@ -76,7 +79,7 @@ export const Route = createFileRoute("/api/public/payments/tap-redirect")({
           const { data: order, error: orderError } = await supabaseAdmin
             .from("orders")
             .select(
-              "id, total, gift_card_paid, currency, payment_gateway_reference, fulfillment_method, digital_delivery_channel",
+              "id, total, gift_card_paid, advance_paid, payment_status, status, currency, payment_gateway_reference, fulfillment_method, digital_delivery_channel",
             )
             .eq("id", orderId)
             .eq("brand_id", brandId)
@@ -111,11 +114,17 @@ export const Route = createFileRoute("/api/public/payments/tap-redirect")({
           // 4. Handle success vs failure
           if (chargeStatus === "CAPTURED" || chargeStatus === "SUCCESS") {
             // Paid (or its booking's deposit paid) and confirmed
-            const { error: updateError } = await supabaseAdmin
-              .from("orders")
-              .update(paidOrderUpdate(plan, tapId) as any)
-              .eq("id", orderId)
-              .eq("brand_id", brandId);
+            const { data: transitioned, error: updateError } = await supabaseAdmin.rpc(
+              "reconcile_verified_tap_order",
+              {
+                p_order_id: orderId,
+                p_brand_id: brandId,
+                p_charge_id: tapId,
+                p_verified_status: chargeStatus,
+                p_verified_amount: Number(chargeData.amount),
+                p_verified_currency: chargeCurrency,
+              },
+            );
 
             if (updateError) {
               console.error("[Tap Redirect Update Error]:", updateError);
@@ -124,6 +133,31 @@ export const Route = createFileRoute("/api/public/payments/tap-redirect")({
               });
             }
 
+            if (transitioned !== true) {
+              const { data: latest } = await supabaseAdmin
+                .from("orders")
+                .select("payment_status, advance_paid, status, payment_gateway_reference")
+                .eq("id", orderId)
+                .eq("brand_id", brandId)
+                .maybeSingle();
+              if (
+                !latest ||
+                latest.payment_gateway_reference !== tapId ||
+                ["cancelled", "canceled", "returned", "refunded", "deleted"].includes(
+                  String(latest.status).toLowerCase(),
+                ) ||
+                !alreadySettled(latest.payment_status, plan, latest.advance_paid)
+              ) {
+                console.error("[Tap payment needs merchant review]", {
+                  orderId,
+                  brandId,
+                  chargeId: tapId,
+                });
+                return new Response("Payment verified; order needs merchant review.", {
+                  status: 409,
+                });
+              }
+            }
             // A booking's appointment shows on the thank-you page too.
             const appointment = await orderBookingConfirmation(supabaseAdmin, orderId, brandId);
             const confirmationSearch = new URLSearchParams({
@@ -159,13 +193,17 @@ export const Route = createFileRoute("/api/public/payments/tap-redirect")({
             );
 
             if (terminalFailureStatuses.has(chargeStatus || "")) {
-              const { error: cancelError } = await supabaseAdmin
-                .from("orders")
-                .update({
-                  payment_status: chargeStatus === "DECLINED" ? "declined" : "failed",
-                } as any)
-                .eq("id", orderId)
-                .eq("brand_id", brandId);
+              const { error: cancelError } = await supabaseAdmin.rpc(
+                "reconcile_verified_tap_order",
+                {
+                  p_order_id: orderId,
+                  p_brand_id: brandId,
+                  p_charge_id: tapId,
+                  p_verified_status: chargeStatus || "",
+                  p_verified_amount: 0,
+                  p_verified_currency: chargeCurrency,
+                },
+              );
               if (cancelError) {
                 console.error("[Tap Redirect Cancellation Error]:", cancelError);
                 return new Response("Payment failed but order cancellation failed.", {

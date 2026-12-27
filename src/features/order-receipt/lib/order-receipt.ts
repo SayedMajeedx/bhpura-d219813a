@@ -28,6 +28,7 @@ export type ReceiptField = {
 export type ReceiptLine = NamedOrderLine & {
   /** The line's id, for a return asked for from the tracking page. */
   id?: string;
+  product_id?: string | null;
   unit_price?: number;
   quantity: number;
   line_total: number;
@@ -51,6 +52,8 @@ export type OrderReceipt = {
   paid: number;
   paymentMethod: string | null;
   paymentStatus: string | null;
+  /** Verified against the order’s own payment plan for conversion tracking. */
+  purchaseEligible?: boolean;
   status: string;
   fulfillmentStatus: string | null;
   fulfillmentMethod: string | null;

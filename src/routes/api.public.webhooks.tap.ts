@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { orderChargePlan } from "@/lib/payments/booking-deposit.server";
-import { alreadySettled, chargeMatches, paidOrderUpdate } from "@/lib/payments/charge-plan";
+import { alreadySettled, chargeMatches } from "@/lib/payments/charge-plan";
 
 export const Route = createFileRoute("/api/public/webhooks/tap")({
   server: {
@@ -120,6 +120,9 @@ export const Route = createFileRoute("/api/public/webhooks/tap")({
             return new Response("Order not found.", { status: 404 });
           }
 
+          if (targetOrder.payment_gateway_reference !== chargeId)
+            return new Response("Payment reference verification failure.", { status: 400 });
+
           // A booking with a deposit was charged only its deposit (charge-plan).
           const plan = await orderChargePlan(supabaseAdmin, targetOrder, brandId);
 
@@ -176,17 +179,48 @@ export const Route = createFileRoute("/api/public/webhooks/tap")({
 
           // 6. Update order status once authoritatively verified by Tap and passed replay checks
           if (verifiedStatus === "CAPTURED" || verifiedStatus === "SUCCESS") {
-            const { error: updateError } = await supabaseAdmin
-              .from("orders")
-              .update(paidOrderUpdate(plan, chargeId) as any)
-              .eq("id", orderId)
-              .eq("brand_id", brandId);
+            const { data: transitioned, error: updateError } = await supabaseAdmin.rpc(
+              "reconcile_verified_tap_order",
+              {
+                p_order_id: orderId,
+                p_brand_id: brandId,
+                p_charge_id: chargeId,
+                p_verified_status: verifiedStatus,
+                p_verified_amount: Number(tapCharge.amount),
+                p_verified_currency: chargeCurrency,
+              },
+            );
 
             if (updateError) {
               console.error("[Tap Webhook Update Error]:", updateError);
               return new Response("Payment update failed.", { status: 500 });
             }
 
+            if (transitioned !== true) {
+              const { data: latest } = await supabaseAdmin
+                .from("orders")
+                .select("payment_status, advance_paid, status, payment_gateway_reference")
+                .eq("id", orderId)
+                .eq("brand_id", brandId)
+                .maybeSingle();
+              if (
+                !latest ||
+                latest.payment_gateway_reference !== chargeId ||
+                ["cancelled", "canceled", "returned", "refunded", "deleted"].includes(
+                  String(latest.status).toLowerCase(),
+                ) ||
+                !alreadySettled(latest.payment_status, plan, latest.advance_paid)
+              ) {
+                console.error("[Tap payment needs merchant review]", {
+                  orderId,
+                  brandId,
+                  chargeId: chargeId,
+                });
+                return new Response("Payment verified; order needs merchant review.", {
+                  status: 409,
+                });
+              }
+            }
             console.log(
               `[Tap Webhook Success]: Securely verified and confirmed payment for Order ${orderId}`,
             );
@@ -205,13 +239,17 @@ export const Route = createFileRoute("/api/public/webhooks/tap")({
               "VOID",
             ]);
             if (terminalFailureStatuses.has(verifiedStatus || "")) {
-              const { error: cancelError } = await supabaseAdmin
-                .from("orders")
-                .update({
-                  payment_status: verifiedStatus === "DECLINED" ? "declined" : "failed",
-                } as any)
-                .eq("id", orderId)
-                .eq("brand_id", brandId);
+              const { error: cancelError } = await supabaseAdmin.rpc(
+                "reconcile_verified_tap_order",
+                {
+                  p_order_id: orderId,
+                  p_brand_id: brandId,
+                  p_charge_id: chargeId,
+                  p_verified_status: verifiedStatus || "",
+                  p_verified_amount: 0,
+                  p_verified_currency: chargeCurrency,
+                },
+              );
               if (cancelError) {
                 console.error("[Tap Webhook Cancellation Error]:", cancelError);
                 return new Response("Payment status update failed.", {

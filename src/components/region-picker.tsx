@@ -27,6 +27,7 @@ export function RegionPicker({
   allLabel,
   icon,
   className,
+  ...marked
 }: {
   id?: string;
   value: string | null | undefined;
@@ -36,6 +37,8 @@ export function RegionPicker({
   allLabel?: string;
   icon?: ReactNode;
   className?: string;
+  "aria-invalid"?: true;
+  "aria-describedby"?: string;
 }) {
   const isAr = lang === "ar";
   const [open, setOpen] = useState(false);
@@ -63,7 +66,11 @@ export function RegionPicker({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className={cn("w-full justify-between gap-2 px-3 font-normal", className)}
+          className={cn(
+            "w-full justify-between gap-2 px-3 font-normal aria-invalid:border-destructive",
+            className,
+          )}
+          {...marked}
         >
           <span className="flex min-w-0 items-center gap-1.5">
             {icon}

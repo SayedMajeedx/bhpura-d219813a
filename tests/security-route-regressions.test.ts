@@ -264,7 +264,15 @@ describe("server route security regressions", () => {
       }),
       update: updateSpy,
     }));
-    supabaseAdmin.rpc.mockResolvedValue({ data: [{ api_key: "test-key" }], error: null });
+    supabaseAdmin.rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "reconcile_verified_tap_order"
+          ? true
+          : name === "order_advance_due"
+            ? null
+            : [{ api_key: "test-key" }],
+      error: null,
+    }));
 
     for (const charge of [
       { amount: 1.0, currency: "BHD" },
@@ -319,7 +327,15 @@ describe("server route security regressions", () => {
             update,
           },
     );
-    supabaseAdmin.rpc.mockResolvedValue({ data: [{ api_key: "test-key" }], error: null });
+    supabaseAdmin.rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "reconcile_verified_tap_order"
+          ? true
+          : name === "order_advance_due"
+            ? null
+            : [{ api_key: "test-key" }],
+      error: null,
+    }));
     const redirect = (amount: number) => {
       vi.stubGlobal(
         "fetch",
@@ -349,13 +365,16 @@ describe("server route security regressions", () => {
     expect((await redirect(12.5)).status).toBe(400);
     expect(update).not.toHaveBeenCalled();
 
-    await redirect(3.75);
-    expect(update).toHaveBeenCalledWith({
-      payment_status: "partially_paid",
-      advance_paid: 3.75,
-      status: "confirmed",
-      payment_gateway_reference: "chg_1",
+    expect((await redirect(3.75)).status).toBe(302);
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith("reconcile_verified_tap_order", {
+      p_order_id: "order-1",
+      p_brand_id: "brand-1",
+      p_charge_id: "chg_1",
+      p_verified_status: "CAPTURED",
+      p_verified_amount: 3.75,
+      p_verified_currency: "BHD",
     });
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("returns 500 instead of reporting payment success when the order update fails", async () => {
@@ -382,7 +401,15 @@ describe("server route security regressions", () => {
         eq: vi.fn().mockReturnValue({ eq: updateEqBrand }),
       }),
     }));
-    supabaseAdmin.rpc.mockResolvedValue({ data: [{ api_key: "test-key" }], error: null });
+    supabaseAdmin.rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "reconcile_verified_tap_order"
+          ? null
+          : name === "order_advance_due"
+            ? null
+            : [{ api_key: "test-key" }],
+      error: name === "reconcile_verified_tap_order" ? { message: "write failed" } : null,
+    }));
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -435,7 +462,15 @@ describe("server route security regressions", () => {
       }),
       delete: deleteOrder,
     }));
-    supabaseAdmin.rpc.mockResolvedValue({ data: [{ api_key: "test-key" }], error: null });
+    supabaseAdmin.rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "reconcile_verified_tap_order"
+          ? true
+          : name === "order_advance_due"
+            ? null
+            : [{ api_key: "test-key" }],
+      error: null,
+    }));
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -488,7 +523,15 @@ describe("server route security regressions", () => {
       }),
       update,
     }));
-    supabaseAdmin.rpc.mockResolvedValue({ data: [{ api_key: "test-key" }], error: null });
+    supabaseAdmin.rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "reconcile_verified_tap_order"
+          ? true
+          : name === "order_advance_due"
+            ? null
+            : [{ api_key: "test-key" }],
+      error: null,
+    }));
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -515,7 +558,11 @@ describe("server route security regressions", () => {
 
     expect(response.status).toBe(302);
     expect(response.headers.get("Location")).toContain("payment_error=failed");
-    expect(update).toHaveBeenCalledWith({ payment_status: "declined" });
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+      "reconcile_verified_tap_order",
+      expect.objectContaining({ p_verified_status: "DECLINED", p_charge_id: "chg_1" }),
+    );
+    expect(update).not.toHaveBeenCalled();
     expect(supabaseAdmin.rpc).not.toHaveBeenCalledWith("sync_order_stock", expect.anything());
   });
 
@@ -555,7 +602,15 @@ describe("server route security regressions", () => {
           eq: vi.fn().mockReturnValue({ eq: updateEqBrand }),
         }),
       }));
-      supabaseAdmin.rpc.mockResolvedValue({ data: [{ api_key: "test-key" }], error: null });
+      supabaseAdmin.rpc.mockImplementation(async (name: string) => ({
+        data:
+          name === "reconcile_verified_tap_order"
+            ? true
+            : name === "order_advance_due"
+              ? null
+              : [{ api_key: "test-key" }],
+        error: null,
+      }));
       vi.stubGlobal(
         "fetch",
         vi.fn().mockResolvedValue(
@@ -589,7 +644,15 @@ describe("server route security regressions", () => {
   );
 
   it("rejects a paid or non-card order before calling Tap", async () => {
-    supabaseAdmin.rpc.mockResolvedValue({ data: [{ api_key: "test-key" }], error: null });
+    supabaseAdmin.rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "reconcile_verified_tap_order"
+          ? true
+          : name === "order_advance_due"
+            ? null
+            : [{ api_key: "test-key" }],
+      error: null,
+    }));
     const maybeSingle = vi.fn().mockResolvedValue({
       data: {
         id: "order-1",
@@ -627,7 +690,15 @@ describe("server route security regressions", () => {
   });
 
   it("uses a stable Tap idempotency reference and ignores caller redirect URLs", async () => {
-    supabaseAdmin.rpc.mockResolvedValue({ data: [{ api_key: "test-key" }], error: null });
+    supabaseAdmin.rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "reconcile_verified_tap_order"
+          ? true
+          : name === "order_advance_due"
+            ? null
+            : [{ api_key: "test-key" }],
+      error: null,
+    }));
     const order = {
       id: "order-1",
       brand_id: "brand-1",

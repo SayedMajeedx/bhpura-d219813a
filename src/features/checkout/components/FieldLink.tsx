@@ -23,6 +23,8 @@ export function FieldLink({
 }) {
   const [open, setOpen] = useState(startOpen);
   const opened = useRef(false);
+  // Filled in later (a prefilled email): it opens, and stays open if it is emptied again.
+  if (startOpen && !open) setOpen(true);
   useEffect(() => {
     if (open && opened.current && focusId) document.getElementById(focusId)?.focus();
   }, [open, focusId]);

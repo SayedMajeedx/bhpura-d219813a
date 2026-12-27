@@ -1,10 +1,11 @@
+import { readCheckout, writeCheckout } from "@/features/checkout/lib/checkout-session";
 import { useEffect, useState } from "react";
 
 /**
  * The shopper's details and gift note, restored from and saved to
  * sessionStorage so a refresh keeps them.
  */
-export function useCheckoutForm() {
+export function useCheckoutForm(scope?: string) {
   const [form, setForm] = useState<{
     name: string;
     phone: string;
@@ -19,7 +20,7 @@ export function useCheckoutForm() {
   }>(() => {
     if (typeof window !== "undefined") {
       try {
-        const saved = sessionStorage.getItem("checkout_form");
+        const saved = readCheckout(scope, "checkout_form");
         if (saved) return JSON.parse(saved);
       } catch {
         /* ignore invalid session storage */
@@ -41,7 +42,7 @@ export function useCheckoutForm() {
   const [isGift, setIsGift] = useState(() => {
     if (typeof window !== "undefined") {
       try {
-        const saved = sessionStorage.getItem("boutq_gift_details");
+        const saved = readCheckout(scope, "boutq_gift_details");
         if (saved) return JSON.parse(saved).is_gift === true;
       } catch {
         // sessionStorage can be unavailable (private mode, quota) — gift details just won't persist.
@@ -52,7 +53,7 @@ export function useCheckoutForm() {
   const [giftRecipient, setGiftRecipient] = useState(() => {
     if (typeof window !== "undefined") {
       try {
-        const saved = sessionStorage.getItem("boutq_gift_details");
+        const saved = readCheckout(scope, "boutq_gift_details");
         if (saved) return JSON.parse(saved).recipient_name || "";
       } catch {
         // sessionStorage can be unavailable (private mode, quota) — gift details just won't persist.
@@ -63,7 +64,7 @@ export function useCheckoutForm() {
   const [giftMessage, setGiftMessage] = useState(() => {
     if (typeof window !== "undefined") {
       try {
-        const saved = sessionStorage.getItem("boutq_gift_details");
+        const saved = readCheckout(scope, "boutq_gift_details");
         if (saved) return JSON.parse(saved).gift_message || "";
       } catch {
         // sessionStorage can be unavailable (private mode, quota) — gift details just won't persist.
@@ -75,7 +76,8 @@ export function useCheckoutForm() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
-        sessionStorage.setItem(
+        writeCheckout(
+          scope,
           "boutq_gift_details",
           JSON.stringify({
             is_gift: isGift,
@@ -87,7 +89,7 @@ export function useCheckoutForm() {
         // sessionStorage can be unavailable (private mode, quota) — gift details just won't persist.
       }
     }
-  }, [isGift, giftRecipient, giftMessage]);
+  }, [scope, isGift, giftRecipient, giftMessage]);
 
   return {
     form,

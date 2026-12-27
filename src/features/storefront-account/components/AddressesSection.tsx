@@ -232,6 +232,7 @@ export function AddressesSection({
                 value={form.block}
                 onChange={(e) => setForm({ ...form, block: e.target.value })}
                 inputMode="numeric"
+                data-no-auto-zero
                 className="h-11 text-xs mt-1.5"
               />
             </div>
@@ -245,6 +246,7 @@ export function AddressesSection({
                 value={form.road}
                 onChange={(e) => setForm({ ...form, road: e.target.value })}
                 inputMode="numeric"
+                data-no-auto-zero
                 className="h-11 text-xs mt-1.5"
               />
             </div>

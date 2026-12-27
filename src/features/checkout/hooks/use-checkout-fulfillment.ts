@@ -1,3 +1,4 @@
+import { readCheckout } from "@/features/checkout/lib/checkout-session";
 import { homeCountryOf } from "@/lib/home-country";
 import { useEffect, useMemo, useState } from "react";
 import { Banknote, CreditCard, Download, MapPin, QrCode, Store, Truck } from "lucide-react";
@@ -20,11 +21,13 @@ const only = (text: string): EstimateLine[] => [{ kind: "all", label: null, text
  * and the delivery estimate. Choices are restored from sessionStorage.
  */
 export function useCheckoutFulfillment({
+  scope,
   settings,
   lang,
   appointment = null,
   kinds = READY_ONLY,
 }: {
+  scope?: string;
   settings: Storefront["settings"];
   lang: Storefront["lang"];
   /**
@@ -91,7 +94,7 @@ export function useCheckoutFulfillment({
 
   const [fulfillment, setFulfillment] = useState<Fulfillment>(() => {
     if (typeof window !== "undefined") {
-      const saved = sessionStorage.getItem("checkout_fulfillment");
+      const saved = readCheckout(scope, "checkout_fulfillment");
       if (saved) return saved as any;
     }
     return fulfillmentOptions[0]?.id ?? "delivery";
@@ -103,14 +106,18 @@ export function useCheckoutFulfillment({
   }, [fulfillmentOptions, fulfillment]);
 
   // Delivery destination: the store's own country (the default) or a zone's id
-  const [selectedDestination, setSelectedDestination] = useState<string>(home);
+  const [selectedDestination, setSelectedDestination] = useState<string>(
+    () => readCheckout(scope, "checkout_destination") || home,
+  );
   const zones = useMemo(
     () => (settings.shipping_zones ?? []) as ShippingZone[],
     [settings.shipping_zones],
   );
 
   // Selected country code (when international destination is chosen)
-  const [selectedCountryCode, setSelectedCountryCode] = useState<string>(home);
+  const [selectedCountryCode, setSelectedCountryCode] = useState<string>(
+    () => readCheckout(scope, "checkout_country") || home,
+  );
 
   const selectedZone = useMemo(() => {
     if (selectedDestination === home) return undefined;
@@ -119,6 +126,9 @@ export function useCheckoutFulfillment({
 
   useEffect(() => {
     if (selectedDestination === home) {
+      setSelectedCountryCode(home);
+    } else if (!selectedZone) {
+      setSelectedDestination(home);
       setSelectedCountryCode(home);
     } else if (selectedZone && selectedZone.countries && selectedZone.countries.length > 0) {
       const countries = selectedZone.countries;
@@ -175,7 +185,7 @@ export function useCheckoutFulfillment({
 
   const [method, setMethod] = useState<"cod" | "card" | "benefit" | "">(() => {
     if (typeof window !== "undefined") {
-      const saved = sessionStorage.getItem("checkout_method");
+      const saved = readCheckout(scope, "checkout_method");
       if (saved) return saved as any;
     }
     return "";
