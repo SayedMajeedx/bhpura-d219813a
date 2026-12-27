@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { imageFacts } from "../src/lib/image-size";
-import { manifestIcon, storefrontManifest } from "../src/lib/storefront-manifest";
+import { manifestIcon, manifestIcons, storefrontManifest } from "../src/lib/storefront-manifest";
 import adminManifestText from "../public/admin-app/manifest.webmanifest?raw";
 
 // The PWA review of 2026-11-05: a store's manifest declared a 512px icon that was 192px (Pura's),
@@ -79,6 +79,23 @@ describe("a picture's real size", () => {
 describe("a store's home-screen icon", () => {
   const tile = "https://media.boutq.store/favicon.png";
   const wordmark = "https://media.boutq.store/logo.png";
+
+  it("keeps a real 192px icon and a real 512px alternate, skipping wide images and duplicate sizes", () => {
+    expect(
+      manifestIcons([
+        { src: tile, facts: { width: 192, height: 192, type: "image/png" } },
+        { src: wordmark, facts: { width: 800, height: 200, type: "image/png" } },
+        {
+          src: "https://media.boutq.store/large.png",
+          facts: { width: 512, height: 512, type: "image/png" },
+        },
+        {
+          src: "https://media.boutq.store/duplicate.png",
+          facts: { width: 192, height: 192, type: "image/png" },
+        },
+      ]).map((icon) => icon.sizes),
+    ).toEqual(["192x192", "512x512"]);
+  });
 
   it("says its real size and kind, never one it does not have", () => {
     expect(

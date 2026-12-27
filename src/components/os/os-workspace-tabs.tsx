@@ -39,7 +39,8 @@ export function OsWorkspaceTabs({
   const WorkspaceIcon = workspaceGroup?.icon;
 
   return (
-    <div
+    <nav
+      aria-label={isAr ? workspaceGroup.labelAr : workspaceGroup.labelEn}
       data-os-workspace-tabs="true"
       className={cn(
         "no-print shrink-0 w-full bg-card/85 backdrop-blur-md border-b border-border-subtle transition-colors select-none z-10",
@@ -78,7 +79,8 @@ export function OsWorkspaceTabs({
                 params={tab.params as any}
                 preload="intent"
                 data-active={isActive ? "true" : "false"}
-                className={cn(segmentTab(isActive), "min-h-8")}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(segmentTab(isActive), "min-h-11 sm:min-h-8")}
               >
                 {TabIcon && <TabIcon className="h-3.5 w-3.5 shrink-0" />}
                 <span>{label}</span>
@@ -90,6 +92,6 @@ export function OsWorkspaceTabs({
           })}
         </div>
       </div>
-    </div>
+    </nav>
   );
 }

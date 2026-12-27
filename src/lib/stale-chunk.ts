@@ -29,21 +29,22 @@ export function shouldReloadForNewBuild(now: number, lastReloadAt: number | null
 
 /** Reloads onto the new build once; answers whether it did. */
 export function reloadForNewBuild(now = Date.now()): boolean {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined" || !navigator.onLine) return false;
   let last: number | null = null;
   try {
     const raw = window.sessionStorage.getItem(KEY);
     last = raw ? Number(raw) || null : null;
   } catch {
-    // No storage: reload anyway, once per page (the flag below).
+    // Without storage, a reload cannot remember its retry across documents.
+    return false;
   }
   if (!shouldReloadForNewBuild(now, last) || reloading) return false;
-  reloading = true;
   try {
     window.sessionStorage.setItem(KEY, String(now));
   } catch {
-    // Nothing kept.
+    return false;
   }
+  reloading = true;
   window.location.reload();
   return true;
 }

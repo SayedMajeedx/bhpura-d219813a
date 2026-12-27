@@ -1,3 +1,4 @@
+import { DashboardReadSection } from "./DashboardReadSection";
 import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -150,6 +151,12 @@ export function StaffHome() {
     transfers === 0 &&
     pieces === 0 &&
     !stockShown;
+  const workQueries = [
+    data.businessSettings,
+    ...(mayOrders || mayStock ? [data.ordersQ] : []),
+    ...(mayOrders ? [data.pendingReturnsQ] : []),
+    ...(mayStock ? [data.productsQ, data.variantsQ, data.salesHistoryQ, data.stockCountsQ] : []),
+  ];
   const brandName = (isAr ? brand.name_ar : brand.name_en) || brand.name_en || brand.slug;
 
   return (
@@ -160,133 +167,138 @@ export function StaffHome() {
         description={isAr ? "ما يحتاجك الآن" : "What needs you now"}
       />
 
-      {nothing ? (
-        <CalmLine isAr={isAr} slug={slug} sections={sections} />
-      ) : (
-        sections.has("attention") &&
-        (attention.length > 0 || loading || (mayStock && catalogLoading)) && (
-          // The orders waiting are their own card below: the list's own rows carry money.
-          <AttentionList
-            lines={attention}
-            orders={[]}
-            loading={loading || (mayStock && catalogLoading)}
+      <DashboardReadSection
+        queries={workQueries}
+        isAr={isAr}
+        title={isAr ? "تعذر تحميل مهام اليوم" : "Could not load today’s work"}
+      >
+        {nothing ? (
+          <CalmLine isAr={isAr} slug={slug} sections={sections} />
+        ) : (
+          sections.has("attention") &&
+          (attention.length > 0 || loading || (mayStock && catalogLoading)) && (
+            // The orders waiting are their own card below: the list's own rows carry money.
+            <AttentionList
+              lines={attention}
+              orders={[]}
+              loading={loading || (mayStock && catalogLoading)}
+              isAr={isAr}
+              slug={slug}
+              locale={locale}
+            />
+          )
+        )}
+
+        {waiting.length > 0 && (
+          <Card
+            role="region"
+            aria-labelledby="staff-home-waiting"
+            className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-2.5">
+              <h2 id="staff-home-waiting" className="text-sm font-semibold">
+                {isAr ? "طلبات تنتظر الفريق" : "Orders waiting on the team"}
+              </h2>
+              <Link
+                to="/admin/b/$slug/orders"
+                params={{ slug }}
+                search={{ tab: "action_required" }}
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                {isAr ? "كل الطلبات" : "All orders"}
+              </Link>
+            </div>
+            <ul className="divide-y divide-border-subtle">
+              {waiting.map(({ order }) => (
+                <li key={order.id}>
+                  <Link
+                    to="/admin/b/$slug/orders/$id"
+                    params={{ slug, id: order.id }}
+                    className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm transition-colors duration-(--motion-quick) hover:bg-muted/40"
+                  >
+                    <span className="line-clamp-2 min-w-0 break-words font-medium text-foreground">
+                      {orderNo(order.invoice_number)} ·{" "}
+                      {getOrderCustomerName(order) || (isAr ? "عميل" : "Customer")}
+                    </span>
+                    <OrderWaitingBadge
+                      order={order}
+                      lang={lang}
+                      productionStages={productionStages}
+                      className="shrink-0 whitespace-nowrap"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
+        {transfers > 0 && (
+          <Link
+            to="/admin/b/$slug/orders"
+            params={{ slug }}
+            search={{ tab: "unpaid" }}
+            className={WORK_LINE}
+          >
+            <WorkLineBody
+              icon={ReceiptText}
+              text={isAr ? "إيصالات تحويل بانتظار المراجعة" : "Transfer receipts to check"}
+              count={countOf(transfers, "order", lang)}
+              isAr={isAr}
+            />
+          </Link>
+        )}
+
+        {pieces > 0 && (
+          <Link
+            to="/admin/b/$slug/orders"
+            params={{ slug }}
+            search={{ tab: "to_prepare" }}
+            className={WORK_LINE}
+          >
+            <WorkLineBody
+              icon={Scissors}
+              text={isAr ? "قطع جاهزة للإرسال إلى المشغل" : "Pieces to send to the workshop"}
+              count={countOf(pieces, "order", lang)}
+              isAr={isAr}
+            />
+          </Link>
+        )}
+
+        {mayStock && (
+          <StockAlertsCard
+            inventoryIntel={inventoryIntel}
+            loading={catalogLoading || loading}
             isAr={isAr}
             slug={slug}
-            locale={locale}
           />
-        )
-      )}
-
-      {waiting.length > 0 && (
-        <Card
-          role="region"
-          aria-labelledby="staff-home-waiting"
-          className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-2.5">
-            <h2 id="staff-home-waiting" className="text-sm font-semibold">
-              {isAr ? "طلبات تنتظر الفريق" : "Orders waiting on the team"}
-            </h2>
-            <Link
-              to="/admin/b/$slug/orders"
-              params={{ slug }}
-              search={{ tab: "action_required" }}
-              className="text-xs font-semibold text-primary hover:underline"
-            >
-              {isAr ? "كل الطلبات" : "All orders"}
-            </Link>
-          </div>
-          <ul className="divide-y divide-border-subtle">
-            {waiting.map(({ order }) => (
-              <li key={order.id}>
-                <Link
-                  to="/admin/b/$slug/orders/$id"
-                  params={{ slug, id: order.id }}
-                  className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm transition-colors duration-(--motion-quick) hover:bg-muted/40"
-                >
-                  <span className="line-clamp-2 min-w-0 break-words font-medium text-foreground">
-                    {orderNo(order.invoice_number)} ·{" "}
-                    {getOrderCustomerName(order) || (isAr ? "عميل" : "Customer")}
-                  </span>
-                  <OrderWaitingBadge
-                    order={order}
-                    lang={lang}
-                    productionStages={productionStages}
-                    className="shrink-0 whitespace-nowrap"
-                  />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {transfers > 0 && (
-        <Link
-          to="/admin/b/$slug/orders"
-          params={{ slug }}
-          search={{ tab: "unpaid" }}
-          className={WORK_LINE}
-        >
-          <WorkLineBody
-            icon={ReceiptText}
-            text={isAr ? "إيصالات تحويل بانتظار المراجعة" : "Transfer receipts to check"}
-            count={countOf(transfers, "order", lang)}
-            isAr={isAr}
-          />
-        </Link>
-      )}
-
-      {pieces > 0 && (
-        <Link
-          to="/admin/b/$slug/orders"
-          params={{ slug }}
-          search={{ tab: "to_prepare" }}
-          className={WORK_LINE}
-        >
-          <WorkLineBody
-            icon={Scissors}
-            text={isAr ? "قطع جاهزة للإرسال إلى المشغل" : "Pieces to send to the workshop"}
-            count={countOf(pieces, "order", lang)}
-            isAr={isAr}
-          />
-        </Link>
-      )}
-
-      {mayStock && (
-        <StockAlertsCard
-          inventoryIntel={inventoryIntel}
-          loading={catalogLoading || loading}
-          isAr={isAr}
-          slug={slug}
-        />
-      )}
-      {mayStock && needingAttention > 0 && (
-        <Link
-          to="/admin/b/$slug/inventory"
-          params={{ slug }}
-          search={{ scope: "attention" }}
-          className={WORK_LINE}
-        >
-          <WorkLineBody
-            icon={PackageSearch}
-            text={isAr ? "منتجات تحتاج متابعة" : "Products needing attention"}
-            count={countOf(needingAttention, "product", lang)}
-            isAr={isAr}
-          />
-        </Link>
-      )}
-      {mayStock && counting && (
-        <Link to="/admin/b/$slug/stock-counts" params={{ slug }} className={WORK_LINE}>
-          <WorkLineBody
-            icon={ClipboardCheck}
-            text={isAr ? "جرد المخزون جارٍ" : "A stock count is in progress"}
-            count={stockCountLabel(counting.number)}
-            isAr={isAr}
-          />
-        </Link>
-      )}
-
+        )}
+        {mayStock && needingAttention > 0 && (
+          <Link
+            to="/admin/b/$slug/inventory"
+            params={{ slug }}
+            search={{ scope: "attention" }}
+            className={WORK_LINE}
+          >
+            <WorkLineBody
+              icon={PackageSearch}
+              text={isAr ? "منتجات تحتاج متابعة" : "Products needing attention"}
+              count={countOf(needingAttention, "product", lang)}
+              isAr={isAr}
+            />
+          </Link>
+        )}
+        {mayStock && counting && (
+          <Link to="/admin/b/$slug/stock-counts" params={{ slug }} className={WORK_LINE}>
+            <WorkLineBody
+              icon={ClipboardCheck}
+              text={isAr ? "جرد المخزون جارٍ" : "A stock count is in progress"}
+              count={stockCountLabel(counting.number)}
+              isAr={isAr}
+            />
+          </Link>
+        )}
+      </DashboardReadSection>
       {sections.has("clients") && <OutreachDashboardLine slug={slug} isAr={isAr} />}
       {sections.has("reviews") && (
         <ReviewRequestQueue brandId={brandId} brandName={brandName} store={brand} isAr={isAr} />

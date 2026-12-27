@@ -8,6 +8,8 @@ export interface OsIslandDockItem {
   icon: LucideIcon | React.ComponentType<{ className?: string }>;
   label: string;
   active?: boolean;
+  /** Disclosure buttons are not current pages. */
+  expanded?: boolean;
   onClick?: () => void;
   badge?: string | number;
 }
@@ -30,6 +32,7 @@ export function OsIslandDock({
       role="navigation"
       aria-label={lang === "ar" ? "التنقل" : "Navigation"}
       aria-hidden={isHidden}
+      inert={isHidden}
       className={cn(
         // Viewport fixed positioning & safe area clearance
         "no-print fixed z-40 md:hidden",
@@ -62,16 +65,19 @@ export function OsIslandDock({
             key={item.id}
             type="button"
             onClick={item.onClick}
-            aria-current={item.active ? "page" : undefined}
-            aria-label={item.label}
+            aria-current={item.expanded === undefined && item.active ? "page" : undefined}
+            aria-expanded={item.expanded}
+            aria-haspopup={item.expanded !== undefined ? "dialog" : undefined}
+            tabIndex={isHidden ? -1 : undefined}
+            aria-label={item.badge !== undefined ? `${item.label} (${item.badge})` : item.label}
             className={cn(
               // Apple touch target compliance & ergonomic pill sizing
-              "relative flex flex-col items-center justify-center min-w-[54px] sm:min-w-[62px] h-[52px] px-2 pt-1.5 pb-2 rounded-full outline-none select-none",
+              "relative flex flex-col items-center justify-center min-w-11 flex-1 sm:min-w-[62px] h-[52px] px-1 sm:px-2 pt-1.5 pb-2 rounded-full outline-none select-none",
               // Refined native touch feedback
               "transition duration-200 ease-out active:scale-95",
               "motion-reduce:transition-none motion-reduce:transform-none motion-reduce:active:scale-100",
               // Accessible focus
-              "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
               // Active vs Inactive state
               item.active
                 ? "bg-primary/10 dark:bg-primary/20 text-primary"
@@ -98,7 +104,7 @@ export function OsIslandDock({
 
             <span
               className={cn(
-                "text-xs tracking-tight leading-normal whitespace-nowrap mt-0.5 transition-colors duration-200",
+                "text-xs tracking-tight leading-normal truncate max-w-full mt-0.5 transition-colors duration-200",
                 item.active ? "font-semibold text-primary" : "font-medium text-muted-foreground",
               )}
             >

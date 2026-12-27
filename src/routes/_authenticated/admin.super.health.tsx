@@ -9,7 +9,11 @@ import { Badge } from "@/components/ui/badge";
 import { fetchCallerProfile } from "@/lib/data/profiles";
 import { superAdminQueries } from "@/lib/data/super-admin";
 import { getCurrentUser } from "@/lib/auth/session";
-import { HEARTBEAT_MINUTES, isSilent, latestPerService } from "@/lib/system-health";
+import {
+  HEARTBEAT_MINUTES,
+  HEALTH_INCIDENT_LIMIT,
+  scheduledServiceHealth,
+} from "@/lib/system-health";
 
 type HealthEvent = {
   id: string;
@@ -47,14 +51,14 @@ function SystemHealthPage() {
     refetchInterval: 60_000,
   });
 
-  const events = query.data?.events ?? [];
+  // Cached successful results must not look live after a failed background refresh.
+  const health = query.isError ? undefined : query.data;
+  const events = health?.events ?? [];
   const now = Date.now();
-  const latest = latestPerService(events);
-  const failures24h = query.data?.incidents ?? [];
+  const latest = health ? scheduledServiceHealth(events, now) : [];
+  const failures24h = health?.incidents ?? [];
   // A service whose newest record is too old has stopped running, whatever that record says.
-  const healthyServices = latest.filter(
-    (event) => event.status === "healthy" && !isSilent(event, now),
-  ).length;
+  const healthyServices = latest.filter((entry) => entry.state === "healthy").length;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8" dir={isAr ? "rtl" : "ltr"}>
@@ -91,27 +95,37 @@ function SystemHealthPage() {
         <SummaryCard
           title={isAr ? "جاهزية المنصة" : "Platform readiness"}
           value={
-            query.data?.readyOk
+            !health || health.readiness.status === "unknown"
               ? isAr
-                ? "جاهزة"
-                : "Ready"
-              : isAr
-                ? "تحتاج تدخلاً"
-                : "Needs attention"
+                ? "غير متاح"
+                : "Unavailable"
+              : health.readyOk
+                ? isAr
+                  ? "جاهزة"
+                  : "Ready"
+                : isAr
+                  ? "تحتاج تدخلاً"
+                  : "Needs attention"
           }
-          healthy={query.data?.readyOk === true}
-          detail={query.data ? `${query.data.readiness.latencyMs} ms` : "—"}
+          healthy={health?.readyOk === true}
+          detail={health?.readiness.latencyMs != null ? `${health.readiness.latencyMs} ms` : "-"}
         />
         <SummaryCard
           title={isAr ? "الخدمات المستقرة" : "Healthy services"}
-          value={`${healthyServices}/${latest.length || 0}`}
+          value={health ? `${healthyServices}/${latest.length}` : "-"}
           healthy={latest.length > 0 && healthyServices === latest.length}
           detail={isAr ? "حسب آخر تشغيل مسجل" : "Based on the latest recorded run"}
         />
         <SummaryCard
           title={isAr ? "تنبيهات 24 ساعة" : "24-hour alerts"}
-          value={String(failures24h.length)}
-          healthy={failures24h.length === 0}
+          value={
+            !health
+              ? "—"
+              : failures24h.length >= HEALTH_INCIDENT_LIMIT
+                ? `${HEALTH_INCIDENT_LIMIT}+`
+                : String(failures24h.length)
+          }
+          healthy={Boolean(health) && failures24h.length === 0}
           detail={isAr ? "متعثر أو متدهور" : "Failed or degraded"}
         />
       </div>
@@ -133,14 +147,21 @@ function SystemHealthPage() {
                 : "Results appear after the first scheduled run."}
             </p>
           ) : (
-            latest.map((event) => (
-              <ServiceRow
-                key={event.service}
-                event={event}
-                isAr={isAr}
-                silent={isSilent(event, now)}
-              />
-            ))
+            latest.map(({ service, event, state }) =>
+              event ? (
+                <ServiceRow key={service} event={event} isAr={isAr} silent={state === "silent"} />
+              ) : (
+                <div
+                  key={service}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
+                >
+                  <p className="font-semibold">{service.replaceAll("_", " ")}</p>
+                  <Badge className="bg-amber-50 text-amber-700">
+                    {isAr ? "لا يوجد سجل تشغيل" : "No recorded run"}
+                  </Badge>
+                </div>
+              ),
+            )
           )}
         </CardContent>
       </Card>
@@ -150,7 +171,11 @@ function SystemHealthPage() {
           <CardTitle>{isAr ? "آخر التنبيهات" : "Recent alerts"}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {failures24h.length === 0 ? (
+          {!health ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              {isAr ? "بيانات التنبيهات غير متاحة" : "Incident data unavailable"}
+            </p>
+          ) : failures24h.length === 0 ? (
             <div className="flex items-center justify-center gap-2 py-8 text-emerald-700">
               <CheckCircle2 className="h-5 w-5" />
               {isAr ? "لا توجد أعطال خلال آخر 24 ساعة" : "No incidents in the last 24 hours"}

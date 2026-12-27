@@ -1,6 +1,16 @@
 import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import { HOVER_SCREEN_QUERY, screenCanHover } from "@/lib/card-hover";
 
+/** Optional gallery previews must not spend data on a constrained connection. User gestures still fetch. */
+export function allowSpeculativePhoto(connection?: {
+  saveData?: boolean;
+  effectiveType?: string;
+}): boolean {
+  return (
+    !connection?.saveData && !["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "")
+  );
+}
+
 type IdleWindow = Window & {
   requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
   cancelIdleCallback?: (id: number) => void;
@@ -18,24 +28,34 @@ export function useSeenAndIdle(ref: RefObject<HTMLElement | null>, enabled: bool
     if (!enabled || ready || typeof window === "undefined") return;
     const node = ref.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
+    const connection = (
+      navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+    ).connection;
+    if (!allowSpeculativePhoto(connection)) return;
     const idleWindow = window as IdleWindow;
     let idleId: number | null = null;
     let fallback: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (idleWindow.requestIdleCallback) {
+        idleId = idleWindow.requestIdleCallback(() => setReady(true), { timeout: 2000 });
+      } else {
+        fallback = setTimeout(() => setReady(true), 600);
+      }
+    };
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        if (idleWindow.requestIdleCallback) {
-          idleId = idleWindow.requestIdleCallback(() => setReady(true), { timeout: 2000 });
-        } else {
-          fallback = setTimeout(() => setReady(true), 600);
-        }
+        // First let the hero, CSS, fonts and visible covers finish their initial requests.
+        if (document.readyState === "complete") schedule();
+        else window.addEventListener("load", schedule, { once: true });
       },
       { rootMargin: "200px 0px" },
     );
     observer.observe(node);
     return () => {
       observer.disconnect();
+      window.removeEventListener("load", schedule);
       if (idleId !== null) idleWindow.cancelIdleCallback?.(idleId);
       if (fallback) clearTimeout(fallback);
     };

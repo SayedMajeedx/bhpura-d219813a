@@ -1,10 +1,13 @@
+import { useRef, useState } from "react";
+import { useBrowserOnline } from "@/lib/browser-connectivity";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OsEmptyState } from "./os-empty-state";
 
-type LoadableQuery = {
+export type LoadableQuery = {
   isLoading: boolean;
   isError: boolean;
+  isPaused?: boolean;
   refetch: () => Promise<unknown>;
 };
 
@@ -13,8 +16,8 @@ type LoadableQuery = {
  * failed when any failed, so a failed load is never shown as empty data.
  */
 export function combinedLoadState(queries: LoadableQuery[]): "loading" | "failed" | "ready" {
+  if (queries.some((query) => query.isError || query.isPaused)) return "failed";
   if (queries.some((query) => query.isLoading)) return "loading";
-  if (queries.some((query) => query.isError)) return "failed";
   return "ready";
 }
 
@@ -24,24 +27,52 @@ export function OsLoadFailedState({
   title,
   description,
   queries,
+  compact = false,
 }: {
   isAr: boolean;
   title: string;
-  description: string;
+  description?: string;
   queries: LoadableQuery[];
+  compact?: boolean;
 }) {
+  const online = useBrowserOnline();
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const retry = async () => {
+    if (!online || running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await Promise.allSettled(queries.map(async (query) => query.refetch()));
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
   return (
     <OsEmptyState
       icon={AlertTriangle}
-      title={title}
-      description={description}
+      compact={compact}
+      title={<span role="alert">{title}</span>}
+      description={
+        !online
+          ? isAr
+            ? "أعد الاتصال بالإنترنت ثم حاول مرة أخرى."
+            : "Reconnect to the internet, then try again."
+          : description
+      }
       action={
         <Button
           type="button"
           variant="outline"
-          onClick={() => void Promise.all(queries.map((query) => query.refetch()))}
+          disabled={!online || busy}
+          aria-busy={busy}
+          onClick={() => void retry()}
         >
-          <RefreshCw className="h-4 w-4 me-1.5" />
+          <RefreshCw
+            aria-hidden
+            className={busy ? "h-4 w-4 me-1.5 animate-spin" : "h-4 w-4 me-1.5"}
+          />
           {isAr ? "إعادة المحاولة" : "Try again"}
         </Button>
       }

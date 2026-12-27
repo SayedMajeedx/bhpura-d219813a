@@ -3,7 +3,8 @@ import {
   clearCheckout,
   writeCheckout,
 } from "@/features/checkout/lib/checkout-session";
-import { useState } from "react";
+import { browserOnline } from "@/lib/browser-connectivity";
+import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { uploadBenefitReceipt } from "@/lib/benefit-receipt";
@@ -133,9 +134,20 @@ export function usePlaceOrder({
 }) {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
+  const inFlight = useRef(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   const submit = async () => {
+    if (inFlight.current) return;
+    if (!browserOnline()) {
+      toast.error(
+        t(
+          "لا يوجد اتصال بالإنترنت. أعد الاتصال ثم حاول مرة أخرى.",
+          "You are offline. Reconnect and try again.",
+        ),
+      );
+      return;
+    }
     const formProblem = checkoutFormProblem({
       form,
       fulfillment,
@@ -165,6 +177,7 @@ export function usePlaceOrder({
       return;
     }
     const customerEmail = form.email.trim();
+    inFlight.current = true;
     setSubmitting(true);
     try {
       let orderId = paymentErrorState?.orderId;
@@ -389,6 +402,7 @@ export function usePlaceOrder({
       if (failure.clearPromo) setAppliedPromo(null);
       toast.error(failure.message);
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   };

@@ -10,6 +10,7 @@ import { useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAc
 
 import type { PdpMediaItem } from "@/features/product-page/types";
 import { productPhotoStyle, tappedPhotoFor } from "@/lib/motion/view-transition";
+import { PRODUCT_PHOTO_SIZES } from "@/lib/storefront-image-sizes";
 /** Product images and videos: main view with swipe, thumbnails and badges. */
 export function ProductGallery({
   displayName,
@@ -112,7 +113,7 @@ export function ProductGallery({
                 <ResponsiveImage
                   src={media[mediaIdx % media.length].url}
                   preset="product"
-                  sizes="(min-width: 1024px) 55vw, 100vw"
+                  sizes={PRODUCT_PHOTO_SIZES}
                   alt={displayName}
                   className="w-full h-full object-cover max-w-full"
                   style={productPhotoStyle(product.id)}
@@ -194,23 +195,15 @@ export function ProductGallery({
                   {m.type === "video" ? (
                     <div className="relative size-full bg-black/90">
                       {m.poster_url || isLikelyImageUrl(m.url) ? (
-                        <img
+                        <ResponsiveImage
                           src={m.poster_url || m.url}
+                          preset="thumb"
+                          sizes="72px"
                           alt=""
                           className="size-full object-cover opacity-70"
                         />
-                      ) : (
-                        // No poster: the first frame of the video itself.
-                        <video
-                          src={`${m.url}#t=0.1`}
-                          preload="metadata"
-                          muted
-                          playsInline
-                          tabIndex={-1}
-                          aria-hidden="true"
-                          className="pointer-events-none size-full object-cover opacity-70"
-                        />
-                      )}
+                      ) : // A video without a poster keeps its play tile; fetch the video only when selected.
+                      null}
                       <div className="absolute inset-0 grid place-items-center bg-black/25">
                         <span className="grid size-7 place-items-center rounded-full bg-white/90 text-black shadow-md">
                           <Play className="size-3.5 translate-x-px fill-current" />

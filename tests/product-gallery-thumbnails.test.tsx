@@ -6,7 +6,7 @@ import type { PdpMediaItem } from "../src/features/product-page/types";
 
 // The strip of thumbnails under the product picture: every one the same size, the chosen one
 // marked by its border (not an outer ring that the scroll area clips and that makes it look
-// larger), a real frame for a video that has no poster, and nothing that can move the page.
+// larger), a play tile for a video that has no poster, and nothing that can move the page.
 
 const t = (ar: string, en: string) => (/[؀-ۿ]/.test("") ? ar : en);
 const MEDIA = [
@@ -69,18 +69,23 @@ describe("the product gallery's thumbnails", () => {
     expect(thumbs().map((b) => b.getAttribute("aria-current"))).toEqual([null, "true", null]);
   });
 
-  it("shows a video's own first frame when it has no poster, and the poster when it has one", () => {
-    gallery(1);
+  it("shows a play tile or poster without downloading an unselected video", () => {
+    const { container } = gallery(1);
     const [video, , withPoster] = thumbs();
-    const frame = video.querySelector("video");
-    expect(frame).not.toBeNull();
-    expect(frame?.getAttribute("src")).toBe("https://cdn.test/clip.mp4#t=0.1");
-    expect(frame).toHaveAttribute("aria-hidden", "true");
-    expect(frame?.tabIndex).toBe(-1);
+    expect(container.querySelector("video")).toBeNull();
+    expect(video.querySelector("img")).toBeNull();
+    expect(video.querySelector("svg.lucide-play")).not.toBeNull();
     expect(withPoster.querySelector("video")).toBeNull();
-    expect(withPoster.querySelector("img")?.getAttribute("src")).toBe(
+    expect(withPoster.querySelector("img")?.getAttribute("src")).toContain(
       "https://cdn.test/poster.jpg",
     );
+  });
+
+  it("loads a video only in the main gallery when selected", () => {
+    const { container } = gallery(0);
+    expect(container.querySelectorAll("video")).toHaveLength(1);
+    expect(container.querySelector("video source")).toHaveAttribute("src", MEDIA[0].url);
+    expect(thumbs()[0].querySelector("video")).toBeNull();
   });
 
   it("picks a thumbnail on click without taking focus from the page", () => {

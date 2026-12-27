@@ -7,6 +7,7 @@ import { SecondaryBannerParallax } from "@/components/storefront/secondary-banne
 import { type ProductRow } from "@/lib/data/storefront";
 import { SECTION_BANNER, resolveBannerSize } from "@/lib/banner-size";
 import { RAIL_CARD, RAIL_CONTAINER, railLayout, railPhoneAlign } from "@/lib/rail-layout";
+import { RAIL_PHOTO_SIZES } from "@/lib/storefront-image-sizes";
 import { PRODUCT_PHOTO_CLASS, productCardRatio } from "@/lib/brand-templates/design-presets";
 
 /**
@@ -120,6 +121,7 @@ export function MerchandisingSection({
         <ProductCard
           key={`${kind}-${product.id}`}
           product={product}
+          photoSizes={RAIL_PHOTO_SIZES}
           className={`min-w-[240px] w-[72vw] flex-shrink-0 snap-start sm:w-[45vw] ${RAIL_CARD[layout]}`}
           badge={
             kind === "trending"

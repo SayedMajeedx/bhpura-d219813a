@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { BellRing } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { useBrand } from "@/lib/brand-context";
+import { useBrowserOnline } from "@/lib/browser-connectivity";
+import { watchDeviceHealth } from "@/lib/watch-device-health";
 import { AlertChoices } from "./AlertChoices";
 import {
   alertsAvailability,
@@ -21,7 +23,8 @@ import {
   type AlertHealth,
 } from "@/lib/alert-device";
 
-type State = "loading" | "needs-install" | "unsupported" | "blocked" | "off" | "on" | "stopped";
+type State =
+  "loading" | "needs-install" | "unsupported" | "blocked" | "off" | "on" | "stopped" | "unknown";
 
 /**
  * In the account settings: this device's alerts while the app is closed (Web Push,
@@ -39,27 +42,45 @@ export function OrderAlertsSettings() {
   const [device, setDevice] = useState<{ endpoint: string; state: AlertDeviceState | null }>();
   const [busy, setBusy] = useState(false);
   const ios = thisDevice().ios;
+  const online = useBrowserOnline();
+  const generation = useRef(0);
+  const invalidate = useCallback(() => {
+    generation.current++;
+  }, []);
 
   const refresh = useCallback(async () => {
+    const check = ++generation.current;
+    const availability = alertsAvailability(thisDevice());
+    if (availability !== "supported") return setState(availability);
+    if (Notification.permission === "denied") return setState("blocked");
+    if (Notification.permission !== "granted") return setState("off");
+    if (!navigator.onLine) return setState("unknown");
     try {
       const found = await deviceAlertState();
+      if (generation.current !== check) return;
       setDevice(found ?? undefined);
       if (!found) return setState("off");
       setState(alertHealth(found.state).kind === "stopped" ? "stopped" : "on");
     } catch {
-      // The platform could not be asked: the browser's subscription is all there is to go on.
-      setState("on");
+      if (generation.current !== check) return;
+      setDevice(undefined);
+      setState("unknown");
     }
   }, []);
 
   useEffect(() => {
-    const availability = alertsAvailability(thisDevice());
-    if (availability !== "supported") return setState(availability);
-    if (Notification.permission === "denied") return setState("blocked");
-    void refresh();
-  }, [refresh]);
+    if (busy) return;
+    const watcher = watchDeviceHealth(refresh);
+    // The watcher defers network work while offline; still reflect that state immediately.
+    if (!online || document.visibilityState === "hidden") void refresh();
+    return () => {
+      invalidate();
+      watcher.stop();
+    };
+  }, [refresh, busy, online, invalidate]);
 
   const turnOn = async () => {
+    generation.current++;
     setBusy(true);
     try {
       const result = await turnOnOrderAlerts(brand.id);
@@ -72,6 +93,7 @@ export function OrderAlertsSettings() {
     }
   };
   const turnOff = async () => {
+    generation.current++;
     setBusy(true);
     try {
       await turnOffOrderAlerts();
@@ -86,14 +108,15 @@ export function OrderAlertsSettings() {
 
   const service = device ? pushServiceName(device.endpoint) : null;
   const test = async () => {
+    generation.current++;
     setBusy(true);
     try {
       const answer = await sendDeviceTest(lang === "ar" ? "ar" : "en");
       if (answer.outcome === "sent") {
         toast.success(
           isAr
-            ? `أُرسل عبر ${service ?? "خدمة التنبيهات"}، ويظهر على هذا الجهاز خلال ثوانٍ.`
-            : `Sent through ${service ?? "the push service"}. It shows on this device within seconds.`,
+            ? `تم الإرسال عبر ${service ?? "خدمة الإشعارات"}. تحقق من ظهور الإشعار على هذا الجهاز.`
+            : `Sent through ${service ?? "the push service"}. Check this device for the notification.`,
           { description: notShowing(isAr, ios), duration: 10_000 },
         );
       } else if (answer.outcome === "gone" || answer.outcome === "unknown_device") {
@@ -132,6 +155,9 @@ export function OrderAlertsSettings() {
     blocked: isAr
       ? "التنبيهات محجوبة لـ Boutq في إعدادات المتصفح أو الجهاز."
       : "Notifications are blocked for Boutq in this browser's or device's settings.",
+    unknown: isAr
+      ? "تعذر التحقق من حالة الإشعارات. حاول مرة أخرى عند توفر الاتصال."
+      : "Could not verify alert status. Try again when connected.",
     stopped: isAr
       ? "توقفت التنبيهات على هذا الجهاز: خدمة التنبيهات لم تعد تعرفه. التفعيل من جديد يعيدها."
       : "Alerts stopped on this device: its push service no longer has it. Turning them on again brings them back.",
@@ -159,8 +185,19 @@ export function OrderAlertsSettings() {
           {note[state]}
         </p>
       ) : null}
+      {state === "unknown" ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!online || busy}
+          onClick={() => void refresh()}
+        >
+          {isAr ? "إعادة التحقق" : "Check again"}
+        </Button>
+      ) : null}
       {state === "off" || state === "stopped" ? (
-        <Button type="button" size="sm" disabled={busy} onClick={turnOn}>
+        <Button type="button" size="sm" disabled={busy || !online} onClick={turnOn}>
           {state === "stopped"
             ? isAr
               ? "إعادة التفعيل"
@@ -179,10 +216,22 @@ export function OrderAlertsSettings() {
           />
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-success">{isAr ? "مفعّلة" : "On"}</span>
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={test}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy || !online}
+              onClick={test}
+            >
               {isAr ? "تنبيه تجريبي" : "Send a test"}
             </Button>
-            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={turnOff}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy || !online}
+              onClick={turnOff}
+            >
               {isAr ? "إيقاف" : "Turn off"}
             </Button>
           </div>

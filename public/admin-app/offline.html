@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
+    <meta name="boutq-offline-shell" content="1" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1e202c" />
     <title>Boutq · لا يوجد اتصال</title>
@@ -112,9 +113,30 @@
       document.getElementById("retry").addEventListener("click", function () {
         location.reload();
       });
-      window.addEventListener("online", function () {
-        location.reload();
-      });
+      let checking = false;
+      async function recover() {
+        if (checking || !navigator.onLine) return;
+        checking = true;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        try {
+          const response = await fetch("/api/health/release", {
+            cache: "no-store",
+            credentials: "omit",
+            signal: controller.signal,
+          });
+          if (response.ok && typeof (await response.json()).build === "string") location.reload();
+        } catch {
+          // A network signal does not guarantee the application can be reached.
+        } finally {
+          clearTimeout(timeout);
+          checking = false;
+        }
+      }
+      window.addEventListener("online", recover);
+      window.addEventListener("focus", recover);
+      setInterval(recover, 15000);
+      recover();
     </script>
   </body>
 </html>

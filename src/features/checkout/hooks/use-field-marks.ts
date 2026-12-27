@@ -31,5 +31,9 @@ export function useFieldMarks(
     return goToFirstProblem(problems);
   };
 
-  return { marks: marksNow(pressed, { problems, form: input.form }), showProblems };
+  return {
+    marks: marksNow(pressed, { problems, form: input.form }),
+    showProblems,
+    hasProblems: problems.length > 0,
+  };
 }

@@ -56,6 +56,7 @@ export function PaymentMethodCard({
   return (
     <Card
       id={PAYMENT_METHODS_SECTION_ID}
+      tabIndex={-1}
       role="region"
       aria-labelledby={`${PAYMENT_METHODS_SECTION_ID}-title`}
       className="p-5 space-y-3 scroll-mt-24"

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { fetchStorefrontPageData } from "@/lib/data/storefront";
 import { imageFacts, type ImageFacts } from "@/lib/image-size";
-import { iconCandidates, manifestIcon, storefrontManifest } from "@/lib/storefront-manifest";
+import { iconCandidates, manifestIcons, storefrontManifest } from "@/lib/storefront-manifest";
 
 type Row = Record<string, string | null | undefined>;
 
@@ -69,30 +69,27 @@ export const Route = createFileRoute("/$slug/manifest.webmanifest")({
             headers: { "Content-Type": "application/json" },
           });
         }
-        // The icon's size and kind as they really are: the first square one big enough wins, so
-        // the rest are not fetched.
-        const measured: Array<{ src: string; facts: ImageFacts | null }> = [];
-        for (const src of iconCandidates(store.settings, store.brand)) {
-          const facts = await measure(src);
-          measured.push({ src, facts });
-          if (
-            /\.svg(\?.*)?$/i.test(src) ||
-            (facts && facts.width === facts.height && facts.width >= 144)
-          ) {
-            break;
-          }
-        }
+        // Measure the few store-owned sources concurrently. Keep the favicon first, but don't
+        // discard an actual larger icon just because the smaller favicon was already usable.
+        const measured = await Promise.all(
+          iconCandidates(store.settings, store.brand).map(async (src) => ({
+            src,
+            facts: await measure(src),
+          })),
+        );
+        const icons = manifestIcons(measured);
         const manifest = storefrontManifest({
           brand: { ...store.brand, slug: store.brand.slug || slug },
           settings: store.settings,
-          icon: manifestIcon(measured),
+          icon: icons[0],
+          icons,
           lang,
         });
         return new Response(JSON.stringify(manifest), {
           status: 200,
           headers: {
             "Content-Type": "application/manifest+json; charset=utf-8",
-            "Cache-Control": "public, max-age=3600, s-maxage=86400",
+            "Cache-Control": "public, max-age=300, s-maxage=300",
           },
         });
       },

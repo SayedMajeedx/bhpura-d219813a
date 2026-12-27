@@ -1,5 +1,4 @@
-import { execSync } from "node:child_process";
-import { SUPABASE_CLI, queryRows } from "./supabase-cli.mjs";
+import { SUPABASE_CLI, queryRows, runLinkedRead } from "./supabase-cli.mjs";
 import { onMissingCredentials } from "./credentials.mjs";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -86,7 +85,7 @@ export function diffGrants(live, allowlist) {
 function readLive(query = LIVE_GRANTS_QUERY) {
   let output;
   try {
-    output = execSync(
+    output = runLinkedRead(
       `${SUPABASE_CLI} db query --linked -o json "${query.replace(/\s+/g, " ").trim()}"`,
       {
         encoding: "utf8",

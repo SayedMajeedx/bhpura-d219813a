@@ -444,6 +444,16 @@ function AdminWorkspace({ children }: { children: React.ReactNode }) {
       onPointerDownCapture={signalNavigationIntent}
       onClickCapture={signalNavigationIntent}
     >
+      <a
+        href="#admin-main"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("admin-main")?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[110] focus:rounded-md focus:bg-background focus:px-4 focus:py-3 focus:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 no-print"
+      >
+        {lang === "ar" ? "انتقل إلى المحتوى الرئيسي" : "Skip to main content"}
+      </a>
       {/* Top Global Router Transition Progress Bar */}
       <div
         data-navigation-feedback-indicator="true"

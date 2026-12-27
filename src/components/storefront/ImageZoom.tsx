@@ -2,6 +2,7 @@ import React, { useState, useRef } from "react";
 import { ResponsiveImage } from "@/components/responsive-media";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ZoomIn } from "lucide-react";
+import { PRODUCT_PHOTO_SIZES } from "@/lib/storefront-image-sizes";
 
 interface ImageZoomProps {
   src: string;
@@ -53,12 +54,13 @@ export function ImageZoom({
         <ResponsiveImage
           src={src}
           preset="product"
-          sizes="(min-width: 1024px) 50vw, 100vw"
+          sizes={PRODUCT_PHOTO_SIZES}
           alt={alt}
           className={`w-full h-full object-cover max-w-full transition-opacity duration-(--motion-fast) ${
             isZooming ? "opacity-0" : "opacity-100"
           }`}
           loading="eager"
+          fetchPriority="high"
           decoding="async"
           style={style}
         />

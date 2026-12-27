@@ -16,7 +16,7 @@ import { countOf } from "@/lib/arabic-count";
 import { brandKeys, brandQueries } from "@/lib/data/brands";
 import { superAdminQueries } from "@/lib/data/super-admin";
 import { superAdminHomeKeys, superAdminHomeQueries } from "@/lib/data/super-admin/home";
-import { isSilent, latestPerService } from "@/lib/system-health";
+import { scheduledServiceHealth } from "@/lib/system-health";
 import { useImpersonate } from "../hooks/use-impersonate";
 import { deletedStores } from "../lib/deleted-stores";
 import { needsYou, type NeedsYouTarget } from "../lib/needs-you";
@@ -79,13 +79,16 @@ export function SuperAdminHome({ lang }: { lang: Lang }) {
   const deleted = useMemo(() => deletedStores(stores, records), [stores, records]);
 
   const health = useMemo(() => {
+    if (healthQuery.isError) return { failed: 0, silent: 0, unready: true };
     if (!healthQuery.data) return null;
     return {
       failed: healthQuery.data.incidents.length,
-      silent: latestPerService(healthQuery.data.events).filter((event) => isSilent(event, now))
-        .length,
+      silent: scheduledServiceHealth(healthQuery.data.events, now).filter(
+        (entry) => entry.state === "silent" || entry.state === "missing",
+      ).length,
+      unready: !healthQuery.data.readyOk,
     };
-  }, [healthQuery.data, now]);
+  }, [healthQuery.data, healthQuery.isError, now]);
 
   const lines = needsYou(
     {

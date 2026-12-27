@@ -31,7 +31,8 @@ const session = () => ({ getCurrentUser: async () => ({ id: "u1" }) });
 vi.mock("../src/lib/auth/session", () => session());
 vi.mock("@/lib/auth/session", () => session());
 
-const { syncAlertDevice, turnOnOrderAlerts } = await import("../src/lib/web-push");
+const { syncAlertDevice, turnOnOrderAlerts, turnOffOrderAlerts } =
+  await import("../src/lib/web-push");
 const { rememberAlertDevice, rememberedAlertDevice } = await import("../src/lib/alert-device");
 
 const subscription = (endpoint: string) => ({
@@ -50,7 +51,7 @@ const browser = {
 beforeEach(() => {
   const registration = {
     scope: "https://boutq.store/admin",
-    active: {},
+    active: { state: "activated" },
     pushManager: {
       getSubscription: async () => browser.current,
       subscribe: browser.subscribe,
@@ -98,6 +99,25 @@ describe("a device's alerts when the admin opens", () => {
     platform.state.mockResolvedValue({ gone: true, choices: {} });
     browser.subscribe.mockRejectedValueOnce(new DOMException("needs a gesture", "NotAllowedError"));
     expect(await syncAlertDevice()).toEqual({ kind: "needs-tap", brandId: "b1" });
+  });
+
+  it("reports revoked notification permission without registering or subscribing", async () => {
+    Object.defineProperty(window, "Notification", {
+      value: { permission: "denied" },
+      configurable: true,
+    });
+    expect(await syncAlertDevice()).toEqual({ kind: "permission-blocked" });
+    expect(platform.register).not.toHaveBeenCalled();
+    expect(browser.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("does not silently recreate an explicitly disabled missing subscription", async () => {
+    browser.current = null;
+    await turnOffOrderAlerts();
+    expect(platform.remove).toHaveBeenCalledWith(OLD);
+    expect(rememberedAlertDevice()).toBeNull();
+    expect(await syncAlertDevice()).toEqual({ kind: "none" });
+    expect(browser.subscribe).not.toHaveBeenCalled();
   });
 
   it("changes nothing while the platform cannot be asked", async () => {

@@ -1,3 +1,5 @@
+import { execSync } from "node:child_process";
+
 /**
  * The Supabase CLI every database check runs, pinned to one version.
  *
@@ -8,6 +10,38 @@
  * Move this to a new version on purpose, after running the three checks with it.
  */
 export const SUPABASE_CLI = "npx --yes supabase@2.122.0";
+
+/** Retry only a provider/transport interruption, never credentials, SQL or a real drift finding. */
+export function isTransientSupabaseFailure(error) {
+  const text = [error?.message, error?.stderr, error?.stdout].filter(Boolean).join("\n");
+  if (
+    /access token not provided|not linked|supabase login|unauthorized|forbidden|permission denied|password authentication failed|invalid credentials|SQLSTATE/i.test(
+      text,
+    )
+  )
+    return false;
+  return /(?:HTTP(?:\/\d(?:\.\d)?)?\s+|(?:status(?: code)?|response|HTTP error)[:=\s]+)(?:502|503|504)\b|bad gateway|service unavailable|gateway timeout|ECONNRESET|ETIMEDOUT|EAI_AGAIN|connection reset by peer|connection timed out/i.test(
+    text,
+  );
+}
+
+/** Used only for linked database reads. The result parsers and assertions still fail closed. */
+export function runLinkedRead(
+  command,
+  options,
+  run = execSync,
+  wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return run(command, options);
+    } catch (error) {
+      if (attempt >= 3 || !isTransientSupabaseFailure(error)) throw error;
+      console.warn(`[database check] Transient remote failure; retry ${attempt}/2.`);
+      wait(attempt * 2_000);
+    }
+  }
+}
 
 /**
  * The rows `supabase db query -o json` prints.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useStorefront } from "@/lib/storefront-context";
 import { Button } from "@/components/ui/button";
@@ -13,9 +13,14 @@ import {
   HeaderStoreSettings,
 } from "@/components/storefront/HeaderActions";
 import { X, Search } from "lucide-react";
-import { SearchOverlay } from "@/components/storefront/SearchOverlay";
 import { useStorefrontCategories } from "@/lib/use-storefront-categories";
 import { menuFitsOneRow } from "@/features/storefront-shell/lib/header-layout";
+
+const SearchOverlay = lazy(() =>
+  import("@/components/storefront/SearchOverlay").then((module) => ({
+    default: module.SearchOverlay,
+  })),
+);
 
 /** The logo on a laptop, at the size the store chose: the way home (the menu has no Home link). */
 function DesktopLogo() {
@@ -170,7 +175,20 @@ function StoreHeader() {
 
       <DesktopStoreNavigation className={oneRow ? "xl:hidden" : ""} />
 
-      <SearchOverlay isOpen={searchOverlayOpen} onClose={() => setSearchOverlayOpen(false)} />
+      {searchOverlayOpen && (
+        <Suspense
+          fallback={
+            <span
+              role="status"
+              className="absolute inset-x-0 top-full z-50 bg-background p-3 text-center text-sm shadow"
+            >
+              {t("جارٍ تحميل البحث…", "Loading search…")}
+            </span>
+          }
+        >
+          <SearchOverlay isOpen onClose={() => setSearchOverlayOpen(false)} />
+        </Suspense>
+      )}
     </header>
   );
 }

@@ -9,9 +9,7 @@ import { StoreStatusCard } from "@/features/dashboard/components/StoreStatusCard
 import { useAdminStoreProfile } from "@/hooks/use-store-profile";
 import { BookingsGlanceCard } from "@/features/bookings/components/BookingsGlanceCard";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { AlertCircle, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useProfile } from "@/lib/profile-context";
 import { useBrand } from "@/lib/brand-context";
@@ -50,6 +48,8 @@ import { OutreachDashboardLine } from "@/features/outreach/components/OutreachDa
 import { SupplierOrdersDashboardLine } from "@/features/supplier-orders/components/SupplierOrdersDashboardLine";
 import { StaffHome } from "@/features/dashboard/components/StaffHome";
 import { homeMode } from "@/features/dashboard/lib/home-mode";
+import { DashboardReadSection } from "@/features/dashboard/components/DashboardReadSection";
+import { combinedLoadState } from "@/components/os/os-load-failed-state";
 import { RoutePendingSkeleton } from "@/components/os/route-pending-skeleton";
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/dashboard")({
@@ -218,29 +218,6 @@ function Dashboard() {
     [ordersQ.data, canViewFinancials, figures],
   );
 
-  if (canViewFinancials && reportingOverviewQ.error) {
-    return (
-      <div className="mx-auto max-w-3xl p-4">
-        <Card className="border-destructive/30 bg-destructive/5 p-8 text-center">
-          <AlertCircle className="mx-auto h-9 w-9 text-destructive" />
-          <h2 className="mt-4 text-lg font-semibold">
-            {isAr
-              ? "تعذر تحميل الأرقام المالية الموحّدة"
-              : "Unified financial figures could not be loaded"}
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {isAr
-              ? "لن نعرض أرقاماً تقديرية قد تتعارض مع التقارير. أعد المحاولة بعد التحقق من الاتصال."
-              : "We will not show fallback estimates that may conflict with Reports. Check the connection and try again."}
-          </p>
-          <Button type="button" className="mt-5" onClick={() => reportingOverviewQ.refetch()}>
-            {isAr ? "إعادة المحاولة" : "Try again"}
-          </Button>
-        </Card>
-      </div>
-    );
-  }
-
   // Sales & Product status for guided onboarding milestones
   const totalOrdersCount = orderCountQ.data ?? ordersQ.data?.length ?? 0;
   const hasRealSales =
@@ -249,6 +226,23 @@ function Dashboard() {
   const isServices = isServicesProfile(storeProfile.modules);
   const ordersLoading = ordersQ.isPending;
   const catalogLoading = productsQ.isPending || variantsQ.isPending;
+
+  const stockQueries = [businessSettings, productsQ, variantsQ, ordersQ];
+  const attentionQueries = [
+    ordersQ,
+    pendingReturnsQ,
+    ...(storeProfile.modules.stock ? stockQueries.slice(0, 3) : []),
+  ];
+  const figuresQueries = canViewFinancials
+    ? [businessSettings, reportingOverviewQ]
+    : [businessSettings, ordersQ, incubatorSalesQ];
+  const summaryQueries = isCatalog ? [businessSettings, catalogInquiriesQ] : figuresQueries;
+  const todayQueries = [
+    businessSettings,
+    ordersQ,
+    ...(canViewFinancials ? [reportingOverviewQ, salesSeriesQ] : []),
+  ];
+  const chartQueries = [...figuresQueries, salesSeriesQ, orderCountQ];
 
   // The checklist waits for what it counts, so it does not open and fold as the reads arrive.
   const checklist = launch.ready
@@ -285,10 +279,16 @@ function Dashboard() {
         lang={isAr ? "ar" : "en"}
         slug={slug}
         brandName={brandName}
-        salesTransactionCount={counts.transactions}
+        salesTransactionCount={
+          combinedLoadState(summaryQueries) === "ready" ? counts.transactions : null
+        }
         periodLabel={reportingPeriodLabel}
         isCatalog={isCatalog}
-        inquiryCount={catalogInquiriesQ.data?.totalInquiries ?? 0}
+        inquiryCount={
+          combinedLoadState(summaryQueries) === "ready"
+            ? (catalogInquiriesQ.data?.totalInquiries ?? 0)
+            : null
+        }
         hasIncubators={storeProfile.modules.incubators}
         isServices={isServices}
         actions={
@@ -306,25 +306,37 @@ function Dashboard() {
 
       {/* Today first, then what needs a person: the page once opened on thirty days' figures. */}
       {!isCatalog && (
-        <TodayStrip
-          today={today}
-          loading={ordersLoading || (canViewFinancials && figuresLoading)}
-          currency={currency}
-          locale={locale}
+        <DashboardReadSection
+          queries={todayQueries}
           isAr={isAr}
-          slug={slug}
-          isServices={isServices}
-        />
+          title={isAr ? "تعذر تحميل بيانات اليوم" : "Could not load today’s figures"}
+        >
+          <TodayStrip
+            today={today}
+            loading={ordersLoading || (canViewFinancials && figuresLoading)}
+            currency={currency}
+            locale={locale}
+            isAr={isAr}
+            slug={slug}
+            isServices={isServices}
+          />
+        </DashboardReadSection>
       )}
 
-      <AttentionList
-        lines={attention}
-        orders={actionNeededOrders}
-        loading={ordersLoading}
+      <DashboardReadSection
+        queries={attentionQueries}
         isAr={isAr}
-        slug={slug}
-        locale={locale}
-      />
+        title={isAr ? "تعذر تحميل المهام المطلوبة" : "Could not load items needing attention"}
+      >
+        <AttentionList
+          lines={attention}
+          orders={actionNeededOrders}
+          loading={ordersLoading}
+          isAr={isAr}
+          slug={slug}
+          locale={locale}
+        />
+      </DashboardReadSection>
 
       {/* Whether the store takes orders now, and a busy pause in one tap. */}
       <StoreStatusCard brandId={brandId} isAr={isAr} canChange={hasPermission("manage_settings")} />
@@ -349,23 +361,29 @@ function Dashboard() {
       <ReviewRequestQueue brandId={brandId} brandName={brandName} store={brand} isAr={isAr} />
 
       {/* The period chosen, beside the period before (the Reports' own figures). */}
-      {canViewFinancials && figuresLoading && !isCatalog ? (
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((n) => (
-            <CardPlaceholder
-              key={n}
-              label={isAr ? "جارٍ تحميل الأرقام" : "Loading figures"}
-              className="min-h-28"
-            />
-          ))}
-        </div>
-      ) : (
+      <DashboardReadSection
+        queries={summaryQueries}
+        isAr={isAr}
+        title={isAr ? "تعذر تحميل مؤشرات الأداء" : "Could not load performance figures"}
+        loading={
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((n) => (
+              <CardPlaceholder
+                key={n}
+                label={isAr ? "جارٍ تحميل الأرقام" : "Loading figures"}
+                className="min-h-28"
+              />
+            ))}
+          </div>
+        }
+      >
         <DashboardKpiCards isAr={isAr} primaryKpis={primaryKpis} comparedTo={period.before} />
-      )}
+      </DashboardReadSection>
 
       <SalesAndRecentRow
         canViewFinancials={canViewFinancials}
         catalogInquiriesQ={catalogInquiriesQ}
+        chartQueries={chartQueries}
         currency={currency}
         figures={figures}
         figuresLoading={figuresLoading}
@@ -380,12 +398,18 @@ function Dashboard() {
       />
 
       {storeProfile.modules.stock && (
-        <StockAlertsCard
-          inventoryIntel={inventoryIntel}
-          loading={catalogLoading || ordersLoading}
+        <DashboardReadSection
+          queries={stockQueries}
           isAr={isAr}
-          slug={slug}
-        />
+          title={isAr ? "تعذر تحميل تنبيهات المخزون" : "Could not load stock alerts"}
+        >
+          <StockAlertsCard
+            inventoryIntel={inventoryIntel}
+            loading={catalogLoading || ordersLoading}
+            isAr={isAr}
+            slug={slug}
+          />
+        </DashboardReadSection>
       )}
 
       {/* How many shoppers came and how far they went, one line until opened (not a catalog). */}

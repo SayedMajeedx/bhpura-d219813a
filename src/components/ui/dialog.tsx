@@ -54,7 +54,7 @@ const DialogContent = React.forwardRef<
         {...focusReturn}
       >
         {children}
-        <DialogPrimitive.Close className="absolute end-3 top-3 z-50 grid h-8 w-8 cursor-pointer place-items-center rounded-md opacity-70 transition hover:opacity-100 hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none data-[state=open]:text-muted-foreground">
+        <DialogPrimitive.Close className="absolute end-3 top-3 z-50 grid h-11 w-11 sm:h-8 sm:w-8 cursor-pointer place-items-center rounded-md opacity-70 transition hover:opacity-100 hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none data-[state=open]:text-muted-foreground">
           <X className="h-4 w-4" />
           <span className="sr-only">{closeLabel ?? pageCloseLabel()}</span>
         </DialogPrimitive.Close>
@@ -67,7 +67,10 @@ DialogContent.displayName = DialogPrimitive.Content.displayName;
 // The title starts where the fields start (an inset of 16px put every title off their edge);
 // the end is kept clear of the close button.
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col space-y-1.5 text-start pe-10", className)} {...props} />
+  <div
+    className={cn("flex flex-col space-y-1.5 text-start pe-12 sm:pe-10", className)}
+    {...props}
+  />
 );
 DialogHeader.displayName = "DialogHeader";
 

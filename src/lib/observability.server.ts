@@ -75,6 +75,7 @@ export async function recordHealthEvent(
     const response = await fetch(`${baseUrl}/rest/v1/system_health_events`, {
       method: "POST",
       headers: { ...supabaseHeaders(key), Prefer: "return=minimal" },
+      signal: AbortSignal.timeout(3_000),
       body: JSON.stringify({
         service: event.service,
         status: event.status,
@@ -126,6 +127,7 @@ export async function pruneHealthEvents(env: RuntimeEnv): Promise<{ deleted: num
     method: "POST",
     headers: supabaseHeaders(key),
     body: JSON.stringify({ p_retention_days: 30 }),
+    signal: AbortSignal.timeout(3_000),
   });
   if (!response.ok) throw new Error(`OBSERVABILITY_PRUNE_FAILED_${response.status}`);
   return { deleted: Number(await response.json()) || 0 };

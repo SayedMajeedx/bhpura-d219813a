@@ -117,6 +117,7 @@ export function OsMobileNavigation({
             icon: Grid,
             label: lang === "ar" ? "المزيد" : "More",
             active: mobileOpen,
+            expanded: mobileOpen,
             onClick: () => onOpenChangeMobile(!mobileOpen),
           },
         ];
@@ -141,6 +142,7 @@ export function OsMobileNavigation({
       icon: Grid,
       label: lang === "ar" ? "المزيد" : "More",
       active: mobileOpen,
+      expanded: mobileOpen,
       onClick: () => onOpenChangeMobile(!mobileOpen),
     });
 
@@ -231,6 +233,7 @@ export function OsMobileNavigation({
         to={item.to as any}
         params={item.params as any}
         onClick={() => onOpenChangeMobile(false)}
+        aria-current={active ? "page" : undefined}
         className={cn(
           "flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-medium transition duration-200 active:scale-[0.98]",
           active
@@ -278,6 +281,7 @@ export function OsMobileNavigation({
           <SheetContent
             side={lang === "ar" ? "right" : "left"}
             hideDefaultClose
+            aria-describedby={undefined}
             className="w-[85vw] sm:w-80 max-w-xs border-s border-border-strong p-0 flex flex-col bg-card text-foreground shadow-2xl overflow-hidden z-50 admin-mobile-fast-transition"
           >
             {/* Ambient liquid background blur blobs */}
@@ -305,18 +309,23 @@ export function OsMobileNavigation({
 
               {/* iOS Style Round Glass Close Button */}
               <SheetClose asChild>
-                <button
+                <Button
+                  variant="ghost"
+                  size="icon"
                   type="button"
-                  className="h-9 w-9 rounded-full bg-muted/80 hover:bg-muted text-foreground border border-border-subtle flex items-center justify-center transition-transform active:scale-90 shadow-sm shrink-0"
+                  className="h-11 w-11 rounded-full bg-muted/80 hover:bg-muted text-foreground border border-border-subtle flex items-center justify-center transition-transform active:scale-90 shadow-sm shrink-0"
                   aria-label={lang === "ar" ? "إغلاق" : "Close"}
                 >
                   <X className="h-4 w-4" />
-                </button>
+                </Button>
               </SheetClose>
             </div>
 
             {/* Categorized iOS Control Center Navigation Menu */}
-            <nav className="flex-1 p-3.5 space-y-4 overflow-y-auto relative z-10 os-scrollbar">
+            <nav
+              aria-label={lang === "ar" ? "قائمة الأقسام" : "Sections"}
+              className="flex-1 p-3.5 space-y-4 overflow-y-auto relative z-10 os-scrollbar"
+            >
               {/* Apps & Tools Hub Launcher Button */}
               {activeSlug && (
                 <button

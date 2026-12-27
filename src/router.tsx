@@ -1,10 +1,13 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { immediateMutationDefaults } from "@/lib/browser-connectivity";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
   const queryClient = new QueryClient({
+    mutationCache: new MutationCache({ onMutate: immediateMutationDefaults.onMutate }),
     defaultOptions: {
+      mutations: { networkMode: immediateMutationDefaults.networkMode, retry: false },
       queries: {
         staleTime: 1000 * 30, // 30s stale time for instant cached transitions
         gcTime: 1000 * 60 * 10, // 10 minutes cache retention

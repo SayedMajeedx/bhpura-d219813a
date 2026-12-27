@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The phone's store search (2026-10-17, Pura): it opens from the sticky header, whose backdrop
@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // was the header's 79px with the hero showing under it. Its results showed the category's slug
 // ("abayas") and wrote prices in Arabic on an English page.
 
-const state = vi.hoisted(() => ({ lang: "en" as "ar" | "en", services: false }));
+const state = vi.hoisted(() => ({ lang: "en" as "ar" | "en", services: false, failure: false }));
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to: _to, params: _params, ...props }: Record<string, unknown>) => (
@@ -46,24 +46,27 @@ const dataModule = vi.hoisted(() => async (importOriginal: () => Promise<object>
       ...actual.storefrontQueries,
       quickSearch: (_brand: unknown, term: string) => ({
         queryKey: ["quick-search", term],
-        queryFn: async () => ({
-          match: "all",
-          total: 1,
-          products: [
-            {
-              id: "p1",
-              name: "Abaya | Sabeeka",
-              name_en: "Abaya | Sabeeka",
-              name_ar: "عباية | سبيكة",
-              category: "abayas",
-              image_url: null,
-              media: null,
-              product_variants: [
-                { id: "v1", selling_price: 23, original_price: 30, stock: 1, stock_main: 1 },
-              ],
-            },
-          ],
-        }),
+        queryFn: async () => {
+          if (state.failure) throw new Error("temporary outage");
+          return {
+            match: "all",
+            total: 1,
+            products: [
+              {
+                id: "p1",
+                name: "Abaya | Sabeeka",
+                name_en: "Abaya | Sabeeka",
+                name_ar: "عباية | سبيكة",
+                category: "abayas",
+                image_url: null,
+                media: null,
+                product_variants: [
+                  { id: "v1", selling_price: 23, original_price: 30, stock: 1, stock_main: 1 },
+                ],
+              },
+            ],
+          };
+        },
       }),
       searchCatalogue: () => ({ queryKey: ["catalogue"], queryFn: async () => ({}) }),
     },
@@ -90,6 +93,7 @@ function renderInHeader() {
 beforeEach(() => {
   state.lang = "en";
   state.services = false;
+  state.failure = false;
   localStorage.clear();
 });
 
@@ -146,6 +150,32 @@ describe("the store search on a phone", () => {
 });
 
 describe("the store search's words", () => {
+  it("does not present stale results for the previous query or mistake an outage for no results", async () => {
+    renderInHeader();
+    const field = screen.getByRole("searchbox");
+    fireEvent.change(field, { target: { value: "abaya" } });
+    expect(await screen.findByText("Abaya | Sabeeka")).toBeInTheDocument();
+    state.failure = true;
+    fireEvent.change(field, { target: { value: "silk" } });
+    expect(screen.queryByText("Abaya | Sabeeka")).not.toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load search results");
+    expect(screen.queryByText("No products found")).not.toBeInTheDocument();
+    state.failure = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Abaya | Sabeeka")).toBeInTheDocument();
+  });
+  it("shows a reconnect message for a paused query and resumes the same search", async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderInHeader();
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "abaya" } });
+      expect(await screen.findByRole("alert")).toHaveTextContent("Reconnect to search.");
+      onlineManager.setOnline(true);
+      expect(await screen.findByText("Abaya | Sabeeka")).toBeInTheDocument();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
   it("asks for a product or a service, never a clothes shop's fabric", () => {
     renderInHeader();
     expect(screen.getByRole("searchbox").getAttribute("placeholder")).toBe("Search for products…");

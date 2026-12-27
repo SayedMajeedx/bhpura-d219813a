@@ -7,6 +7,7 @@ export interface OsMobileTabItem {
   icon: LucideIcon;
   label: string;
   active?: boolean;
+  expanded?: boolean;
   onClick?: () => void;
   badge?: string | number;
 }
