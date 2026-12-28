@@ -13,13 +13,14 @@ import { Label } from "@/components/ui/label";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { Switch } from "@/components/ui/switch";
 import { useOpenSession } from "@/hooks/use-open-session";
-import { recordOrderParcel, setOrderStage } from "@/lib/data/orders";
+import { advanceOrderAfterParcels, recordOrderParcel } from "@/lib/data/orders";
 import { orderLineName, type NamedOrderLine } from "@/lib/order-line-name";
 import { cn, getFriendlyErrorMessage } from "@/lib/utils";
 import type { Order } from "@/features/orders/types";
 import {
   CARRIERS,
   parcelFormProblem,
+  beforeParcelDispatch,
   takesTheRest,
   type ParcelForm,
 } from "@/features/orders/lib/parcels";
@@ -40,12 +41,6 @@ type Props = {
   onRecorded: () => void | Promise<unknown>;
 };
 
-/** The order is not on its way yet, so sending its last pieces can say it is. */
-const beforeTheWay = (order: Order) =>
-  !["SHIPPED", "OUT_FOR_DELIVERY", "READY_FOR_DELIVERY"].includes(
-    String(order.fulfillment_status ?? "").toUpperCase(),
-  );
-
 /** A parcel that left the store: its carrier, its tracking number and what is in it. */
 export function ParcelDialog(props: Props) {
   const session = useOpenSession(props.open);
@@ -64,19 +59,19 @@ function ParcelDialogForm({ open, onOpenChange, order, left, lang, onRecorded }:
   });
   // One request per opening: a second press on a slow line records nothing twice.
   const [requestId] = useState(() => crypto.randomUUID());
-  const [moveOn, setMoveOn] = useState(true);
+  const [moveOn, setMoveOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
-  const problem = parcelFormProblem(form, lang);
+  const problem = parcelFormProblem(form, lang, left);
   const known = CARRIERS.some((c) => c.name === form.carrier);
-  const offersMove = beforeTheWay(order) && takesTheRest(form.picks, left);
+  const offersMove = beforeParcelDispatch(order) && takesTheRest(form.picks, left);
   const dirty =
     Boolean(form.carrier || form.trackingNumber || form.trackingUrl) ||
     left.some((l) => form.picks[l.line.id] !== l.left);
 
   const submit = async () => {
     setTried(true);
-    if (problem) return;
+    if (problem || busy) return;
     setBusy(true);
     try {
       await recordOrderParcel({
@@ -100,7 +95,7 @@ function ParcelDialogForm({ open, onOpenChange, order, left, lang, onRecorded }:
     // The parcel is recorded whatever the stage answers (an unpaid transfer keeps its stage).
     if (offersMove && moveOn) {
       try {
-        await setOrderStage(order.id, "SHIPPED");
+        await advanceOrderAfterParcels(order.id, order.fulfillment_status);
       } catch (error) {
         toast.error(
           getFriendlyErrorMessage(
@@ -112,9 +107,22 @@ function ParcelDialogForm({ open, onOpenChange, order, left, lang, onRecorded }:
         );
       }
     }
-    await onRecorded();
-    setBusy(false);
-    onOpenChange(false);
+    // A refresh failure must not invite a second dispatch of a parcel that was saved.
+    try {
+      await onRecorded();
+    } catch (error) {
+      toast.error(
+        getFriendlyErrorMessage(
+          error,
+          isAr
+            ? "تم تسجيل الشحنة؛ تعذر تحديث البيانات."
+            : "Parcel recorded; refresh the order to see it.",
+        ),
+      );
+    } finally {
+      setBusy(false);
+      onOpenChange(false);
+    }
   };
 
   return (

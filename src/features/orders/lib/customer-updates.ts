@@ -1,6 +1,6 @@
 import { orderNumberText, orderNumberLabel, type OrderNumberFormat } from "@/lib/order-number";
 import { orderClosed } from "@/lib/order-stage-rules";
-import { parcelTrackingUrl, type Parcel } from "./parcels";
+import { parcelProgress, parcelTrackingUrl, type Parcel } from "./parcels";
 
 /**
  * What a customer is told at each stage of their order, written for WhatsApp in the order's own
@@ -15,6 +15,7 @@ export type UpdateKind =
   | "making"
   | "made"
   | "ready_for_pickup"
+  | "partial_dispatch"
   | "on_the_way"
   | "not_delivered"
   | "delivered"
@@ -53,6 +54,20 @@ export function updateKind(order: UpdateOrder): UpdateKind | null {
   return STAGE_KIND[String(order.fulfillment_status || "ON_HOLD").toUpperCase()] ?? null;
 }
 
+/** A recorded partial dispatch takes precedence over preparation, but not a closed or failed delivery. */
+export function updateKindForParcels(
+  order: UpdateOrder,
+  lines: Parameters<typeof parcelProgress>[0],
+  parcels: readonly Parcel[],
+): UpdateKind | null {
+  const kind = updateKind(order);
+  if (!kind || ["cancelled", "delivered", "not_delivered"].includes(kind)) return kind;
+  if (String(order.fulfillment_method || "delivery").toLowerCase() !== "delivery") return kind;
+  const progress = parcelProgress(lines, parcels);
+  if (progress && progress.sent > 0 && progress.remaining > 0) return "partial_dispatch";
+  return kind;
+}
+
 /** What the message is about, for the button and the order's activity. */
 export const UPDATE_LABEL: Record<UpdateKind, Record<Lang, string>> = {
   received: { ar: "استلمنا الطلب", en: "Order received" },
@@ -60,6 +75,7 @@ export const UPDATE_LABEL: Record<UpdateKind, Record<Lang, string>> = {
   making: { ar: "بدأ العمل على القطعة", en: "Being made" },
   made: { ar: "القطعة جاهزة", en: "The piece is ready" },
   ready_for_pickup: { ar: "جاهز للاستلام", en: "Ready to collect" },
+  partial_dispatch: { ar: "تم إرسال جزء من الطلب", en: "Part of the order dispatched" },
   on_the_way: { ar: "الطلب في الطريق", en: "On the way" },
   not_delivered: { ar: "تعذّر التوصيل", en: "Could not be delivered" },
   delivered: { ar: "تم التسليم", en: "Delivered" },
@@ -117,6 +133,9 @@ export function customerUpdateMessage({
     ready_for_pickup: ar
       ? `الطلب ${number} من ${storeName} جاهز للاستلام${place ? ` من ${place}` : ""}.`
       : `Your order ${number} from ${storeName} is ready to collect${place ? ` from ${place}` : ""}.`,
+    partial_dispatch: ar
+      ? `تم إرسال جزء من الطلب ${number} من ${storeName}، وسنوافيك بتحديث عن بقية الطلب.`
+      : `Part of your order ${number} from ${storeName} has been dispatched. We will update you about the rest of your order.`,
     on_the_way: ar
       ? `الطلب ${number} من ${storeName} في الطريق.`
       : `Your order ${number} from ${storeName} is on its way.`,
@@ -132,7 +151,7 @@ export function customerUpdateMessage({
   };
   const hello = name ? (ar ? `مرحباً ${name}،` : `Hello ${name},`) : ar ? "مرحباً،" : "Hello,";
   const parcelLines =
-    kind === "on_the_way"
+    kind === "on_the_way" || kind === "partial_dispatch"
       ? parcels.flatMap((parcel) => {
           if (!parcel.trackingNumber && !parcel.trackingUrl) return [];
           const label = [
@@ -172,14 +191,21 @@ export type UpdateLog = {
   metadata?: unknown;
 };
 
-/** When the customer was last sent this message, or null: a stage is not told twice unknowingly. */
-export function lastUpdateSent(logs: readonly UpdateLog[], kind: UpdateKind): string | null {
+/** When the operator last requested this draft; never proof that a message was sent. */
+export function lastUpdateSent(
+  logs: readonly UpdateLog[],
+  kind: UpdateKind,
+  parcelSignature?: string,
+): string | null {
   return (
     logs
       .filter(
         (log) =>
           log.action === CUSTOMER_UPDATE_ACTION &&
-          (log.metadata as { kind?: unknown } | null)?.kind === kind,
+          (log.metadata as { kind?: unknown } | null)?.kind === kind &&
+          (parcelSignature === undefined ||
+            (log.metadata as { parcelSignature?: unknown } | null)?.parcelSignature ===
+              parcelSignature),
       )
       .map((log) => log.created_at)
       .sort()

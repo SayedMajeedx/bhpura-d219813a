@@ -31,7 +31,7 @@ type ThermalItem = {
   }> | null;
 };
 
-type ThermalArgs = {
+export type ThermalArgs = {
   brand: string;
   invoiceNumber: string | number;
   /** How the store writes its order numbers (`orderNumberLabel`); none: "#1042". */
@@ -82,7 +82,7 @@ function escapeHtml(s: string) {
     .replace(/"/g, "&quot;");
 }
 
-export function printThermalReceipt(a: ThermalArgs) {
+function thermalReceiptParts(a: ThermalArgs) {
   const isRTL = a.lang === "ar";
   const locale = isRTL ? "ar-BH-u-nu-latn" : "en-US";
   const money = (n: number) => escapeHtml(formatMoney(n, a.currency, locale));
@@ -183,13 +183,7 @@ export function printThermalReceipt(a: ThermalArgs) {
 
   const dateStr = escapeHtml(formatDate(a.orderDate, locale));
 
-  const html = `<!doctype html>
-<html lang="${a.lang}" dir="${isRTL ? "rtl" : "ltr"}">
-<head>
-<meta charset="utf-8" />
-<title>${escapeHtml(a.brand)} — ${escapeHtml(orderNumberLabel(a.invoiceNumber, a.numberFormat))}</title>
-<style>
-  @page { size: 80mm auto; margin: 0; }
+  const css = `  @page { size: 80mm auto; margin: 0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #fff; color: #000; }
   body {
@@ -216,10 +210,8 @@ export function printThermalReceipt(a: ThermalArgs) {
   .grand { border-top: 1px solid #000; margin-top: 4px; padding-top: 4px; font-weight: 700; font-size: 14px; }
   .footer { margin-top: 8px; text-align: center; font-size: 11px; }
   @media print { body { padding: 3mm 2mm; } }
-</style>
-</head>
-<body>
-  <div class="center">
+`;
+  const body = `  <div class="center">
     <h1 class="brand">${escapeHtml(a.brand)}</h1>
     ${a.footerNote ? `<div class="muted">${escapeHtml(a.footerNote)}</div>` : ""}
   </div>
@@ -253,6 +245,29 @@ export function printThermalReceipt(a: ThermalArgs) {
     <div class="row grand"><span>${escapeHtml(a.labels.grandTotal)}</span><span>${money(a.total)}</span></div>
   </div>
   <div class="footer">${escapeHtml(a.labels.thankYou)}</div>
+`;
+  return {
+    css,
+    body,
+    title: `${escapeHtml(a.brand)} - ${escapeHtml(orderNumberLabel(a.invoiceNumber, a.numberFormat))}`,
+    lang: a.lang,
+    dir: isRTL ? "rtl" : "ltr",
+  };
+}
+
+/** one or several original thermal receipts, in one print window */
+export function thermalReceiptsHtml(receipts: readonly ThermalArgs[]): string {
+  const parts = receipts.map(thermalReceiptParts);
+  const first = parts[0];
+  return `<!doctype html>
+<html lang="${first?.lang ?? "en"}" dir="${first?.dir ?? "ltr"}">
+<head>
+<meta charset="utf-8" />
+<title>${first?.title ?? ""}</title>
+<style>${first?.css ?? ""}.receipt + .receipt { break-before: page; page-break-before: always; }</style>
+</head>
+<body>
+${parts.map((part) => `<section class="receipt" dir="${part.dir}" lang="${part.lang}">${part.body}</section>`).join("\n")}
   <script>
     window.addEventListener('load', function () {
       setTimeout(function () { window.focus(); window.print(); }, 150);
@@ -261,7 +276,10 @@ export function printThermalReceipt(a: ThermalArgs) {
   </script>
 </body>
 </html>`;
+}
 
+export function printThermalReceipt(a: ThermalArgs) {
+  const html = thermalReceiptsHtml([a]);
   const w = window.open("", "_blank", "width=380,height=720");
   if (!w) return false;
   w.document.open();
@@ -295,6 +313,8 @@ export type DeliveryNoteArgs = {
     } | null;
   }>;
   isPaid: boolean;
+  /** A delivery note must not instruct a courier to collect an unverified or closed balance. */
+  collection?: "paid" | "collect" | "verify" | "closed";
   balanceDue?: number;
   currency?: string;
   lang: "en" | "ar";
@@ -357,13 +377,27 @@ function deliveryNoteBody(a: DeliveryNoteArgs): string {
     })
     .join("");
 
-  const paymentAlertHtml = a.isPaid
-    ? `<div style="margin:12px 0;padding:10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;color:#065f46;font-size:12px;font-weight:bold;text-align:center;">
-        ✓ ${isRTL ? "مدفوع مسبقاً بالكامل — لا تقم بتحصيل أي مبالغ من العميل" : "Prepaid in Full — Do NOT collect payment from customer"}
+  const collection = a.collection ?? (a.isPaid ? "paid" : "verify");
+  const paymentAlertHtml =
+    collection === "paid"
+      ? `<div style="margin:12px 0;padding:10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;color:#065f46;font-size:12px;font-weight:bold;text-align:center;">
+        ${isRTL ? "لا يوجد مبلغ للتحصيل من العميل" : "No payment to collect from the customer"}
        </div>`
-    : `<div style="margin:12px 0;padding:10px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#991b1b;font-size:13px;font-weight:bold;text-align:center;">
-        ⚠️ ${isRTL ? "المبلغ المطلوب تحصيله عند التسليم" : "Amount to collect on delivery"}:
+      : collection === "collect"
+        ? `<div style="margin:12px 0;padding:10px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#991b1b;font-size:13px;font-weight:bold;text-align:center;">
+        ${isRTL ? "المبلغ المطلوب تحصيله" : "Amount to collect"}:
         <span style="font-size:15px;display:block;margin-top:4px;">${escapeHtml(formatMoney(a.balanceDue ?? 0, currency, locale))}</span>
+       </div>`
+        : `<div style="margin:12px 0;padding:10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#92400e;font-size:12px;font-weight:bold;text-align:center;">
+        ${
+          collection === "closed"
+            ? isRTL
+              ? "طلب مغلق — لا تستخدم هذه الورقة للتحصيل"
+              : "Closed order — do not use this note for collection"
+            : isRTL
+              ? "تحقق من الدفع مع المتجر قبل أي تحصيل"
+              : "Verify payment with the store before collecting anything"
+        }
        </div>`;
 
   return `<div class="header">

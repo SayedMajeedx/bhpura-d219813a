@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   leftToSend,
+  beforeParcelDispatch,
+  canRecordParcel,
   parcelFormProblem,
+  parcelProgress,
   parcelTrackingUrl,
   takesTheRest,
   type Parcel,
@@ -10,6 +13,7 @@ import {
   customerUpdateMessage,
   lastUpdateSent,
   updateKind,
+  updateKindForParcels,
 } from "../src/features/orders/lib/customer-updates";
 import { offersPaymentLink, paymentLinkMessage } from "../src/features/orders/lib/payment-link";
 import { payOrderAddress, trackOrderAddress } from "../src/lib/platform-host";
@@ -28,6 +32,47 @@ const parcel = (patch: Partial<Parcel> = {}): Parcel => ({
 });
 
 describe("parcels", () => {
+  it("offers advancement and removal only before dispatch, and records parcels only on open deliveries", () => {
+    const original = {
+      status: "packing",
+      fulfillment_status: "PACKING",
+      fulfillment_method: "delivery",
+    };
+    expect(beforeParcelDispatch(original)).toBe(true);
+    expect(beforeParcelDispatch({ ...original, fulfillment_status: "SHIPPED" })).toBe(false);
+    expect(beforeParcelDispatch({ ...original, fulfillment_status: "DELIVERY_FAILED" })).toBe(
+      false,
+    );
+    expect(canRecordParcel({ ...original, fulfillment_status: "SHIPPED" })).toBe(true);
+    expect(canRecordParcel({ ...original, fulfillment_method: "pickup" })).toBe(false);
+    expect(canRecordParcel({ ...original, status: "draft" })).toBe(false);
+    expect(canRecordParcel({ ...original, status: "completed" })).toBe(false);
+  });
+
+  it("counts only recorded pieces and rejects missing, empty or excessive allocations", () => {
+    const lines = [
+      { id: "a", quantity: 3 },
+      { id: "b", quantity: 1 },
+    ];
+    expect(parcelProgress(lines, [])).toEqual({ total: 4, sent: 0, remaining: 4 });
+    expect(parcelProgress(lines, [parcel()])).toEqual({ total: 4, sent: 1, remaining: 3 });
+    expect(
+      parcelProgress(lines, [parcel({ lines: [{ orderItemId: "a", quantity: 4 }] })]),
+    ).toBeNull();
+    expect(
+      parcelProgress(lines, [parcel({ lines: [{ orderItemId: "gone", quantity: 1 }] })]),
+    ).toBeNull();
+    expect(parcelProgress(lines, [parcel({ lines: [] })])).toBeNull();
+  });
+
+  it("refuses picks that exceed the latest remaining quantity", () => {
+    const form = { carrier: "", trackingNumber: "", trackingUrl: "", picks: { a: 2 } };
+    const left = [{ line: { id: "a", quantity: 3 }, left: 1 }];
+    expect(parcelFormProblem(form, "en", left)).toMatch(/changed/);
+    expect(takesTheRest(form.picks, left)).toBe(false);
+    expect(parcelFormProblem({ ...form, picks: { a: 0.5 } }, "en", left)).toMatch(/Invalid/);
+  });
+
   it("says what is still to send, line by line", () => {
     const lines = [
       { id: "a", quantity: 2 },
@@ -76,6 +121,50 @@ describe("parcels", () => {
 });
 
 describe("telling the customer", () => {
+  it("uses partial dispatch rather than claiming the entire order is on its way", () => {
+    const lines = [{ id: "a", quantity: 2 }];
+    const order = {
+      status: "confirmed",
+      fulfillment_status: "PACKING",
+      fulfillment_method: "delivery",
+    };
+    expect(updateKindForParcels(order, lines, [parcel()])).toBe("partial_dispatch");
+    expect(
+      updateKindForParcels({ ...order, fulfillment_status: "SHIPPED" }, lines, [parcel()]),
+    ).toBe("partial_dispatch");
+    expect(
+      updateKindForParcels({ ...order, fulfillment_status: "DELIVERY_FAILED" }, lines, [parcel()]),
+    ).toBe("not_delivered");
+    expect(updateKindForParcels({ ...order, status: "completed" }, lines, [parcel()])).toBe(
+      "delivered",
+    );
+    expect(
+      updateKindForParcels({ ...order, fulfillment_method: "pickup" }, lines, [parcel()]),
+    ).toBe("preparing");
+    const message = customerUpdateMessage({
+      kind: "partial_dispatch",
+      lang: "en",
+      storeName: "Pura",
+      invoiceNumber: 7,
+      parcels: [parcel()],
+    });
+    expect(message).toContain("Part of your order");
+    expect(message).toContain("AX 1&2");
+    expect(message).not.toContain("is on its way");
+  });
+
+  it("treats a new parcel set as an update not yet requested", () => {
+    const logs = [
+      {
+        action: "customer_update",
+        created_at: "2026-12-25",
+        metadata: { kind: "partial_dispatch", parcelSignature: "p1" },
+      },
+    ];
+    expect(lastUpdateSent(logs, "partial_dispatch", "p1")).toBe("2026-12-25");
+    expect(lastUpdateSent(logs, "partial_dispatch", "p1,p2")).toBeNull();
+  });
+
   const at = (fulfillment_status: string, status = "confirmed", method = "delivery") =>
     updateKind({ fulfillment_status, status, fulfillment_method: method });
 

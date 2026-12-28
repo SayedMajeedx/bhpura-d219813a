@@ -6,7 +6,7 @@ vi.stubGlobal("fetch", () => {
 });
 
 type Request = { table: string; select: string; filters: Array<[string, ...unknown[]]> };
-type Reply = { data: unknown; error: unknown };
+type Reply = { data: unknown; error: unknown; count?: number };
 
 const requests: Request[] = [];
 let respond: (request: Request) => Reply = () => ({ data: [], error: null });
@@ -78,6 +78,34 @@ describe("reader keys", () => {
 });
 
 describe("readers", () => {
+  it("reads every parcel from the requested brand and order, not only the first page", async () => {
+    const row = (number: number) => ({
+      id: `p${number}`,
+      number,
+      carrier: null,
+      tracking_number: null,
+      tracking_url: null,
+      created_at: "2026-12-25",
+      order_parcel_lines: [{ order_item_id: "line", quantity: 1 }],
+    });
+    respond = (request) => {
+      const range = filters(request, "range")[0];
+      return { data: range[0] === 0 ? [row(1), row(2)] : [row(3)], count: 3, error: null };
+    };
+    const result = await orders.fetchOrderParcels("b1", "o1");
+    expect(result.map((p) => p.number)).toEqual([1, 2, 3]);
+    expect(requests).toHaveLength(2);
+    for (const request of requests) {
+      expect(request.table).toBe("order_parcels");
+      expect(filters(request, "eq")).toEqual([
+        ["brand_id", "b1"],
+        ["order_id", "o1"],
+      ]);
+    }
+    respond = () => ({ data: null, error: denied });
+    await expect(orders.fetchOrderParcels("b1", "o1")).rejects.toEqual(denied);
+  });
+
   it("scope every read by brand", async () => {
     await orders.fetchCustomerMetricOrders("b1");
     await orders.fetchCustomerOrders("b1", "c1");

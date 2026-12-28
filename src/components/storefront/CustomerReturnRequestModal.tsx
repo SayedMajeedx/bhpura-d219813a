@@ -38,6 +38,15 @@ import { useStorefront } from "@/lib/storefront-context";
 import { getFriendlyErrorMessage } from "@/lib/utils";
 import { countOf } from "@/lib/arabic-count";
 
+type ReturnableLine = {
+  id: string;
+  product_id?: string | null;
+  quantity: number;
+  unit_price?: number;
+  description?: string | null;
+  product?: { name_ar?: string | null; name_en?: string | null };
+};
+
 interface CustomerReturnRequestModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -105,7 +114,7 @@ export function CustomerReturnRequestModal({
   const [submitting, setSubmitting] = useState(false);
 
   // Fetch brand return policy
-  const { data: policy } = useQuery({
+  const { data: policy, isPending } = useQuery({
     ...returnsQueries.policy(brandId),
     select: asReturnPolicy,
     enabled: open && !!brandId,
@@ -121,23 +130,40 @@ export function CustomerReturnRequestModal({
   // Initialize selectable items
   const [items, setItems] = useState<SelectedReturnItem[]>([]);
 
+  useEffect(() => {
+    if (open) {
+      setReasonCode("size_fit");
+      setReasonDetails("");
+      setPreferredCompensation("refund_original");
+    }
+  }, [open]);
+
   // Sync items when order or modal open state changes
   useEffect(() => {
     if (open && order?.order_items) {
       setItems(
-        order.order_items.map((it: any) => ({
-          orderItemId: it.id,
-          quantity: it.quantity,
-          maxQuantity: it.quantity,
-          unitPrice: Number(it.unit_price || 0),
-          description: it.description || it.product?.name_ar || it.product?.name_en || "Product",
-          actionType: "return",
-          selected: true,
-        })),
+        order.order_items
+          .filter(
+            (it: ReturnableLine) =>
+              !it.product_id || !policy?.excluded_product_ids?.includes(it.product_id),
+          )
+          .map((it: ReturnableLine) => ({
+            orderItemId: it.id,
+            quantity: it.quantity,
+            maxQuantity: it.quantity,
+            unitPrice: Number(it.unit_price || 0),
+            description: it.description || it.product?.name_ar || it.product?.name_en || "Product",
+            actionType: "return",
+            selected: false,
+          })),
       );
     }
-  }, [open, order]);
+  }, [open, order, policy]);
 
+  const allowedMethods = policy?.allowed_compensation_methods ?? [];
+  const selectedMethod = allowedMethods.includes(preferredCompensation)
+    ? preferredCompensation
+    : allowedMethods[0];
   const selectedItems = items.filter((i) => i.selected && i.quantity > 0);
 
   const financials = calculateReturnFinancials({
@@ -165,6 +191,7 @@ export function CustomerReturnRequestModal({
   };
 
   const handleSubmit = async () => {
+    if (submitting || !eligibility.eligible || !selectedMethod) return;
     if (selectedItems.length === 0) {
       toast.error(
         isAr ? "يرجى تحديد قطعة واحدة على الأقل للإرجاع" : "Please select at least one item",
@@ -180,7 +207,7 @@ export function CustomerReturnRequestModal({
         requestedBy: "customer",
         reason: isAr ? RETURN_REASONS[reasonCode]?.labelAr : RETURN_REASONS[reasonCode]?.labelEn,
         reasonDetails: reasonDetails.trim() || undefined,
-        preferredCompensation,
+        preferredCompensation: selectedMethod,
         items: selectedItems.map((i) => ({
           order_item_id: i.orderItemId,
           quantity: i.quantity,
@@ -210,7 +237,12 @@ export function CustomerReturnRequestModal({
   if (!order) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!submitting) onOpenChange(next);
+      }}
+    >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-bold">
@@ -221,7 +253,11 @@ export function CustomerReturnRequestModal({
           </DialogTitle>
         </DialogHeader>
 
-        {!eligibility.eligible ? (
+        {isPending ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {isAr ? "جاري تحميل سياسة الإرجاع" : "Loading return policy"}
+          </p>
+        ) : !eligibility.eligible ? (
           <div className="p-4 rounded-xl border border-destructive/20 bg-destructive/5 space-y-2 text-xs">
             <div className="flex items-center gap-2 text-destructive font-bold">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -274,6 +310,8 @@ export function CustomerReturnRequestModal({
                       <input
                         type="checkbox"
                         checked={item.selected}
+                        disabled={submitting}
+                        aria-label={item.description}
                         onChange={() => handleToggleItem(idx)}
                         className="rounded border-border text-primary focus:ring-primary h-4 w-4"
                       />
@@ -296,6 +334,8 @@ export function CustomerReturnRequestModal({
                         </Label>
                         <Input
                           type="number"
+                          aria-label={`${isAr ? "الكمية" : "Quantity"}: ${item.description}`}
+                          disabled={submitting}
                           min={1}
                           max={item.maxQuantity}
                           value={item.quantity}
@@ -344,6 +384,8 @@ export function CustomerReturnRequestModal({
                     ? "يرجى ذكر أي ملاحظات إضافية حول سبب الإرجاع لمساعدتنا في خدمتك بشكل أفضل..."
                     : "Please describe the issue in more detail..."
                 }
+                maxLength={1000}
+                disabled={submitting}
                 value={reasonDetails}
                 onChange={(e) => setReasonDetails(e.target.value)}
                 className="text-xs min-h-[60px]"
@@ -360,9 +402,10 @@ export function CustomerReturnRequestModal({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={submitting || !allowedMethods.includes("refund_original")}
                   onClick={() => setPreferredCompensation("refund_original")}
                   className={
-                    preferredCompensation === "refund_original"
+                    selectedMethod === "refund_original"
                       ? "h-9 text-xs font-semibold bg-primary/10 border-primary/30 text-primary"
                       : "h-9 text-xs border-border text-muted-foreground"
                   }
@@ -374,9 +417,10 @@ export function CustomerReturnRequestModal({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={submitting || !allowedMethods.includes("store_credit")}
                   onClick={() => setPreferredCompensation("store_credit")}
                   className={
-                    preferredCompensation === "store_credit"
+                    selectedMethod === "store_credit"
                       ? "h-9 text-xs font-semibold bg-primary/10 border-primary/30 text-primary"
                       : "h-9 text-xs border-border text-muted-foreground"
                   }
@@ -388,9 +432,10 @@ export function CustomerReturnRequestModal({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={submitting || !allowedMethods.includes("exchange")}
                   onClick={() => setPreferredCompensation("exchange")}
                   className={
-                    preferredCompensation === "exchange"
+                    selectedMethod === "exchange"
                       ? "h-9 text-xs font-semibold bg-primary/10 border-primary/30 text-primary"
                       : "h-9 text-xs border-border text-muted-foreground"
                   }
@@ -470,7 +515,7 @@ export function CustomerReturnRequestModal({
               variant="default"
               size="sm"
               onClick={handleSubmit}
-              disabled={submitting || selectedItems.length === 0}
+              disabled={submitting || !selectedMethod || selectedItems.length === 0}
               className="h-9 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
             >
               {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

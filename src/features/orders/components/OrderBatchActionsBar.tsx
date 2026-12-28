@@ -1,5 +1,7 @@
 import { useBrand } from "@/lib/brand-context";
 import { useAdminStoreProfile } from "@/hooks/use-store-profile";
+import { BatchPrintReview } from "@/features/orders/components/BatchPrintReview";
+import { printSelection } from "@/features/orders/lib/batch-print";
 import { usePrintOrders } from "@/features/orders/hooks/use-print-orders";
 import { Button } from "@/components/ui/button";
 import { Printer, Trash2, Truck, Package, CheckSquare, Square } from "lucide-react";
@@ -55,7 +57,7 @@ export function OrderBatchActionsBar({
   const printOrders = usePrintOrders(isAr ? "ar" : "en");
   const { profile } = useAdminStoreProfile(useBrand().id);
   // Printed in the list's own order, so the papers match what is on screen.
-  const chosenInOrder = sortedOrders.filter((o) => selectedOrderIds.has(o.id)).map((o) => o.id);
+  const chosenInOrder = printSelection(sortedOrders, selectedOrderIds);
   return (
     <div
       className={cn(
@@ -155,37 +157,48 @@ export function OrderBatchActionsBar({
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {!appointmentsOnly && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 gap-1.5 text-xs font-semibold"
-                  >
-                    <Printer className="h-3.5 w-3.5 text-primary" />
-                    {isAr ? "طباعة معاً" : "Print together"}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs font-semibold"
+                  disabled={printOrders.busy}
+                >
+                  <Printer className="h-3.5 w-3.5 text-primary" />
+                  {isAr ? "طباعة معاً" : "Print together"}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem
+                  className="cursor-pointer text-xs"
+                  onClick={() => void printOrders.prepare("delivery_notes", chosenInOrder)}
+                >
+                  {isAr ? "أذون التسليم" : "Delivery notes"}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="cursor-pointer text-xs"
+                  onClick={() => void printOrders.prepare("thermal_receipts", chosenInOrder)}
+                >
+                  {isAr ? "إيصالات حرارية" : "Thermal receipts"}
+                </DropdownMenuItem>
+                {profile.modules.made_to_order && (
                   <DropdownMenuItem
                     className="cursor-pointer text-xs"
-                    onClick={() => void printOrders("delivery_notes", chosenInOrder)}
+                    onClick={() => void printOrders.prepare("job_sheets", chosenInOrder)}
                   >
-                    {isAr ? "أذون التسليم" : "Delivery notes"}
+                    {isAr ? "أوامر التشغيل" : "Job sheets"}
                   </DropdownMenuItem>
-                  {profile.modules.made_to_order && (
-                    <DropdownMenuItem
-                      className="cursor-pointer text-xs"
-                      onClick={() => void printOrders("job_sheets", chosenInOrder)}
-                    >
-                      {isAr ? "أوامر التشغيل" : "Job sheets"}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <BatchPrintReview
+              prepared={printOrders.prepared}
+              lang={lang}
+              onClose={printOrders.close}
+              onPrint={printOrders.print}
+            />
 
             {/* Batch Assign Courier Dropdown */}
             {(couriersQ.data?.length ?? 0) > 0 && !appointmentsOnly && (

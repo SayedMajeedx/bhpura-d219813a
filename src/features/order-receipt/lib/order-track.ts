@@ -21,16 +21,24 @@ export const TAILORED_ORDER_STEPS: readonly TrackStep[] = [
   { key: "delivered", labelAr: "وصلت", labelEn: "Delivered" },
 ];
 
-const ON_THE_WAY = new Set(["SHIPPED", "ASSIGNED", "OUT_FOR_DELIVERY"]);
+const ON_THE_WAY = new Set(["SHIPPED", "OUT_FOR_DELIVERY"]);
 const DONE = new Set(["COMPLETED", "DELIVERED", "PICKED_UP"]);
 /** Back from the workshop. A paid order waits as NEEDS_PACKING before it goes, so that is not one. */
-const MADE = new Set(["RECEIVED_FROM_TAILOR", "PACKING", "READY_FOR_PICKUP"]);
+const MADE = new Set([
+  "RECEIVED_FROM_TAILOR",
+  "PACKING",
+  "READY_FOR_PICKUP",
+  "READY_FOR_DELIVERY",
+  "ASSIGNED",
+]);
 const PREPARING = new Set([
   "SENT_TO_TAILOR",
   "RECEIVED_FROM_TAILOR",
   "PACKING",
   "NEEDS_PACKING",
   "READY_FOR_PICKUP",
+  "READY_FOR_DELIVERY",
+  "ASSIGNED",
 ]);
 
 /** The step an order is at, or -1 when it was cancelled or refunded. */
@@ -47,10 +55,10 @@ export function activeTrackStep({
 }): number {
   const state = status.toLowerCase();
   const stage = String(fulfillmentStatus || "ON_HOLD").toUpperCase();
-  if (state === "cancelled" || state === "refunded") return -1;
+  if (["cancelled", "canceled", "refunded"].includes(state)) return -1;
   const steps = tailored ? TAILORED_ORDER_STEPS : READY_ORDER_STEPS;
-  if (DONE.has(stage) || state === "completed") return steps.length - 1;
-  if (ON_THE_WAY.has(stage) || state === "shipped") return steps.length - 2;
+  if (orderHandedOver(status, fulfillmentStatus)) return steps.length - 1;
+  if (ON_THE_WAY.has(stage) || (!fulfillmentStatus && state === "shipped")) return steps.length - 2;
   if (tailored) {
     if (MADE.has(stage)) return 2;
     return stage === "SENT_TO_TAILOR" ? 1 : 0;
@@ -66,13 +74,34 @@ export function measurementsStillOpen(
   status: string,
   fulfillmentStatus: string | null | undefined,
 ): boolean {
-  if (["cancelled", "refunded"].includes(status.toLowerCase())) return false;
+  if (
+    [
+      "draft",
+      "cancelled",
+      "canceled",
+      "refunded",
+      "voided",
+      "failed",
+      "returned",
+      "shipped",
+    ].includes(status.toLowerCase()) ||
+    orderHandedOver(status, fulfillmentStatus)
+  )
+    return false;
   return BEFORE_THE_WORKSHOP.has(String(fulfillmentStatus ?? "").toUpperCase());
 }
 
 /** Whether the order reached the shopper, when an alteration can be asked for. */
 export function orderHandedOver(status: string, fulfillmentStatus: string | null | undefined) {
-  return status.toLowerCase() === "completed" || DONE.has(String(fulfillmentStatus).toUpperCase());
+  const state = status.toLowerCase();
+  if (
+    ["draft", "cancelled", "canceled", "refunded", "voided", "failed", "returned"].includes(state)
+  )
+    return false;
+  return (
+    ["completed", "delivered", "picked_up"].includes(state) ||
+    DONE.has(String(fulfillmentStatus).toUpperCase())
+  );
 }
 
 /** A WhatsApp chat with the store, a message already written. */

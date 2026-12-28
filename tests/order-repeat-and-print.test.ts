@@ -54,9 +54,12 @@ describe("staff copy an order", () => {
   beforeEach(() => sessionStorage.clear());
 
   it("takes the customer and the pieces at today's prices, with nothing of the first order's own", async () => {
-    const copy = copyOfOrder(source([row()]), [
-      { id: "v1", selling_price: 25, original_price: 32, cost_price: 0 },
-    ]);
+    const copy = copyOfOrder(
+      source([row()]),
+      [{ id: "v1", product_id: "p1", selling_price: 25, original_price: 32, cost_price: 0 }],
+      [{ id: "p1" }],
+    );
+    expect(copy.review).toEqual(["Abaya"]);
     expect(copy.items[0]).toMatchObject({
       variant_id: "v1",
       quantity: 2,
@@ -80,6 +83,8 @@ describe("staff copy an order", () => {
       payment_status: "unpaid",
       advance_paid: 0,
       discount: 0,
+      shipping: 1,
+      total: 1,
       notes: "",
     });
     expect(opened.items).toHaveLength(1);
@@ -94,14 +99,52 @@ describe("staff copy an order", () => {
     const copy = copyOfOrder(
       source([
         row({ variant_id: "gone" }),
-        row({ id: "l2", gift_line: "card", product_id: null, variant_id: null }),
-        row({ id: "l3", product_id: null, variant_id: null, name_en: "Alteration: Abaya" }),
+        row({
+          id: "l2",
+          description: "Gift card",
+          gift_line: "card",
+          product_id: null,
+          variant_id: null,
+        }),
+        row({
+          id: "l3",
+          description: "Alteration",
+          product_id: null,
+          variant_id: null,
+          name_en: "Alteration: Abaya",
+        }),
         row({ id: "l4", product_id: null, variant_id: null, description: "Hand-typed line" }),
       ]),
       [],
+      [],
     );
-    expect(copy.left).toEqual(["Abaya"]);
+    expect(copy.left).toEqual(["Abaya", "Gift card", "Alteration"]);
+    expect(copy.review).toEqual(["Hand-typed line"]);
     expect(copy.items.map((i) => i.description)).toEqual(["Hand-typed line"]);
+  });
+
+  it("refuses missing or archived catalog products, mismatched variants and unknown prices", () => {
+    const original = source([row()]);
+    const variant = { id: "v1", product_id: "p1", selling_price: 25 };
+    expect(
+      copyOfOrder(original, [variant], [{ id: "p1", archived_at: "yesterday" }]).items,
+    ).toEqual([]);
+    expect(
+      copyOfOrder(original, [{ ...variant, archived_at: "yesterday" }], [{ id: "p1" }]).items,
+    ).toEqual([]);
+    expect(copyOfOrder(original, [{ ...variant, product_id: "p2" }], [{ id: "p1" }]).items).toEqual(
+      [],
+    );
+    expect(
+      copyOfOrder(original, [{ ...variant, selling_price: null }], [{ id: "p1" }]).items,
+    ).toEqual([]);
+    expect(
+      copyOfOrder(original, [{ ...variant, selling_price: null }], [{ id: "p1", base_price: 27 }])
+        .items[0].unit_price,
+    ).toBe(27);
+    expect(
+      copyOfOrder(original, [{ ...variant, selling_price: 0 }], [{ id: "p1" }]).items[0].unit_price,
+    ).toBe(0);
   });
 
   it("is not offered for an appointment or an order not saved yet", () => {
@@ -172,6 +215,7 @@ describe("the delivery note", () => {
     assigned_to: "u1",
     total: 40,
     advance_paid: 10,
+    payment_method: "cod",
     currency: "BHD",
     customer_name_snapshot: "Sara",
     customer_phone_snapshot: "+973 3995 0016",
@@ -186,7 +230,24 @@ describe("the delivery note", () => {
       courierName: "Ali",
       balanceDue: 30,
       isPaid: false,
+      collection: "collect",
     });
+  });
+
+  it("only instructs collection when the stored payment method is cash and the order is active", () => {
+    const make = (patch: Record<string, unknown>) =>
+      deliveryNoteArgs(order(patch), [], store, "en");
+    expect(deliveryNotesHtml([make({})])).toContain("Amount to collect");
+    for (const method of ["benefit", "card", null]) {
+      const html = deliveryNotesHtml([make({ payment_method: method })]);
+      expect(html).toContain("Verify payment with the store");
+      expect(html).not.toContain("Amount to collect");
+    }
+    expect(deliveryNotesHtml([make({ status: "completed" })])).toContain("Closed order");
+    expect(deliveryNotesHtml([make({ payment_status: "paid" })])).toContain(
+      "No payment to collect",
+    );
+    expect(deliveryNotesHtml([make({ total: null })])).toContain("Verify payment with the store");
   });
 
   it("never calls a delivery with no address a pickup", () => {

@@ -16,6 +16,11 @@
       "authenticated": true,
       "reason": "Signed-in staff: the function checks the caller (can_access_brand, a permission or the session)"
     },
+    "advance_order_after_parcels(p_order_id uuid, p_expected_stage text)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Order staff only: checks tenant and manage_orders or admin under the order lock, requires complete parcel allocation and unchanged stage, then delegates to set_order_stage without payment override"
+    },
     "amend_order_line_details(p_item_id uuid, p_values jsonb, p_note text, p_request_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -607,9 +612,9 @@
       "reason": "Signed-in staff: the function checks the caller (can_access_brand, a permission or the session)"
     },
     "rpc_create_return_request(p_brand_id uuid, p_order_id uuid, p_requested_by text, p_reason text, p_reason_details text, p_preferred_compensation text, p_items jsonb, p_pickup_address jsonb, p_images text[])": {
-      "anon": true,
+      "anon": false,
       "authenticated": true,
-      "reason": "The order's own customer, its store's staff (manage_orders for one staff record) or the server: the function checks the caller"
+      "reason": "The signed-in order owner, authorized order staff or the verified guest tracking server"
     },
     "rpc_evaluate_brand_entitlements(_brand_id uuid)": {
       "anon": false,

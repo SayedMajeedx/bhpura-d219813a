@@ -1,3 +1,4 @@
+import { orderHandedOver } from "@/features/order-receipt/lib/order-track";
 import { supabase } from "@/integrations/supabase/client";
 import type {
   BrandReturnPolicy,
@@ -85,13 +86,20 @@ export function checkOrderReturnEligibility(
     /** The day it reached the customer: the store's days count from it, as the database counts. */
     delivered_at?: string | null;
     completed_at?: string | null;
+    fulfillment_status?: string | null;
+    fulfillment_method?: string | null;
+    payment_status?: string | null;
     status: string;
     discount?: number;
   },
   policy?: BrandReturnPolicy | null,
   isAr = true,
 ): { eligible: boolean; reason?: string; daysSinceOrder?: number } {
-  if (!["confirmed", "paid", "shipped", "delivered", "completed"].includes(order.status)) {
+  if (
+    !orderHandedOver(order.status, order.fulfillment_status) ||
+    !["delivery", "pickup"].includes(order.fulfillment_method || "delivery") ||
+    ["refunded", "voided", "failed", "declined"].includes(order.payment_status ?? "")
+  ) {
     return {
       eligible: false,
       reason: isAr
@@ -100,7 +108,36 @@ export function checkOrderReturnEligibility(
     };
   }
 
-  const orderDate = new Date(order.delivered_at ?? order.completed_at ?? order.created_at);
+  const handover = order.delivered_at ?? order.completed_at;
+  if (
+    !policy ||
+    policy.return_window_days <= 0 ||
+    !handover ||
+    !Number.isFinite(Date.parse(handover)) ||
+    Date.parse(handover) > Date.now()
+  ) {
+    return {
+      eligible: false,
+      reason: isAr
+        ? "يرجى التواصل مع المتجر بخصوص سياسة الإرجاع."
+        : "Contact the store about return eligibility.",
+    };
+  }
+  if (policy.allow_partial_returns === false || policy.excluded_category_ids?.length)
+    return {
+      eligible: false,
+      reason: isAr
+        ? "يرجى التواصل مع المتجر لمراجعة شروط الإرجاع."
+        : "Contact the store to review the return policy.",
+    };
+  if (policy.require_images)
+    return {
+      eligible: false,
+      reason: isAr
+        ? "يرجى التواصل مع المتجر لإرسال صور المنتج."
+        : "Contact the store to provide the required item photos.",
+    };
+  const orderDate = new Date(handover);
   const now = new Date();
   const diffDays = Math.floor((now.getTime() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
 

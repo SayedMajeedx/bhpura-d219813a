@@ -113,6 +113,7 @@ describe("Returns & Exchanges Suite - Core Business Logic & Financial Integrity"
       const res = checkOrderReturnEligibility(
         {
           created_at: recentOrderDate.toISOString(),
+          delivered_at: recentOrderDate.toISOString(),
           status: "delivered",
         },
         defaultPolicy,
@@ -129,6 +130,7 @@ describe("Returns & Exchanges Suite - Core Business Logic & Financial Integrity"
       const res = checkOrderReturnEligibility(
         {
           created_at: oldOrderDate.toISOString(),
+          delivered_at: oldOrderDate.toISOString(),
           status: "delivered",
         },
         defaultPolicy,

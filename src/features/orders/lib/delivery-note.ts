@@ -4,6 +4,9 @@ import {
   type CourierOrder,
 } from "@/features/courier-delivery/lib/courier-delivery";
 import { formatDate } from "@/lib/format";
+import { normalizePaymentMethod } from "@/lib/payment-method";
+import { orderClosed } from "@/lib/order-stage-rules";
+import { orderReleased } from "@/lib/order-released";
 import { getOrderCustomerName, getOrderCustomerPhone } from "@/lib/order-customer-snapshot";
 import { orderLineName, type NamedOrderLine } from "@/lib/order-line-name";
 import type { OrderNumberFormat } from "@/lib/order-number";
@@ -40,7 +43,11 @@ export type NoteStore = {
 
 /** Whether an order has a delivery note: not an appointment nor a file sent online. */
 export function hasDeliveryNote(order: Pick<NoteOrder, "fulfillment_method">): boolean {
-  return !["appointment", "digital"].includes(String(order.fulfillment_method ?? "").toLowerCase());
+  return ["delivery", "pickup"].includes(
+    String(order.fulfillment_method || "delivery")
+      .trim()
+      .toLowerCase(),
+  );
 }
 
 export function deliveryNoteArgs(
@@ -51,7 +58,32 @@ export function deliveryNoteArgs(
 ): DeliveryNoteArgs {
   const delivered = String(order.fulfillment_method || "delivery").toLowerCase() === "delivery";
   const address = addressOf(order);
-  const balanceDue = Math.max(0, Number(order.total ?? 0) - Number(order.advance_paid ?? 0));
+  const total = Number(order.total);
+  const advance = Number(order.advance_paid ?? 0);
+  const validAmounts =
+    order.total != null &&
+    Number.isFinite(total) &&
+    total >= 0 &&
+    Number.isFinite(advance) &&
+    advance >= 0;
+  const balanceDue = validAmounts ? Math.max(0, total - advance) : 0;
+  const payment = String(order.payment_status ?? "")
+    .trim()
+    .toLowerCase();
+  const isPaid = payment === "paid" || (validAmounts && balanceDue <= 0);
+  const collection =
+    String(order.status ?? "")
+      .trim()
+      .toLowerCase() === "draft" ||
+    orderClosed(order) ||
+    orderReleased(order.status, order.payment_status) ||
+    ["refunded", "voided"].includes(payment)
+      ? "closed"
+      : isPaid
+        ? "paid"
+        : validAmounts && normalizePaymentMethod(order.payment_method) === "cod"
+          ? "collect"
+          : "verify";
   const courier = store.couriers?.find((c) => c.id === order.assigned_to);
   const noAddress = lang === "ar" ? "لم يُسجّل عنوان" : "No address recorded";
   return {
@@ -83,7 +115,8 @@ export function deliveryNoteArgs(
       selected_variant: line.selected_variant ?? null,
       product: line.product ?? line.products ?? null,
     })),
-    isPaid: order.payment_status === "paid" || balanceDue <= 0,
+    isPaid,
+    collection,
     balanceDue,
     currency: order.currency ?? undefined,
     lang,

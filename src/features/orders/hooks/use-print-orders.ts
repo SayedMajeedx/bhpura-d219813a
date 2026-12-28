@@ -1,101 +1,125 @@
+import { useRef, useState } from "react";
+import { countOf } from "@/lib/arabic-count";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAdminStoreProfile } from "@/hooks/use-store-profile";
-import { useOrderNumberFormat } from "@/hooks/use-order-number";
 import { useVocabulary } from "@/hooks/use-vocabulary";
-import { logActivity } from "@/lib/activity-log";
+import { logActivityBatch } from "@/lib/activity-log";
 import { useBrand } from "@/lib/brand-context";
 import { getFriendlyErrorMessage } from "@/lib/utils";
 import { catalogQueries } from "@/lib/data/catalog";
-import { fetchOrderDetail, type OrderDetail } from "@/lib/data/orders";
+import { fetchOrderDetail } from "@/lib/data/orders";
 import { profilesQueries } from "@/lib/data/profiles";
-import { deliveryNotesHtml } from "@/lib/thermal-print";
-import {
-  deliveryNoteArgs,
-  hasDeliveryNote,
-  type NoteOrder,
-} from "@/features/orders/lib/delivery-note";
+import { businessSettingsQueries } from "@/lib/data/business-settings";
+import { deliveryNotesHtml, thermalReceiptsHtml } from "@/lib/thermal-print";
+import { useT } from "@/lib/i18n";
+import { savedReceiptTotals, thermalReceiptArgs } from "@/features/orders/lib/thermal-receipt";
+import { orderItemFromRow } from "@/features/orders/lib/order-editor";
+import { deliveryNoteArgs, type NoteOrder } from "@/features/orders/lib/delivery-note";
 import { jobSheetsHtml, type JobSheetProduct } from "@/features/orders/lib/job-sheet";
 import { orderJobSheet } from "@/features/orders/lib/order-job-sheet";
+import {
+  batchPrintPlan,
+  PRINT_TOGETHER_MAX,
+  readPrintSelection,
+  type PrintEntry,
+  type PrintKind,
+  type PrintSelection,
+} from "@/features/orders/lib/batch-print";
+import type { OrderNumberFormat } from "@/lib/order-number";
 
-/** At most this many orders in one print: each is read whole, with its lines. */
-export const PRINT_TOGETHER_MAX = 50;
-/** Read a few at a time, so a long selection does not ask for everything at once. */
-const AT_ONCE = 5;
+export type PreparedPrint = {
+  kind: PrintKind;
+  brandId: string;
+  entries: PrintEntry[];
+  html: string;
+  numberFormat: OrderNumberFormat | null;
+};
 
-async function readOrders(brandId: string, ids: readonly string[]): Promise<OrderDetail[]> {
-  const out: OrderDetail[] = [];
-  for (let i = 0; i < ids.length; i += AT_ONCE)
-    out.push(
-      ...(await Promise.all(
-        ids.slice(i, i + AT_ONCE).map((id) => fetchOrderDetail(brandId, id, "office")),
-      )),
-    );
-  return out;
-}
-
-/** The lines as the note reads them (the options are stored as JSON). */
-const orderedLines = (order: OrderDetail) =>
-  order.order_items as unknown as Parameters<typeof deliveryNoteArgs>[1];
-
-/**
- * Prints the chosen orders' delivery notes or job sheets in one window, a page or more each, in
- * the order they are listed. The window opens at the press, before anything is read, so a browser
- * does not block it.
- */
+/** Review fresh eligible documents and every skipped order before opening the print window. */
 export function usePrintOrders(lang: "ar" | "en") {
   const isAr = lang === "ar";
+  const t = useT();
   const brand = useBrand();
   const qc = useQueryClient();
   const { profile } = useAdminStoreProfile(brand.id);
   const { vocabulary } = useVocabulary();
-  const numberFormat = useOrderNumberFormat();
-  const store = {
-    name: (isAr ? brand.name_ar : brand.name_en) || brand.name_ar || brand.name_en || "",
-    logoUrl: brand.logo_url,
-    numberFormat,
-    brandAddons: profile.addons as any[],
-    storeVertical: profile.vertical,
-  };
+  const [busy, setBusy] = useState(false);
+  const [prepared, setPrepared] = useState<PreparedPrint | null>(null);
+  const running = useRef(false);
 
-  return async (kind: "delivery_notes" | "job_sheets", ids: readonly string[]) => {
-    if (ids.length > PRINT_TOGETHER_MAX) {
+  const prepare = async (kind: PrintKind, selection: readonly PrintSelection[]) => {
+    if (running.current || selection.length === 0) return;
+    if (selection.length > PRINT_TOGETHER_MAX) {
       toast.error(
         isAr
-          ? `الحد الأقصى للطباعة معاً: ${PRINT_TOGETHER_MAX}.`
-          : `At most ${PRINT_TOGETHER_MAX} can be printed together.`,
+          ? `الحد الأقصى للطباعة معًا: ${countOf(PRINT_TOGETHER_MAX, "order", lang)}.`
+          : `At most ${countOf(PRINT_TOGETHER_MAX, "order", lang)} can be printed together.`,
       );
       return;
     }
-    const w = window.open("", "_blank", "width=800,height=900");
-    if (!w) {
-      toast.error(isAr ? "المتصفح منع فتح نافذة الطباعة" : "The browser blocked the print window");
-      return;
-    }
+    running.current = true;
+    setBusy(true);
+    setPrepared(null);
     try {
-      const orders = await readOrders(brand.id, ids);
-      let html: string;
-      let printed: string[];
+      const [reads, numberFormat] = await Promise.all([
+        readPrintSelection(brand.id, selection, (brandId, id) =>
+          fetchOrderDetail(brandId, id, "office"),
+        ),
+        qc.fetchQuery({ ...businessSettingsQueries.detail(brand.id), staleTime: 0 }),
+      ]);
+      const store = {
+        name: (isAr ? brand.name_ar : brand.name_en) || brand.name_ar || brand.name_en || "",
+        logoUrl: brand.logo_url,
+        numberFormat,
+        brandAddons: profile.addons as Parameters<typeof deliveryNoteArgs>[2]["brandAddons"],
+        storeVertical: profile.vertical,
+      };
+      let result: Pick<PreparedPrint, "entries" | "html">;
       if (kind === "delivery_notes") {
-        const couriers = await qc.fetchQuery(profilesQueries.couriers(brand.id));
-        const noted = orders.filter(hasDeliveryNote);
-        printed = noted.map((o) => o.id);
-        html = deliveryNotesHtml(
-          noted.map((o) =>
-            deliveryNoteArgs(
-              o as unknown as NoteOrder,
-              orderedLines(o),
-              { ...store, couriers },
-              lang,
-            ),
+        const couriers = await qc.fetchQuery({
+          ...profilesQueries.couriers(brand.id),
+          staleTime: 0,
+        });
+        const plan = batchPrintPlan(reads, kind, (order) =>
+          deliveryNoteArgs(
+            order as unknown as NoteOrder,
+            order.order_items as unknown as Parameters<typeof deliveryNoteArgs>[1],
+            { ...store, couriers },
+            lang,
           ),
         );
+        result = { entries: plan.entries, html: deliveryNotesHtml(plan.documents) };
+      } else if (kind === "thermal_receipts") {
+        const products = await qc.fetchQuery({
+          ...catalogQueries.productsWithArchived(brand.id),
+          staleTime: 0,
+        });
+        const plan = batchPrintPlan(reads, kind, (order) => {
+          const totals = savedReceiptTotals(order);
+          return totals
+            ? thermalReceiptArgs({
+                order,
+                items: order.order_items.map(orderItemFromRow),
+                t,
+                lang,
+                settings: numberFormat,
+                products,
+                brandAddons: store.brandAddons,
+                storeVertical: store.storeVertical,
+                totals,
+                currency: order.currency,
+              })
+            : null;
+        });
+        result = { entries: plan.entries, html: thermalReceiptsHtml(plan.documents) };
       } else {
-        const products = (await qc.fetchQuery(
-          catalogQueries.productsWithArchived(brand.id),
-        )) as unknown as JobSheetProduct[];
-        const sheets = orders.flatMap((order) => {
-          const sheet = orderJobSheet({
+        const products = (await qc.fetchQuery({
+          ...catalogQueries.productsWithArchived(brand.id),
+          staleTime: 0,
+        })) as unknown as JobSheetProduct[];
+        const plan = batchPrintPlan(reads, kind, (order) =>
+          orderJobSheet({
             order,
             products,
             lang,
@@ -104,44 +128,80 @@ export function usePrintOrders(lang: "ar" | "en") {
             numberFormat,
             brandAddons: store.brandAddons,
             storeVertical: store.storeVertical,
-          });
-          return sheet ? [{ id: order.id, sheet }] : [];
-        });
-        printed = sheets.map((s) => s.id);
-        html = jobSheetsHtml(sheets.map((s) => s.sheet));
-      }
-      if (printed.length === 0) {
-        w.close();
-        toast.error(
-          kind === "job_sheets"
-            ? isAr
-              ? "لا قطع للورشة في الطلبات المحددة"
-              : "The chosen orders have no pieces for the workshop"
-            : isAr
-              ? "لا إذن تسليم للطلبات المحددة"
-              : "The chosen orders have no delivery note",
+          }),
         );
-        return;
+        result = { entries: plan.entries, html: jobSheetsHtml(plan.documents) };
       }
+      setPrepared({ ...result, kind, brandId: brand.id, numberFormat });
+    } catch (error) {
+      toast.error(
+        getFriendlyErrorMessage(
+          error,
+          isAr
+            ? "تعذر تجهيز المستندات. حاول مرة أخرى."
+            : "Could not prepare the documents. Try again.",
+        ),
+      );
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+
+  const print = () => {
+    if (!prepared || prepared.brandId !== brand.id) return;
+    const included = prepared.entries.filter((entry) => !entry.skip);
+    if (!included.length) return;
+    const w = window.open(
+      "",
+      "_blank",
+      prepared.kind === "thermal_receipts" ? "width=380,height=720" : "width=800,height=900",
+    );
+    if (!w) {
+      toast.error(isAr ? "المتصفح منع نافذة الطباعة" : "The browser blocked the print window");
+      return;
+    }
+    try {
+      w.opener = null;
       w.document.open();
-      w.document.write(html);
+      w.document.write(prepared.html);
       w.document.close();
-      if (kind === "job_sheets")
-        for (const order_id of printed)
-          void logActivity({
+      setPrepared(null);
+      if (prepared.kind === "job_sheets") {
+        // Opening the print preview does not prove that the printer produced paper.
+        void logActivityBatch(
+          included.map(({ id }) => ({
             action: "job_sheet_printed",
-            order_id,
-            en: "Printed the job sheet with other orders",
-            ar: "طبع أمر التشغيل مع طلبات أخرى",
-          });
+            order_id: id,
+            brand_id: brand.id,
+            en: "Opened the batch job sheet print preview",
+            ar: "تم فتح معاينة طباعة ورقة العمل ضمن مجموعة",
+            metadata: { print_preview: true },
+          })),
+        ).catch(() => {
+          toast.warning(
+            isAr
+              ? "تم فتح الطباعة، لكن تعذر تسجيل النشاط."
+              : "Print preview opened, but the activity could not be logged.",
+          );
+        });
+      }
     } catch (error) {
       w.close();
       toast.error(
         getFriendlyErrorMessage(
           error,
-          isAr ? "تعذّرت قراءة الطلبات، حاول مرة أخرى." : "Could not read the orders. Try again.",
+          isAr ? "تعذر فتح الطباعة." : "Could not open print preview.",
         ),
       );
     }
+  };
+
+  return {
+    prepare,
+    busy,
+    prepared: prepared?.brandId === brand.id ? prepared : null,
+    close: () => setPrepared(null),
+    print,
   };
 }

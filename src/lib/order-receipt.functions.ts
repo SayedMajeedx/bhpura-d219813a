@@ -25,7 +25,6 @@ const ORDER_COLUMNS = `
   tax_amount, total, advance_paid, gift_card_paid, payment_method, payment_status, status, fulfillment_status,
   fulfillment_method, public_invoice_token, customer_phone_snapshot,
   delivered_at, completed_at,
-  customers(phone),
   order_items(id, product_id, unit_price, description, name_ar, name_en, quantity, line_total, location, custom_field_values,
     products(name, name_ar, name_en))
 `;
@@ -53,13 +52,13 @@ type OrderRow = {
   customer_phone_snapshot: string | null;
   delivered_at: string | null;
   completed_at: string | null;
-  customers: { phone: string | null } | null;
   order_items: ReceiptLine[] | null;
 };
 
 type StoreRow = {
   brand_id: string;
   currency: string | null;
+  store_country: string | null;
   order_number_prefix: string | null;
   order_number_digits: number | null;
   /** How long the store says a ready piece and a piece being made take, in its own words. */
@@ -78,13 +77,14 @@ async function storeOf(slug: string): Promise<StoreRow | null> {
   const { data: settings } = await supabaseAdmin
     .from("business_settings")
     .select(
-      "currency, order_number_prefix, order_number_digits, delivery_estimate_ar, delivery_estimate_en, delivery_estimate_tailored_ar, delivery_estimate_tailored_en",
+      "currency, store_country, order_number_prefix, order_number_digits, delivery_estimate_ar, delivery_estimate_en, delivery_estimate_tailored_ar, delivery_estimate_tailored_en",
     )
     .eq("brand_id", brand.id)
     .maybeSingle();
   return {
     brand_id: brand.id,
     currency: settings?.currency ?? null,
+    store_country: settings?.store_country ?? null,
     order_number_prefix: settings?.order_number_prefix ?? null,
     order_number_digits: settings?.order_number_digits ?? null,
     ready_estimate: settings?.delivery_estimate_ar || settings?.delivery_estimate_en || null,
@@ -190,39 +190,74 @@ async function matchedOrder(
     .maybeSingle();
   if (error || !order) return null;
   const row = order as unknown as OrderRow;
-  const phone = row.customer_phone_snapshot || row.customers?.phone;
-  return phoneMatches(phone, data.phone) ? { store, row } : null;
+  if (row.brand_id !== store.brand_id || row.status === "draft") return null;
+  // Only the number captured on the order authorizes public tracking.
+  return phoneMatches(row.customer_phone_snapshot, data.phone, store.store_country)
+    ? { store, row }
+    : null;
 }
 
 /** The order's parcels, and its returns when the store wrote a return policy. */
-async function followUpOf(row: OrderRow): Promise<Pick<OrderReceipt, "parcels" | "returns">> {
+async function followUpOf(
+  row: OrderRow,
+): Promise<Pick<OrderReceipt, "parcels" | "returns" | "returnRequests">> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const handedOverAt = orderHandedOver(row.status ?? "", row.fulfillment_status)
-    ? (row.delivered_at ?? row.completed_at)
-    : null;
+  const handedOverAt =
+    ["delivery", "pickup"].includes(row.fulfillment_method || "delivery") &&
+    !["refunded", "voided", "failed", "declined"].includes(row.payment_status ?? "") &&
+    orderHandedOver(row.status ?? "", row.fulfillment_status)
+      ? (row.delivered_at ?? row.completed_at)
+      : null;
   const [parcels, policy, asked] = await Promise.all([
     supabaseAdmin
       .from("order_parcels")
       .select("number, carrier, tracking_number, tracking_url, created_at")
+      .eq("brand_id", row.brand_id)
       .eq("order_id", row.id)
       .order("number")
       .limit(50),
     handedOverAt
       ? supabaseAdmin
           .from("brand_return_policies")
-          .select("return_window_days")
+          .select(
+            "return_window_days, allow_discounted_items, excluded_product_ids, allowed_compensation_methods, require_images, allow_partial_returns, excluded_category_ids",
+          )
           .eq("brand_id", row.brand_id)
           .maybeSingle()
       : null,
-    handedOverAt
-      ? supabaseAdmin
-          .from("return_requests")
-          .select("id", { count: "exact", head: true })
-          .eq("order_id", row.id)
-          .not("status", "in", "(cancelled,rejected)")
-      : null,
+    supabaseAdmin
+      .from("return_requests")
+      .select("return_number, status, return_items(order_item_id, quantity)", { count: "exact" })
+      .eq("brand_id", row.brand_id)
+      .eq("order_id", row.id)
+      .order("created_at", { ascending: false })
+      .limit(100),
   ]);
   const days = policy?.data?.return_window_days;
+  const requests = asked?.data ?? [];
+  const active = requests.filter((request) => !["cancelled", "rejected"].includes(request.status));
+  const eligibleLines = (row.order_items ?? []).flatMap((line) => {
+    if (
+      !line.id ||
+      (line.product_id && policy?.data?.excluded_product_ids?.includes(line.product_id))
+    )
+      return [];
+    const used = active
+      .flatMap((request) => request.return_items)
+      .filter((item) => item.order_item_id === line.id)
+      .reduce((sum, item) => sum + item.quantity, 0);
+    const quantity = line.quantity - used;
+    return quantity > 0 ? [{ id: line.id, quantity }] : [];
+  });
+  const canRequest =
+    !policy?.error &&
+    !asked?.error &&
+    (asked.count === null || asked.count === undefined || asked.count === requests.length) &&
+    policy?.data &&
+    !policy.data.require_images &&
+    policy.data.allow_partial_returns !== false &&
+    !policy.data.excluded_category_ids?.length &&
+    (policy.data.allow_discounted_items !== false || money(row.discount) <= 0);
   return {
     parcels: (parcels.data ?? []).map((p) => ({
       number: p.number,
@@ -231,7 +266,20 @@ async function followUpOf(row: OrderRow): Promise<Pick<OrderReceipt, "parcels" |
       trackingUrl: p.tracking_url,
       createdAt: p.created_at,
     })),
-    returns: handedOverAt && days ? { handedOverAt, days, asked: asked?.count ?? 0 } : null,
+    returnRequests: requests.map(({ return_number, status }) => ({
+      number: return_number,
+      status,
+    })),
+    returns:
+      handedOverAt && days && canRequest
+        ? {
+            handedOverAt,
+            days,
+            asked: active.length,
+            eligibleLines,
+            compensationMethods: policy?.data?.allowed_compensation_methods,
+          }
+        : null,
   };
 }
 
@@ -271,6 +319,19 @@ export const requestTrackedReturn = createServerFn({ method: "POST" })
     if (!match) return { ok: false, code: "failed" };
     const { returns } = await followUpOf(match.row);
     if (!returnOpen(returns, Date.now())) return { ok: false, code: "late" };
+    if (
+      !returns ||
+      new Set(data.lines.map((line) => line.id)).size !== data.lines.length ||
+      data.lines.some(
+        (line) =>
+          !returns.eligibleLines?.some(
+            (eligible) => eligible.id === line.id && eligible.quantity >= line.quantity,
+          ),
+      )
+    )
+      return { ok: false, code: "asked" };
+    if (returns.compensationMethods && !returns.compensationMethods.includes(data.compensation))
+      return { ok: false, code: "failed" };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: answer, error } = await supabaseAdmin.rpc("rpc_create_return_request", {
       p_brand_id: match.store.brand_id,
