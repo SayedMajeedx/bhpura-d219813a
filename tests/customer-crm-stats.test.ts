@@ -75,6 +75,7 @@ describe("resolveCustomerSegmentBadge", () => {
       totalOrders: 1,
       lifetimeSpend: 8,
       lastOrderDate: "2026-09-01T12:00:00.000Z",
+      nowMs: Date.parse("2026-09-05T12:00:00.000Z"),
       currency: "BHD",
     });
 

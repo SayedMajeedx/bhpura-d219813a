@@ -9,6 +9,7 @@ const pending: Array<() => void> = [];
 
 const answer = (fn: string) => {
   if (fn === "rpc_reporting_overview") return [{ currency: "BHD", paid_order_value: 0 }];
+  if (fn === "rpc_reporting_incubator_sales") return { summary: [], timeseries: [], products: [] };
   return [];
 };
 

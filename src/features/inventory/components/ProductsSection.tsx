@@ -1,4 +1,4 @@
-import { ServicePriceSummary } from "@/features/inventory/components/ServicePriceSummary";
+import { InventoryProductVariants } from "./InventoryProductVariants";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useMemo } from "react";
 import { toast } from "sonner";
@@ -24,7 +24,6 @@ import { InstagramImporterModal } from "@/components/inventory/InstagramImporter
 import type { Product, Variant } from "@/features/inventory/types";
 
 import { ProductImporterModal } from "@/features/inventory/components/ProductImporterModal";
-import { VariantList } from "@/features/inventory/components/VariantList";
 import {
   inventoryCategoryOptions,
   type InventoryScope,
@@ -34,6 +33,7 @@ import { inventoryScopeTabs } from "@/features/inventory/lib/inventory-scope-tab
 import type { InventoryView } from "@/features/inventory/lib/list-view";
 import type { AttentionKey } from "@/features/inventory/lib/attention";
 import { useInventoryList } from "@/features/inventory/hooks/use-inventory-list";
+import { InventoryInsights, type StockSalesState } from "./InventoryInsights";
 import { StockOverviewStrip } from "@/features/inventory/components/StockOverviewStrip";
 import { InventoryFixLines } from "@/features/inventory/components/InventoryFixLines";
 import { ArchivedProductsLine } from "@/features/inventory/components/ArchivedProductsLine";
@@ -54,6 +54,7 @@ import { ProductDialog } from "@/features/inventory/components/ProductDialog";
 export function ProductsSection({
   initialView,
   initialAction,
+  initialInsight,
   products,
   variants,
   pendingNotifyCount = 0,
@@ -61,6 +62,8 @@ export function ProductsSection({
   currency,
   onChanged,
   salesHistory,
+  salesState,
+  onRetrySales,
   lowStockUnits,
   photoRatio = "3:4",
   pricesMatter = true,
@@ -71,6 +74,7 @@ export function ProductsSection({
   /** What the address asks the list to show (tab, search, filters, sort, page). */
   initialView: InventoryView;
   initialAction?: string;
+  initialInsight?: "risk" | "slow" | "best";
   products: Product[];
   variants: Variant[];
   pendingNotifyCount?: number;
@@ -78,6 +82,8 @@ export function ProductsSection({
   currency: string;
   onChanged: () => void;
   salesHistory: any[];
+  salesState?: StockSalesState;
+  onRetrySales?: () => void;
   /** The store's own low-stock level. */
   lowStockUnits: number;
   /** The store's card shape, for the photos view (`productCardRatio`). */
@@ -180,26 +186,17 @@ export function ProductsSection({
     services: isServicesProfile(storeProfile.modules),
   });
 
-  // A service shows its lengths and prices; a product its sizes, colours and stock.
-  const renderVariants = (prod: Product) =>
-    prod.item_kind === "service" ? (
-      <ServicePriceSummary
-        variants={variantsByProduct[prod.id] || []}
-        isAr={isAr}
-        currency={currency}
-        product={prod}
-      />
-    ) : (
-      <VariantList
-        productId={prod.id}
-        productName={prod.name}
-        businessName={businessName}
-        variants={variantsByProduct[prod.id] || []}
-        onChanged={onChanged}
-        salesByVariant={salesByVariant}
-        product={prod}
-      />
-    );
+  const renderVariants = (prod: Product) => (
+    <InventoryProductVariants
+      product={prod}
+      variants={variantsByProduct[prod.id] || []}
+      {...{ isAr, currency, businessName, onChanged, salesByVariant }}
+    />
+  );
+  const transferProduct = (product: Product) => {
+    setIncubatorTransferProducts([product]);
+    setIncubatorTransferModalOpen(true);
+  };
 
   const categoriesQ = useInventoryCategories(brand.id);
 
@@ -281,6 +278,22 @@ export function ProductsSection({
           lowStockUnits={lowStockUnits}
           canEditLevel={canEditLowStockLevel}
           onSaveLevel={onSaveLowStockLevel}
+        />
+      )}
+
+      {storeProfile.modules.stock && !sheet && salesState && (
+        <InventoryInsights
+          key={initialInsight ?? "default"}
+          initialTab={initialInsight}
+          products={products}
+          variants={variants}
+          sales={salesHistory}
+          state={salesState}
+          canViewCosts={canViewCosts}
+          currency={currency}
+          lang={isAr ? "ar" : "en"}
+          onRetry={onRetrySales}
+          onEdit={openEditProduct}
         />
       )}
 
@@ -435,10 +448,7 @@ export function ProductsSection({
                 onEdit={openEditProduct}
                 onDelete={(id) => setProductToDelete(id)}
                 onPrintLabel={printProductLabels}
-                onTransferToIncubator={(prod) => {
-                  setIncubatorTransferProducts([prod]);
-                  setIncubatorTransferModalOpen(true);
-                }}
+                onTransferToIncubator={transferProduct}
                 onDuplicate={handleDuplicateProduct}
                 onPreview={handlePreviewProduct}
                 onShare={handleShareProduct}
@@ -478,10 +488,7 @@ export function ProductsSection({
           onDelete={(id) => setProductToDelete(id)}
           onPrintLabel={printProductLabels}
           onConfigureBom={(prod) => setBomTargetProduct(prod)}
-          onTransferToIncubator={(prod) => {
-            setIncubatorTransferProducts([prod]);
-            setIncubatorTransferModalOpen(true);
-          }}
+          onTransferToIncubator={transferProduct}
           onDuplicate={handleDuplicateProduct}
           onPreview={handlePreviewProduct}
           onShare={handleShareProduct}

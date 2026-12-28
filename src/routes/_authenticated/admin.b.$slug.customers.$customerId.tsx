@@ -36,11 +36,8 @@ import { useBrand } from "@/lib/brand-context";
 import { useI18n, useT } from "@/lib/i18n";
 import { formatMoney } from "@/lib/format";
 import { getOrderWorkflow } from "@/lib/order-workflow";
-import {
-  resolveCustomerSegmentBadge,
-  isActiveCustomerOrder,
-  isRecognizedPaidSale,
-} from "@/lib/commerce-metrics";
+import { resolveCustomerSegmentBadge } from "@/lib/commerce-metrics";
+import { customerProfileMetrics } from "@/features/customers/lib/customer-intelligence";
 import {
   resolvePaymentStatus,
   PAYMENT_BADGE_CLASSES,
@@ -138,31 +135,11 @@ function CustomerProfilePage() {
 
   const customer = customerQ.data;
   const orders = useMemo(() => ordersQ.data ?? [], [ordersQ.data]);
-  const activeOrders = useMemo(
-    () => orders.filter((o) => isActiveCustomerOrder(o as any)),
-    [orders],
-  );
-  const totalSpent = useMemo(
-    () => activeOrders.reduce((sum, o) => sum + Number(o.total || 0), 0),
-    [activeOrders],
-  );
-  const totalPaid = useMemo(
-    () =>
-      activeOrders.reduce((sum, o) => {
-        if (isRecognizedPaidSale(o as any)) return sum + Number(o.total || 0);
-        return sum + Math.max(0, Number(o.advance_paid || 0));
-      }, 0),
-    [activeOrders],
-  );
-  const pendingCollection = Math.max(0, Number((totalSpent - totalPaid).toFixed(3)));
-  const aov = useMemo(
-    () => (activeOrders.length > 0 ? totalSpent / activeOrders.length : 0),
-    [totalSpent, activeOrders.length],
-  );
-  const lastOrderDate = useMemo(() => {
-    if (activeOrders.length === 0) return null;
-    return activeOrders[0].order_date;
-  }, [activeOrders]);
+  const { crm, totalSpent, totalPaid, pendingCollection, aov, lastOrderDate, hasExcludedOrders } =
+    useMemo(
+      () => customerProfileMetrics(orders, customerId, currency),
+      [orders, customerId, currency],
+    );
   const totalPages = Math.max(1, Math.ceil(orders.length / PAGE_SIZE));
   const paginatedOrders = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
@@ -362,7 +339,7 @@ function CustomerProfilePage() {
                 <div className="flex flex-wrap gap-1 justify-end">
                   {(() => {
                     const badge = resolveCustomerSegmentBadge({
-                      totalOrders: activeOrders.length,
+                      totalOrders: crm?.totalOrders ?? 0,
                       lifetimeSpend: totalSpent,
                       lastOrderDate,
                       currency,
@@ -393,6 +370,13 @@ function CustomerProfilePage() {
                 {lang === "ar" ? "بيانات العميل" : "Customer Details"}
               </h2>
 
+              {hasExcludedOrders && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {lang === "ar"
+                    ? "المبالغ المعروضة بعملة المتجر فقط، راجع تفاصيل الطلبات للعملات الأخرى."
+                    : "Amounts shown in the store currency only; check individual orders for other currencies."}
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-border-subtle">
                 <div className="rounded-lg bg-background/70 border border-border-subtle p-2 text-center">
                   <span className="text-xs text-muted-foreground block font-medium">
@@ -422,7 +406,7 @@ function CustomerProfilePage() {
                     {lang === "ar" ? "الطلبات المؤكدة" : "Total Orders"}
                   </span>
                   <span className="text-xs font-bold font-mono text-foreground">
-                    {activeOrders.length}
+                    {crm?.totalOrders ?? 0}
                   </span>
                 </div>
                 <div className="rounded-lg bg-background/70 border border-border-subtle p-2 text-center">

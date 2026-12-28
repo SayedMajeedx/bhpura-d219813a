@@ -1,3 +1,5 @@
+import { CustomerIntelligence } from "./CustomerIntelligence";
+import { customerIntelligence, type CustomerOpportunity } from "../lib/customer-intelligence";
 import { matchesPhone, matchesSearch } from "@/lib/search-terms";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -55,7 +57,13 @@ import { arNounOblique, countOf } from "@/lib/arabic-count";
 const NO_CUSTOMERS: CustomerRow[] = [];
 
 /** The customers list. `slug` is the store in the address (the route passes it). */
-export function CustomersPage({ slug }: { slug: string }) {
+export function CustomersPage({
+  slug,
+  initialInsight,
+}: {
+  slug: string;
+  initialInsight?: CustomerOpportunity;
+}) {
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
@@ -140,7 +148,27 @@ export function CustomersPage({ slug }: { slug: string }) {
     [data, customerCrmStats],
   );
   const [sort, setSort] = useState<CustomerSort>("recent");
-  const summary = useMemo(() => valueSummary(customerCrmStats), [customerCrmStats]);
+  const summary = useMemo(
+    () =>
+      valueSummary(
+        new Map(
+          (data ?? []).flatMap((c) => {
+            const stats = customerCrmStats.get(c.id);
+            return stats ? [[c.id, stats] as const] : [];
+          }),
+        ),
+      ),
+    [data, customerCrmStats],
+  );
+  const intelligence = useMemo(
+    () =>
+      customerIntelligence(
+        (data ?? []).map((c) => c.id),
+        customerCrmStats,
+        ordersQ.data ?? [],
+      ),
+    [data, customerCrmStats, ordersQ.data],
+  );
 
   const ordersOf = useCallback(
     (id: string) => customerCrmStats.get(id)?.totalOrders ?? 0,
@@ -188,7 +216,7 @@ export function CustomersPage({ slug }: { slug: string }) {
     filteredCustomerIds.every((id) => selectedCustomerIds.has(id));
   const toggleVisibleCustomers = () => toggleCustomers(paginatedCustomerIds);
 
-  const loadState = combinedLoadState([customersQ, addressesQ, ordersQ]);
+  const loadState = combinedLoadState([customersQ, addressesQ, ordersQ, businessName]);
   if (loadState === "loading") {
     return <RoutePendingSkeleton />;
   }
@@ -205,7 +233,7 @@ export function CustomersPage({ slug }: { slug: string }) {
               ? "لم يتم تغيير أي بيانات. تحقق من الاتصال ثم أعد المحاولة."
               : "No data was changed. Check the connection and try again."
           }
-          queries={[customersQ, addressesQ, ordersQ]}
+          queries={[customersQ, addressesQ, ordersQ, businessName]}
         />
       </div>
     );
@@ -242,6 +270,26 @@ export function CustomersPage({ slug }: { slug: string }) {
       {/* What the customers are worth: the average buyer, how many come back, and how much of
           the spend the top tenth makes. */}
       <CustomerValueStrip summary={summary} currency={currency} isAr={isAr} />
+      {summary.buyers > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {isAr
+            ? "القيم حسب الطلبات المؤكدة بعملة المتجر فقط، وليست صافي المبالغ المحصلة."
+            : "Values are confirmed order totals in the store currency only, not net collections."}
+        </p>
+      )}
+      {ordersQ.isSuccess && (
+        <CustomerIntelligence
+          key={initialInsight ?? "default"}
+          initialSegment={initialInsight}
+          insight={intelligence}
+          customers={data ?? NO_CUSTOMERS}
+          stats={customerCrmStats}
+          isAr={isAr}
+          onOpen={(customerId) =>
+            navigate({ to: "/admin/b/$slug/customers/$customerId", params: { slug, customerId } })
+          }
+        />
+      )}
 
       <DuplicateCustomers
         brandId={brandId}

@@ -125,6 +125,50 @@ describe("a period's figures, put together once", () => {
       ["SAR", -5],
     ]);
   });
+  it("retains fee-only currencies rather than concealing costs", () => {
+    const [row] = composeOverviewRows({
+      overview: [],
+      returns: [],
+      cogs: [],
+      fees: [{ currency: "BHD", processing_fees: 3 }],
+      incubatorSummary: [],
+    });
+    expect(row.currency).toBe("BHD");
+    expect(overviewProfit(row).operatingProfit).toBe(-3);
+  });
+
+  it("attributes the cost reversal to the period the prior sale is restocked, even with no new sales", () => {
+    const [prior] = composeOverviewRows({
+      overview: [{ currency: "BHD", gross_merch_sales: 30, net_merch_sales: 30, known_cogs: 12 }],
+      returns: [],
+      cogs: [],
+      fees: [],
+      incubatorSummary: [],
+    });
+    const [current] = composeOverviewRows({
+      overview: [],
+      returns: [
+        {
+          currency: "BHD",
+          merchandise_deduction: 30,
+          revenue_deduction: 30,
+          returned_cogs_reversal: 12,
+        },
+      ],
+      cogs: [],
+      fees: [],
+      incubatorSummary: [],
+    });
+    expect(overviewProfit(current)).toMatchObject({
+      netSales: -30,
+      costOfGoods: -12,
+      grossProfit: -18,
+      operatingProfit: -18,
+    });
+    const combined = statementLines([prior, current]);
+    expect(combined.find((line) => line.key === "cost_of_goods")?.total).toBe(0);
+    expect(combined.find((line) => line.key === "gross_profit")?.total).toBe(0);
+  });
 });
 
 describe("the months", () => {
@@ -206,8 +250,8 @@ describe("the statement's lines", () => {
 
   it("make a ratio and an average from the totals, never by adding the months' own", () => {
     expect(line("gross_margin").total).toBeCloseTo((438 / 690) * 100);
-    // 255 + 510 charged after returns over 5 + 9 orders (the partner sale is one a month).
-    expect(line("average_order").total).toBeCloseTo((255 + 510) / 14);
+    // Store net merchandise (180 + 360) over 4 + 8 store orders, excluding partner shops.
+    expect(line("average_order").total).toBeCloseTo(540 / 12);
   });
 
   it("compare with the same months a year earlier: a percentage, or points for a ratio", () => {

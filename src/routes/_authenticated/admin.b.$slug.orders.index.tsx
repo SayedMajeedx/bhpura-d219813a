@@ -1,3 +1,6 @@
+import { OperationsIntelligence } from "@/features/orders/components/OperationsIntelligence";
+import { businessSettingsQueries } from "@/lib/data/business-settings";
+import { readSchedule } from "@/lib/delivery-schedule";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { replaceUrlQuietly } from "@/lib/quiet-url";
 import { useStoreCurrency } from "@/hooks/use-store-currency";
@@ -62,6 +65,7 @@ import { useOrderNumberFormat } from "@/hooks/use-order-number";
 import { AppConfirm } from "@/components/ui/app-confirm";
 import { getFriendlyErrorMessage } from "@/lib/utils";
 type OrdersSearch = {
+  insight?: "waiting" | "missed" | "workshop" | "preparation" | "handover" | "deliveryIssues";
   tab?: string;
   queue?: string;
   fulfillment_status?: string;
@@ -74,6 +78,12 @@ type OrdersSearch = {
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/orders/")({
   validateSearch: (search: Record<string, unknown>): OrdersSearch => {
     const result: OrdersSearch = {};
+    if (
+      ["waiting", "missed", "workshop", "preparation", "handover", "deliveryIssues"].includes(
+        String(search.insight),
+      )
+    )
+      result.insight = search.insight as OrdersSearch["insight"];
     if (typeof search.tab === "string") result.tab = search.tab;
     if (typeof search.queue === "string") result.queue = search.queue;
     if (typeof search.fulfillment_status === "string")
@@ -386,6 +396,10 @@ function OrdersList() {
   );
 
   const ordersQ = useQuery(ordersQueries.list(brandId, isCourier ? "assigned-courier" : "office"));
+  const operationsSettings = useQuery({
+    ...businessSettingsQueries.detail(brandId),
+    enabled: !isCourier && Boolean(brandId),
+  });
 
   const create = async () => {
     navigate({ to: "/admin/b/$slug/orders/$id", params: { slug, id: "new" } });
@@ -539,6 +553,25 @@ function OrdersList() {
           </>
         }
       />
+
+      {!isCourier && (
+        <OperationsIntelligence
+          key={routeSearch.insight ?? "default"}
+          initialGroup={routeSearch.insight}
+          orders={orders}
+          state={ordersQ.isError || !ordersQ.isSuccess ? "failed" : "ready"}
+          productionStages={hasMadeToOrder}
+          timezone={
+            operationsSettings.isSuccess
+              ? readSchedule(operationsSettings.data?.delivery_schedule).timezone
+              : null
+          }
+          numberFormat={numberFormat}
+          lang={lang}
+          onOpen={(id) => navigate({ to: "/admin/b/$slug/orders/$id", params: { slug, id } })}
+          onRetry={() => void ordersQ.refetch()}
+        />
+      )}
 
       {/* 2. Segmented Operational Scope Switcher */}
       <OrdersScopeSwitcher

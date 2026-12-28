@@ -14,7 +14,13 @@ import { KpiCard } from "@/components/reports/kpi-card";
 import { SalesBySourceCard } from "@/components/reports/SalesBySourceCard";
 import { formatMoney } from "@/lib/format";
 import { SALES_WORDS } from "@/lib/report-words";
-import { overviewProfit, salesBySource, type ComposedOverviewRow } from "@/lib/reporting-compose";
+import {
+  averageStoreOrder,
+  overviewProfit,
+  salesBySource,
+  storeOrderCount,
+  type ComposedOverviewRow,
+} from "@/lib/reporting-compose";
 import { cn } from "@/lib/utils";
 
 type Lang = "ar" | "en";
@@ -117,11 +123,9 @@ export function OverviewSections({
   const profit = overviewProfit(data);
   const profitBefore = previous ? overviewProfit(previous) : null;
   const partnerCount = num(data.incubator_sale_count);
-  const storeOrders = Math.max(0, num(data.paid_order_count) - partnerCount);
-  const storeOrdersBefore = previous
-    ? Math.max(0, num(previous.paid_order_count) - num(previous.incubator_sale_count))
-    : null;
-  const average = storeOrders > 0 ? sales.store / storeOrders : 0;
+  const storeOrders = storeOrderCount(data);
+  const storeOrdersBefore = previous ? storeOrderCount(previous) : null;
+  const average = averageStoreOrder(data);
   const costRows = [
     {
       label: isAr ? "تكلفة البضاعة المبيعة" : "Cost of the goods sold",
@@ -132,7 +136,12 @@ export function OverviewSections({
       value: money(-num(data.manual_expenses)),
     },
     ...(num(data.processing_fees)
-      ? [{ label: isAr ? "رسوم الدفع" : "Payment fees", value: money(-num(data.processing_fees)) }]
+      ? [
+          {
+            label: isAr ? "رسوم الدفع التقديرية" : "Estimated payment fees",
+            value: money(-num(data.processing_fees)),
+          },
+        ]
       : []),
     ...(shows(modules.incubators, data.incubator_commissions)
       ? [

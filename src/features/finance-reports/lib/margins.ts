@@ -110,7 +110,7 @@ function line(
     netSales,
     cost,
     grossProfit,
-    margin: Math.abs(netSales) > 0.0005 ? (grossProfit / netSales) * 100 : null,
+    margin: netSales > 0.0005 ? (grossProfit / netSales) * 100 : null,
     missingCost: rows.some((r) => r.missing_cost_units > 0),
   };
 }
@@ -209,8 +209,7 @@ export function marginTotals(lines: MarginLine[]) {
   );
   return {
     ...totals,
-    margin:
-      Math.abs(totals.netSales) > 0.0005 ? (totals.grossProfit / totals.netSales) * 100 : null,
+    margin: totals.netSales > 0.0005 ? (totals.grossProfit / totals.netSales) * 100 : null,
     share: totals.grossProfit > 0.0005 ? 100 : null,
   };
 }

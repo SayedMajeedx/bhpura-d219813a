@@ -99,7 +99,7 @@ describe("readers", () => {
       ["brand_id", "b1"],
       ["customer_id", "c1"],
     ]);
-    expect(filters(requests[0], "order")).toEqual([["created_at", { ascending: false }]]);
+    expect(filters(requests[0], "order")).toEqual([["created_at", { ascending: false }], ["id"]]);
   });
 
   it("read only orders that used a promo code", async () => {

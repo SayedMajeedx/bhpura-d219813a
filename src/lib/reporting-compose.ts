@@ -72,7 +72,8 @@ export function composeOverviewRows(pieces: OverviewPieces): ComposedOverviewRow
   const refundRows = rows(pieces.returns);
   const cogsRows = rows(pieces.cogs);
   const serviceRows = rows(pieces.services);
-  for (const extra of [incubatorRows, refundRows, cogsRows, serviceRows]) {
+  const feeRows = rows(pieces.fees);
+  for (const extra of [incubatorRows, refundRows, cogsRows, serviceRows, feeRows]) {
     for (const row of extra) {
       if (!baseRows.some((base) => base.currency === row.currency)) {
         baseRows.push({ currency: row.currency });
@@ -84,9 +85,7 @@ export function composeOverviewRows(pieces: OverviewPieces): ComposedOverviewRow
   const refundsByCurrency = byCurrency(refundRows);
   const cogsByCurrency = byCurrency(cogsRows);
   const servicesByCurrency = byCurrency(serviceRows);
-  const feesByCurrency = new Map(
-    rows(pieces.fees).map((row) => [row.currency, num(row.processing_fees)]),
-  );
+  const feesByCurrency = new Map(feeRows.map((row) => [row.currency, num(row.processing_fees)]));
 
   return baseRows.map((row) => {
     const consignment = incubatorByCurrency.get(row.currency) ?? {};
@@ -109,7 +108,7 @@ export function composeOverviewRows(pieces: OverviewPieces): ComposedOverviewRow
       gross_merch_sales: num(row.gross_merch_sales) + num(consignment.gross_amount) + serviceSales,
       discounts: num(row.discounts),
       net_merch_sales: netMerchandise,
-      refunded_total: num(refunds.refunded_total ?? row.refunded_total),
+      refunded_total: num(refunds.refunded_total),
       refunded_merchandise: num(refunds.refunded_merchandise),
       net_revenue: paidOrderValue - num(refunds.revenue_deduction),
       net_merchandise_after_returns: netMerchandise - num(refunds.merchandise_deduction),
@@ -128,10 +127,9 @@ export function composeOverviewRows(pieces: OverviewPieces): ComposedOverviewRow
       missing_cost_item_count: num(row.missing_cost_item_count),
       missing_cost_exposure: num(row.missing_cost_exposure),
       known_cogs: storeCogs + num(consignment.cogs),
-      known_cogs_after_returns: Math.max(
-        0,
+      // Prior-period sales may be restocked this period: the signed reversal is real.
+      known_cogs_after_returns:
         storeCogs + num(consignment.cogs) - num(refunds.returned_cogs_reversal),
-      ),
       returned_cogs_reversal: num(refunds.returned_cogs_reversal),
       manual_expenses: manualExpenses,
       processing_fees: processingFees,
@@ -192,4 +190,15 @@ export function salesBySource(row: Partial<ComposedOverviewRow> | null | undefin
   const store =
     row?.store_net_sales === undefined ? total - partners - services : num(row.store_net_sales);
   return { store, partners, services, total };
+}
+
+/** Store orders only (the existing charged-order count), excluding partner sales and separate gift services. */
+export function storeOrderCount(row: Partial<ComposedOverviewRow> | null | undefined): number {
+  return Math.max(0, num(row?.paid_order_count) - num(row?.incubator_sale_count));
+}
+
+/** Same net merchandise basis on dashboard, overview and monthly statement. */
+export function averageStoreOrder(row: Partial<ComposedOverviewRow> | null | undefined): number {
+  const count = storeOrderCount(row);
+  return count > 0 ? salesBySource(row).store / count : 0;
 }

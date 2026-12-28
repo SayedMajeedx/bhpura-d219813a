@@ -1,3 +1,4 @@
+import { STOCK_DEMAND_DAYS, STOCK_RISK_DAYS, stockDemandRate } from "@/lib/stock-demand";
 import { isStockProduct, type CatalogProduct, type CatalogVariant } from "./catalog";
 import { isOpen, type SupplierOrder } from "./order-state";
 import { MAX_PIECES, formKey, type FormProduct, type SupplierOrderForm } from "./order-form";
@@ -10,15 +11,13 @@ import { MAX_PIECES, formKey, type FormProduct, type SupplierOrderForm } from ".
  */
 
 /** The sales a rate is worked from: the last 45 days (the inventory's own window). */
-export const REORDER_WINDOW_DAYS = 45;
+export const REORDER_WINDOW_DAYS = STOCK_DEMAND_DAYS;
 /** A size is suggested when what it has, and what is coming, lasts no longer than this. */
-export const REORDER_HORIZON_DAYS = 21;
+export const REORDER_HORIZON_DAYS = STOCK_RISK_DAYS;
 /** A suggestion orders enough for this many days of sales. */
 export const COVER_DAYS = 45;
 /** The most sizes one suggestion carries to a new order. */
 export const MAX_REORDER_LINES = 60;
-
-const DAY_MS = 86_400_000;
 
 export type ReorderLine = {
   productId: string;
@@ -89,12 +88,8 @@ export function reorderSuggestions({
     if (!product || !isStockProduct(product) || product.is_made_to_order) continue;
     if (product.is_active === false) continue;
     const pieces = sold.get(variant.id) ?? 0;
-    if (pieces <= 0) continue;
-    const age = variant.created_at
-      ? Math.ceil((now.getTime() - new Date(variant.created_at).getTime()) / DAY_MS)
-      : REORDER_WINDOW_DAYS;
-    const days = Math.max(1, Math.min(REORDER_WINDOW_DAYS, age));
-    const perDay = pieces / days;
+    if (!Number.isFinite(pieces) || pieces <= 0) continue;
+    const perDay = stockDemandRate(pieces, variant.created_at, now);
     const onHand = Math.max(0, (variant.stock_main ?? 0) + (variant.stock_incubator ?? 0));
     const coming = onOrder.get(variant.id) ?? 0;
     const daysLeft = (onHand + coming) / perDay;

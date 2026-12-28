@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import migration from "../supabase/migrations/20261021140000_reports_count_what_is_sold.sql?raw";
+import refundAccuracy from "../supabase/migrations/20270113100000_reporting_refund_accuracy.sql?raw";
 import { countsAsSold, NOT_SOLD_ORDER_STATUSES } from "../src/lib/data/orders/sold-orders";
 
 // The report functions as migration 20261021140000 defines them, run in a real Postgres (PGlite)
@@ -292,5 +293,72 @@ describe("the sales, products and customers reports", () => {
       report(`public.rpc_reporting_overview(${range}, '${TZ}', false, 'pura')`),
     ).rejects.toThrow(/view_financials/);
     await db.exec("SET test.finance = 'yes'");
+  });
+});
+
+describe("recorded cancellation refunds and net merchandise", () => {
+  it("counts only settled refunds on the settlement date, with no double deduction or full-order substitution", async () => {
+    await db.exec(`
+      CREATE TABLE public.order_refunds (order_id text, brand_id uuid, amount numeric, currency text,
+        status text, created_at timestamptz, settled_at timestamptz);
+      UPDATE public.orders SET payment_status = 'refunded' WHERE id = 'D';
+      INSERT INTO public.order_refunds VALUES
+        ('D','${STORE}',10,'BHD','recorded','2026-10-15T12:00Z','2026-10-15T12:00Z'),
+        ('D','${STORE}',5,'BHD','recorded','2026-10-31T17:00Z','2026-11-01T09:00Z'),
+        ('D','${STORE}',7,'BHD','pending','2026-10-16T12:00Z',NULL),
+        ('D','${STORE}',8,'BHD','failed','2026-10-16T12:00Z',NULL),
+        ('D','00000000-0000-4000-8000-000000000099',99,'BHD','recorded','2026-10-15T12:00Z','2026-10-15T12:00Z');
+      INSERT INTO public.orders (id, brand_id, created_at, status, payment_status, total, subtotal, discount, shipping, tax_amount)
+        VALUES ('legacy','${STORE}','2026-10-07T10:00Z','completed','refunded',28,22,2,5,3);
+    `);
+    const start = refundAccuracy.indexOf(
+      "CREATE OR REPLACE FUNCTION public.rpc_reporting_processed_returns",
+    );
+    const end = refundAccuracy.indexOf("$function$;", start) + "$function$;".length;
+    await db.exec(refundAccuracy.slice(start, end));
+    const [october] = await report<Record<string, number>[]>(
+      `public.rpc_reporting_processed_returns(${range}, '${TZ}', 'pura')`,
+    );
+    expect(october).toMatchObject({
+      refunded_total: 73,
+      recorded_cancellation_refunds: 10,
+      merchandise_deduction: 30,
+      revenue_deduction: 38,
+      returned_cogs_reversal: 4,
+    });
+    const [november] = await report<Record<string, number>[]>(
+      `public.rpc_reporting_processed_returns('2026-10-31T21:00Z','2026-11-30T21:00Z','${TZ}','pura')`,
+    );
+    expect(november).toMatchObject({
+      refunded_total: 5,
+      recorded_cancellation_refunds: 5,
+      merchandise_deduction: 0,
+      revenue_deduction: 0,
+    });
+    await db.exec("SET test.finance = 'no'");
+    await expect(
+      report(`public.rpc_reporting_processed_returns(${range}, '${TZ}', 'pura')`),
+    ).rejects.toThrow(/view_financials/);
+    await db.exec("SET test.finance = 'yes'");
+  });
+});
+
+describe("gateway fee estimates exclude gift card credit", () => {
+  it("charges the fee estimate only on external tender, even when a gift card pays the whole order", async () => {
+    await db.exec(`
+      ALTER TABLE orders ADD COLUMN gift_card_paid numeric DEFAULT 0;
+      UPDATE orders SET gift_card_paid = 10 WHERE id = 'A';
+      INSERT INTO orders (id, brand_id, created_at, status, payment_status, payment_method, total, subtotal, advance_paid, gift_card_paid)
+        VALUES ('gift-only','${STORE}','2026-10-08T10:00Z','completed','paid','card',40,40,40,40);
+    `);
+    const start = refundAccuracy.indexOf(
+      "CREATE OR REPLACE FUNCTION public.rpc_reporting_processing_fees",
+    );
+    const end = refundAccuracy.indexOf("$function$;", start) + "$function$;".length;
+    await db.exec(refundAccuracy.slice(start, end));
+    const [row] = await report<Record<string, number>[]>(
+      `public.rpc_reporting_processing_fees(${range}, false, 'pura')`,
+    );
+    expect(Number(row.processing_fees)).toBeCloseTo(0.6, 6);
   });
 });

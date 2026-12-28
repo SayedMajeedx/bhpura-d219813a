@@ -57,9 +57,7 @@ export function useCampaignsPage(segment: CampaignSegment) {
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
 
   useEffect(() => {
-    if (segment) {
-      setSelectedSegment(segment);
-    }
+    if (segment) setSelectedSegment(segment);
   }, [segment]);
 
   const [message, setMessage] = useState(isAr ? DEFAULT_AR : DEFAULT_EN);
@@ -87,9 +85,12 @@ export function useCampaignsPage(segment: CampaignSegment) {
 
   const ordersQ = useQuery(ordersQueries.customerMetrics(brandId));
 
-  const customerCrmStats = useMemo(() => buildCustomerCrmStats(ordersQ.data ?? []), [ordersQ.data]);
-
   const businessQ = useQuery(businessSettingsQueries.detail(brandId));
+  const currency = businessQ.data?.currency ?? "BHD";
+  const customerCrmStats = useMemo(
+    () => buildCustomerCrmStats(ordersQ.data ?? [], Date.now(), currency),
+    [ordersQ.data, currency],
+  );
   const businessName = businessQ.data?.business_name ?? "";
 
   const onSelectTemplate = (id: string) => {

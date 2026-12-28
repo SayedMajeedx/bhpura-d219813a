@@ -22,11 +22,9 @@ export async function fetchIncubatorReporting(
     p_interval: interval,
     p_brand_slug: brandSlug || null,
   });
-  if (error) {
-    if (error.code === "PGRST202") return { summary: [], timeseries: [], products: [] };
-    throw error;
-  }
-  return data || { summary: [], timeseries: [], products: [] };
+  if (error) throw error;
+  if (!data) throw new Error("Incomplete partner sales report");
+  return data;
 }
 
 // Overview metrics
@@ -44,126 +42,47 @@ export async function fetchReportingOverview(
     p_start_date: range.from.toISOString(),
     p_end_date: range.to.toISOString(),
   };
-  const [overviewResponse, incubator, refundsResponse, cogsResponse, feeRows, serviceRows] =
-    await Promise.all([
-      (supabase as any).rpc("rpc_reporting_overview", {
-        ...period,
-        p_tz: tz,
-        p_include_historical: includeHistorical,
-        p_brand_slug: brandSlug || null,
-      }),
-      fetchIncubatorReporting(range, tz, brandSlug),
-      (supabase as any).rpc("rpc_reporting_processed_returns", {
-        ...period,
-        p_tz: tz,
-        p_brand_slug: brandSlug || null,
-      }),
-      (supabase as any).rpc("rpc_reporting_order_cogs", {
-        ...period,
-        p_include_historical: includeHistorical,
-        p_brand_slug: brandSlug || null,
-      }),
-      // Fees are a soft part: a failure reads as none, as before.
-      Promise.resolve(
-        (supabase as any).rpc("rpc_reporting_processing_fees", {
-          ...period,
-          p_include_historical: includeHistorical,
-          p_brand_slug: brandSlug || null,
-        }),
-      ).then(
-        ({ data: res, error: feeError }: { data: unknown; error: unknown }) =>
-          !feeError && Array.isArray(res) ? res : [],
-        (e: unknown) => {
-          console.warn("rpc_reporting_processing_fees soft error:", e);
-          return [];
-        },
-      ),
-      // Gift card printing, a service sold outside orders: none until its function exists.
-      Promise.resolve(
-        supabase.rpc("rpc_reporting_gift_card_services", {
-          ...period,
-          ...(brandSlug ? { p_brand_slug: brandSlug } : {}),
-        }),
-      ).then(
-        ({
-          data: res,
-          error: serviceError,
-        }: {
-          data: unknown;
-          error: { code?: string } | null;
-        }) => {
-          if (serviceError && serviceError.code !== "PGRST202") throw serviceError;
-          return Array.isArray(res) ? res : [];
-        },
-      ),
-    ]);
-  const { data, error } = overviewResponse;
-  if (error) {
-    // Some early reporting deployments shipped the sales RPC before the overview
-    // RPC. Keep the dashboard useful in that state without hiding real permission,
-    // tenancy, or database errors.
-    if (
-      error.code === "PGRST202" ||
-      /rpc_reporting_overview.*(not find|does not exist)/i.test(error.message || "")
-    ) {
-      const sales = (await fetchReportingSales(
-        range,
-        "day",
-        tz,
-        includeHistorical,
-        brandSlug,
-      )) as any;
-      const series = Array.isArray(sales?.timeseries) ? sales.timeseries : [];
-      const currency = series.find((row: any) => row.currency)?.currency || "BHD";
-      return [
-        {
-          currency,
-          paid_order_value: series.reduce((sum: number, row: any) => sum + Number(row.pov || 0), 0),
-          net_merch_sales: series.reduce(
-            (sum: number, row: any) => sum + Number(row.net_merch || 0),
-            0,
-          ),
-          paid_order_count: series.reduce(
-            (sum: number, row: any) => sum + Number(row.paid_order_count || row.order_count || 0),
-            0,
-          ),
-          discounts: series.reduce((sum: number, row: any) => sum + Number(row.discounts || 0), 0),
-          shipping_collected: series.reduce(
-            (sum: number, row: any) => sum + Number(row.shipping_collected || 0),
-            0,
-          ),
-          vat_collected: series.reduce(
-            (sum: number, row: any) => sum + Number(row.vat_collected || 0),
-            0,
-          ),
-          expenses: 0,
-          partial_amount: 0,
-          refunded_total: 0,
-          free_completed_order_count: 0,
-          known_cogs: 0,
-          incubator_cogs: 0,
-          missing_cost_item_count: 0,
-          missing_cost_exposure: 0,
-          overview_fallback: true,
-        },
-      ];
-    }
-    throw error;
+  const [overview, incubator, refunds, cogs, fees, services] = await Promise.all([
+    supabase.rpc("rpc_reporting_overview", {
+      ...period,
+      p_tz: tz,
+      p_include_historical: includeHistorical,
+      p_brand_slug: brandSlug || undefined,
+    }),
+    fetchIncubatorReporting(range, tz, brandSlug),
+    supabase.rpc("rpc_reporting_processed_returns", {
+      ...period,
+      p_tz: tz,
+      p_brand_slug: brandSlug || undefined,
+    }),
+    supabase.rpc("rpc_reporting_order_cogs", {
+      ...period,
+      p_include_historical: includeHistorical,
+      p_brand_slug: brandSlug || undefined,
+    }),
+    supabase.rpc("rpc_reporting_processing_fees", {
+      ...period,
+      p_include_historical: includeHistorical,
+      p_brand_slug: brandSlug || undefined,
+    }),
+    supabase.rpc("rpc_reporting_gift_card_services", {
+      ...period,
+      p_brand_slug: brandSlug || undefined,
+    }),
+  ]);
+  // Financial figures must not silently substitute zero for a failed required read.
+  for (const result of [overview, refunds, cogs, fees, services]) {
+    if (result.error) throw result.error;
+    if (!Array.isArray(result.data)) throw new Error("Incomplete financial report");
   }
-  if (refundsResponse.error && refundsResponse.error.code !== "PGRST202") {
-    throw refundsResponse.error;
-  }
-  const refundRows = Array.isArray(refundsResponse.data) ? refundsResponse.data : [];
-  if (cogsResponse.error && cogsResponse.error.code !== "PGRST202") {
-    throw cogsResponse.error;
-  }
+  if (!Array.isArray(incubator.summary)) throw new Error("Incomplete partner sales report");
   return composeOverviewRows({
-    overview: data,
-    returns: refundRows,
-    cogs: cogsResponse.data,
-    fees: feeRows,
+    overview: overview.data,
+    returns: refunds.data,
+    cogs: cogs.data,
+    fees: fees.data,
     incubatorSummary: incubator.summary,
-    services: serviceRows,
+    services: services.data,
   });
 }
 
@@ -184,7 +103,20 @@ export async function fetchReportingPeriods(
     p_brand_slug: brandSlug || undefined,
   });
   if (error) throw error;
-  const periods = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  if (!Array.isArray(data) || data.length !== ranges.length)
+    throw new Error("Incomplete financial periods");
+  const periods = data as Array<Record<string, unknown>>;
+  for (const [index, period] of periods.entries()) {
+    if (
+      !period ||
+      Date.parse(String(period.from)) !== ranges[index].from.getTime() ||
+      Date.parse(String(period.to)) !== ranges[index].to.getTime() ||
+      !["overview", "returns", "cogs", "fees", "incubator_summary", "services"].every((key) =>
+        Array.isArray(period[key]),
+      )
+    )
+      throw new Error("Incomplete financial period");
+  }
   return periods.map((period) =>
     composeOverviewRows({
       overview: period.overview,

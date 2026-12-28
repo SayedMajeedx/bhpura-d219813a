@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { plainAnswer } from "../src/features/finance-reports/lib/plain-answer";
 
 // Reports opens on one plain answer (the ease-of-use review of 2026-11-28): what was sold, what
-// was made after every cost, what is owed to the store and what it owes its suppliers, in
+// was made after recorded costs, what is owed to the store and what it owes its suppliers, in
 // sentences, from the overview's own figures.
 
 const money = (value: number) => `BHD ${value.toFixed(3)}`;
@@ -24,7 +24,7 @@ describe("the plain answer", () => {
       ),
     ).toEqual([
       "You sold BHD 1200.000 net in this period.",
-      "You made BHD 300.000 after every cost.",
+      "You made BHD 300.000 after recorded costs.",
       "Customers and partner shops still owe you BHD 75.000.",
       "Today you owe suppliers BHD 410.000.",
     ]);
@@ -34,7 +34,13 @@ describe("the plain answer", () => {
     const [, made] = plainAnswer({ ...base, profit: -50, costsMissing: true }, "en", money);
     expect(made.tone).toBe("loss");
     expect(made.text).toBe(
-      "You lost BHD 50.000 after every cost. Some pieces have no cost, so the real profit is lower.",
+      "You lost BHD 50.000 after recorded costs. Some pieces have no recorded cost, so profit may be overstated.",
+    );
+  });
+
+  it("explains a negative net sales period instead of saying nothing was sold", () => {
+    expect(plainAnswer({ ...base, netSales: -30, profit: -18 }, "en", money)[0].text).toBe(
+      "Net sales were negative by BHD 30.000 after returns.",
     );
   });
 

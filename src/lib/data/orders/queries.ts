@@ -99,7 +99,7 @@ export async function fetchDashboardOrders(brandId: string, since: string) {
       .from("orders")
       .select(ORDER_FINANCE_SELECT, { count: "exact" })
       .eq("brand_id", brandId)
-      .or(`created_at.gte.${since},${OPEN_ORDER_FILTER}`)
+      .or(`created_at.gte.${since},${OPEN_ORDER_FILTER},fulfillment_status.eq.DELIVERY_FAILED`)
       .order("created_at", { ascending: false })
       .order("id")
       .range(from, to),
