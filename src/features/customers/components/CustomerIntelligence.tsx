@@ -134,13 +134,15 @@ export function CustomerIntelligence({
               const allowed = isMarketingEligible(customer, history.totalOrders).eligible;
               return (
                 <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <button
+                  <Button
+                    variant="link"
+                    size="touch"
                     type="button"
                     onClick={() => onOpen(id)}
-                    className="min-w-0 text-start text-sm font-medium underline-offset-2 hover:underline"
+                    className="block h-auto min-w-0 whitespace-normal px-0 text-start text-foreground underline-offset-2"
                   >
                     {customer.name}
-                  </button>
+                  </Button>
                   <span className="text-xs text-muted-foreground">
                     {history.totalOrders} {t("orders", "طلبات")} ·{" "}
                     {allowed

@@ -1,4 +1,4 @@
-import { ServicePriceSummary } from "@/features/inventory/components/ServicePriceSummary";
+import { InventoryProductVariants } from "./InventoryProductVariants";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useMemo } from "react";
 import { toast } from "sonner";
@@ -24,7 +24,6 @@ import { InstagramImporterModal } from "@/components/inventory/InstagramImporter
 import type { Product, Variant } from "@/features/inventory/types";
 
 import { ProductImporterModal } from "@/features/inventory/components/ProductImporterModal";
-import { VariantList } from "@/features/inventory/components/VariantList";
 import {
   inventoryCategoryOptions,
   type InventoryScope,
@@ -187,26 +186,17 @@ export function ProductsSection({
     services: isServicesProfile(storeProfile.modules),
   });
 
-  // A service shows its lengths and prices; a product its sizes, colours and stock.
-  const renderVariants = (prod: Product) =>
-    prod.item_kind === "service" ? (
-      <ServicePriceSummary
-        variants={variantsByProduct[prod.id] || []}
-        isAr={isAr}
-        currency={currency}
-        product={prod}
-      />
-    ) : (
-      <VariantList
-        productId={prod.id}
-        productName={prod.name}
-        businessName={businessName}
-        variants={variantsByProduct[prod.id] || []}
-        onChanged={onChanged}
-        salesByVariant={salesByVariant}
-        product={prod}
-      />
-    );
+  const renderVariants = (prod: Product) => (
+    <InventoryProductVariants
+      product={prod}
+      variants={variantsByProduct[prod.id] || []}
+      {...{ isAr, currency, businessName, onChanged, salesByVariant }}
+    />
+  );
+  const transferProduct = (product: Product) => {
+    setIncubatorTransferProducts([product]);
+    setIncubatorTransferModalOpen(true);
+  };
 
   const categoriesQ = useInventoryCategories(brand.id);
 
@@ -458,10 +448,7 @@ export function ProductsSection({
                 onEdit={openEditProduct}
                 onDelete={(id) => setProductToDelete(id)}
                 onPrintLabel={printProductLabels}
-                onTransferToIncubator={(prod) => {
-                  setIncubatorTransferProducts([prod]);
-                  setIncubatorTransferModalOpen(true);
-                }}
+                onTransferToIncubator={transferProduct}
                 onDuplicate={handleDuplicateProduct}
                 onPreview={handlePreviewProduct}
                 onShare={handleShareProduct}
@@ -501,10 +488,7 @@ export function ProductsSection({
           onDelete={(id) => setProductToDelete(id)}
           onPrintLabel={printProductLabels}
           onConfigureBom={(prod) => setBomTargetProduct(prod)}
-          onTransferToIncubator={(prod) => {
-            setIncubatorTransferProducts([prod]);
-            setIncubatorTransferModalOpen(true);
-          }}
+          onTransferToIncubator={transferProduct}
           onDuplicate={handleDuplicateProduct}
           onPreview={handlePreviewProduct}
           onShare={handleShareProduct}

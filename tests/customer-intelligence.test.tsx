@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { buildCustomerCrmStats, resolveCustomerSegmentBadge } from "../src/lib/commerce-metrics";
-import { customerIntelligence } from "../src/features/customers/lib/customer-intelligence";
+import {
+  customerIntelligence,
+  customerProfileMetrics,
+} from "../src/features/customers/lib/customer-intelligence";
 import { CustomerIntelligence } from "../src/features/customers/components/CustomerIntelligence";
 
 const NOW = Date.parse("2026-12-28T12:00:00Z");
@@ -37,6 +40,27 @@ const customerIds = ["vip", "inactive", "single", "tooLate", "recent", "young", 
 const stats = buildCustomerCrmStats(orders, NOW, "BHD");
 
 describe("customer purchase intelligence", () => {
+  it("uses only valid store-currency orders for the profile average and totals", () => {
+    const result = customerProfileMetrics(
+      [
+        order("c", 1, 20),
+        order("c", 2, 40, { currency: "BHD", payment_status: "partially_paid", advance_paid: 10 }),
+        order("c", 3, 1000, { currency: "USD" }),
+        order("c", 4, 500, { status: "cancelled" }),
+        order("c", -1, 800),
+      ],
+      "c",
+      "BHD",
+      NOW,
+    );
+    expect(result.crm?.totalOrders).toBe(3);
+    expect(result.totalSpent).toBe(60);
+    expect(result.totalPaid).toBe(30);
+    expect(result.pendingCollection).toBe(30);
+    expect(result.aov).toBe(30);
+    expect(result.hasExcludedOrders).toBe(true);
+  });
+
   it("uses mature first-purchase cohorts, excludes missing customers, and flags inactive VIPs separately", () => {
     const result = customerIntelligence(customerIds, stats, orders, NOW);
     expect(result.cohortBuyers).toBe(4);

@@ -36,11 +36,8 @@ import { useBrand } from "@/lib/brand-context";
 import { useI18n, useT } from "@/lib/i18n";
 import { formatMoney } from "@/lib/format";
 import { getOrderWorkflow } from "@/lib/order-workflow";
-import {
-  resolveCustomerSegmentBadge,
-  isActiveCustomerOrder,
-  buildCustomerCrmStats,
-} from "@/lib/commerce-metrics";
+import { resolveCustomerSegmentBadge } from "@/lib/commerce-metrics";
+import { customerProfileMetrics } from "@/features/customers/lib/customer-intelligence";
 import {
   resolvePaymentStatus,
   PAYMENT_BADGE_CLASSES,
@@ -138,27 +135,11 @@ function CustomerProfilePage() {
 
   const customer = customerQ.data;
   const orders = useMemo(() => ordersQ.data ?? [], [ordersQ.data]);
-  const activeOrders = useMemo(() => orders.filter(isActiveCustomerOrder), [orders]);
-  const crm = useMemo(
-    () =>
-      buildCustomerCrmStats(
-        orders.map((order) => ({ ...order, customer_id: customerId })),
-        Date.now(),
-        currency,
-      ).get(customerId),
-    [orders, customerId, currency],
-  );
-  const totalSpent = crm?.lifetimeSpend ?? 0;
-  const totalPaid = crm?.totalPaid ?? 0;
-  const pendingCollection = crm?.pendingAmount ?? 0;
-  const currencyOrderCount = activeOrders.filter(
-    (order) =>
-      (!order.currency || order.currency.trim().toUpperCase() === currency.trim().toUpperCase()) &&
-      Number.isFinite(Date.parse(order.created_at)) &&
-      Date.parse(order.created_at) <= Date.now(),
-  ).length;
-  const aov = currencyOrderCount > 0 ? totalSpent / currencyOrderCount : 0;
-  const lastOrderDate = crm?.lastOrderDate ?? null;
+  const { crm, totalSpent, totalPaid, pendingCollection, aov, lastOrderDate, hasExcludedOrders } =
+    useMemo(
+      () => customerProfileMetrics(orders, customerId, currency),
+      [orders, customerId, currency],
+    );
   const totalPages = Math.max(1, Math.ceil(orders.length / PAGE_SIZE));
   const paginatedOrders = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
@@ -389,7 +370,7 @@ function CustomerProfilePage() {
                 {lang === "ar" ? "بيانات العميل" : "Customer Details"}
               </h2>
 
-              {activeOrders.length > currencyOrderCount && (
+              {hasExcludedOrders && (
                 <p className="mt-2 text-xs text-muted-foreground">
                   {lang === "ar"
                     ? "المبالغ المعروضة بعملة المتجر فقط، راجع تفاصيل الطلبات للعملات الأخرى."

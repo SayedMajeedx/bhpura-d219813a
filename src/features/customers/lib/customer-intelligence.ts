@@ -1,5 +1,6 @@
 import {
   CUSTOMER_INACTIVITY_DAYS,
+  buildCustomerCrmStats,
   isActiveCustomerOrder,
   type CustomerCrmStats,
   type CustomerMetricOrder,
@@ -73,5 +74,35 @@ export function customerIntelligence(
     secondPurchaseRate: cohortBuyers
       ? Math.round((cohortRepeatBuyers / cohortBuyers) * 1000) / 10
       : null,
+  };
+}
+
+export function customerProfileMetrics(
+  orders: readonly Omit<CustomerMetricOrder, "customer_id">[],
+  customerId: string,
+  currency: string,
+  now = Date.now(),
+) {
+  const activeOrders = orders.filter(isActiveCustomerOrder);
+  const crm = buildCustomerCrmStats(
+    orders.map((order) => ({ ...order, customer_id: customerId })),
+    now,
+    currency,
+  ).get(customerId);
+  const totalSpent = crm?.lifetimeSpend ?? 0;
+  const currencyOrderCount = activeOrders.filter(
+    (order) =>
+      (!order.currency || order.currency.trim().toUpperCase() === currency.trim().toUpperCase()) &&
+      Number.isFinite(Date.parse(order.created_at)) &&
+      Date.parse(order.created_at) <= now,
+  ).length;
+  return {
+    crm,
+    totalSpent,
+    totalPaid: crm?.totalPaid ?? 0,
+    pendingCollection: crm?.pendingAmount ?? 0,
+    aov: currencyOrderCount > 0 ? totalSpent / currencyOrderCount : 0,
+    lastOrderDate: crm?.lastOrderDate ?? null,
+    hasExcludedOrders: activeOrders.length > currencyOrderCount,
   };
 }

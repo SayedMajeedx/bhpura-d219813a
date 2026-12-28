@@ -164,14 +164,16 @@ export function InventoryInsights({
                       className="flex flex-wrap items-center justify-between gap-2 py-2"
                     >
                       <div className="min-w-0">
-                        <button
+                        <Button
+                          variant="link"
+                          size="touch"
                           type="button"
-                          className="text-start text-sm font-medium underline-offset-2 hover:underline"
+                          className="block h-auto min-w-0 whitespace-normal px-0 text-start text-foreground underline-offset-2"
                           onClick={() => onEdit(product)}
                         >
                           {name}
                           {option && <span className="ms-1 text-muted-foreground">· {option}</span>}
-                        </button>
+                        </Button>
                         <p className="text-xs text-muted-foreground">
                           {number(row.stock)} {t("in store", "في المتجر")} · {number(row.sold)}{" "}
                           {t("sold", "مباعة")} · {number(row.weekly)} {t("/ week", "/ أسبوع")}

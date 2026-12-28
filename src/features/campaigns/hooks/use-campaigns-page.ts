@@ -57,9 +57,7 @@ export function useCampaignsPage(segment: CampaignSegment) {
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
 
   useEffect(() => {
-    if (segment) {
-      setSelectedSegment(segment);
-    }
+    if (segment) setSelectedSegment(segment);
   }, [segment]);
 
   const [message, setMessage] = useState(isAr ? DEFAULT_AR : DEFAULT_EN);

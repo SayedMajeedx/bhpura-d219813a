@@ -195,13 +195,15 @@ export function OperationsIntelligence({
                     className="flex flex-wrap items-center justify-between gap-2 py-2"
                   >
                     <div className="min-w-0">
-                      <button
+                      <Button
+                        variant="link"
+                        size="touch"
                         type="button"
                         onClick={() => onOpen(row.id)}
-                        className="text-sm font-medium underline-offset-2 hover:underline"
+                        className="block h-auto min-w-0 whitespace-normal px-0 text-start text-foreground underline-offset-2"
                       >
                         {orderNumberLabel(row.invoiceNumber, numberFormat, row.id)}
-                      </button>
+                      </Button>
                       <p className="text-xs text-muted-foreground">
                         {row.stage === "awaiting_tailor"
                           ? t("Awaiting workshop", "بانتظار الورشة")
