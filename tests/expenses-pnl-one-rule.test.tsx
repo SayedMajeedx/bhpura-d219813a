@@ -77,7 +77,7 @@ describe("the expenses page's profit and loss", () => {
       screen.getByText("Operating profit / margin").closest("div")!.parentElement,
     ).toHaveTextContent("101.000");
     expect(
-      screen.getAllByText("Payment fees & commissions")[0].parentElement!.nextSibling,
+      screen.getAllByText("Estimated payment fees & commissions")[0].parentElement!.nextSibling,
     ).toHaveTextContent("15.000");
   });
 });

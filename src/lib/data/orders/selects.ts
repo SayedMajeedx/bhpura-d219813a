@@ -30,7 +30,7 @@ export const ORDER_DETAIL_SELECT =
  * to be checked (`benefit_receipt_key`).
  */
 export const ORDER_FINANCE_SELECT =
-  "id, invoice_number, created_at, updated_at, stage_changed_at, currency, total, status, fulfillment_status, fulfillment_method, payment_status, payment_method, benefit_receipt_key, reconciliation_status, advance_paid, customer_id, customer_name_snapshot, customer_email_snapshot, customer_phone_snapshot, customers(name), bookings(id, starts_at), order_items(id, description, product_id, variant_id, quantity, unit_price, unit_cost, line_total, packaging_cost_snapshot)";
+  "id, invoice_number, created_at, updated_at, stage_changed_at, requested_date, requested_slot, delivered_at, completed_at, currency, total, status, fulfillment_status, fulfillment_method, payment_status, payment_method, benefit_receipt_key, reconciliation_status, advance_paid, customer_id, customer_name_snapshot, customer_email_snapshot, customer_phone_snapshot, customers(name), bookings(id, starts_at), order_items(id, description, product_id, variant_id, quantity, unit_price, unit_cost, line_total, packaging_cost_snapshot, location, customizations, custom_field_values, selected_variant)";
 
 /** The dashboard's latest-orders feed. Type: `OrderRecentRow`. */
 export const ORDER_RECENT_SELECT =

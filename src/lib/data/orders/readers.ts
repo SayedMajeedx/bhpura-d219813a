@@ -16,9 +16,12 @@ export async function fetchCustomerMetricOrders(brandId: string) {
   return readAll((from, to) =>
     supabase
       .from("orders")
-      .select("id, customer_id, total, created_at, status, payment_status, fulfillment_status", {
-        count: "exact",
-      })
+      .select(
+        "id, customer_id, total, currency, created_at, status, payment_status, fulfillment_status, advance_paid, payment_method",
+        {
+          count: "exact",
+        },
+      )
       .eq("brand_id", brandId)
       .order("id")
       .range(from, to),
@@ -28,16 +31,19 @@ export type CustomerMetricOrderRow = Awaited<ReturnType<typeof fetchCustomerMetr
 
 /** One customer's orders, newest first (customer profile). */
 export async function fetchCustomerOrders(brandId: string, customerId: string) {
-  const { data, error } = await supabase
-    .from("orders")
-    .select(
-      "id, invoice_number, order_date, status, fulfillment_status, payment_status, fulfillment_method, advance_paid, payment_method, total, currency",
-    )
-    .eq("brand_id", brandId)
-    .eq("customer_id", customerId)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data ?? [];
+  return readAll((from, to) =>
+    supabase
+      .from("orders")
+      .select(
+        "id, invoice_number, order_date, created_at, status, fulfillment_status, payment_status, fulfillment_method, advance_paid, payment_method, total, currency",
+        { count: "exact" },
+      )
+      .eq("brand_id", brandId)
+      .eq("customer_id", customerId)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 }
 
 /** Orders that used a promo code (discount analytics). */

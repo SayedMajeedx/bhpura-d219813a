@@ -34,16 +34,21 @@ import { inventoryViewFromSearch } from "@/features/inventory/lib/list-view";
 import { INVENTORY_VIEW_PARAMS } from "@/features/inventory/lib/list-view-params";
 import { productCardRatio } from "@/lib/brand-templates/design-presets";
 import { lowStockLevel } from "@/lib/inventory-health";
+import { STOCK_DEMAND_DAYS } from "@/lib/stock-demand";
 import { shouldShowPrices } from "@/lib/storefront-mode";
 import { useProfile } from "@/lib/profile-context";
 import { getFriendlyErrorMessage } from "@/lib/utils";
 
 /** The list's view (tab, search, filters, sort, page: `list-view.ts`) and the "new" action. */
-type InventorySearch = Partial<Record<(typeof INVENTORY_VIEW_PARAMS)[number] | "action", string>>;
+type InventorySearch = Partial<
+  Record<(typeof INVENTORY_VIEW_PARAMS)[number] | "action", string>
+> & { insight?: "risk" | "slow" | "best" };
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/inventory")({
   validateSearch: (search: Record<string, unknown>): InventorySearch => {
     const result: InventorySearch = {};
+    if (search.insight === "risk" || search.insight === "slow" || search.insight === "best")
+      result.insight = search.insight;
     for (const key of [...INVENTORY_VIEW_PARAMS, "action"] as const) {
       const value = search[key];
       if (typeof value === "string" && value) result[key] = value;
@@ -96,7 +101,7 @@ function Inventory() {
   });
 
   const salesHistory = useQuery({
-    ...ordersQueries.variantSales(brandId, 45),
+    ...ordersQueries.variantSales(brandId, STOCK_DEMAND_DAYS),
     refetchOnWindowFocus: false,
   });
 
@@ -179,6 +184,7 @@ function Inventory() {
         <ProductsSection
           initialView={initialView}
           initialAction={searchParams.action}
+          initialInsight={searchParams.insight}
           lowStockUnits={lowStockLevel(businessName.data?.low_stock_threshold)}
           photoRatio={productCardRatio(businessName.data)}
           pricesMatter={shouldShowPrices(businessName.data)}
@@ -192,6 +198,10 @@ function Inventory() {
           currency={businessName.data?.currency ?? "BHD"}
           onChanged={() => void invalidateCatalog(qc, brandId)}
           salesHistory={salesHistory.data ?? []}
+          salesState={
+            salesHistory.isError ? "failed" : salesHistory.isSuccess ? "ready" : "loading"
+          }
+          onRetrySales={() => void salesHistory.refetch()}
         />
       ) : tab === "packaging" && storeProfile.modules.packaging ? (
         <PackagingMaterialsTab />

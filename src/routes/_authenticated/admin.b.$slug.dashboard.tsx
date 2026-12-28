@@ -23,8 +23,6 @@ import { useDashboardData } from "@/features/dashboard/hooks/use-dashboard-data"
 import { lowStockLevel } from "@/lib/inventory-health";
 import {
   inventoryIntelFor,
-  ordersNeedingAction,
-  ordersToPrepareCount,
   revenueOrders,
   appointmentsToCompleteCount,
 } from "@/features/dashboard/lib/dashboard-metrics";
@@ -35,7 +33,7 @@ import {
   salesCountsSince,
   type SeriesRow,
 } from "@/features/dashboard/lib/dashboard-figures";
-import { attentionLines, todayFigures } from "@/features/dashboard/lib/dashboard-today";
+import { todayFigures } from "@/features/dashboard/lib/dashboard-today";
 import { periodSearch, periodWords, readPeriod } from "@/features/dashboard/lib/dashboard-period";
 import { PeriodSwitch } from "@/features/dashboard/components/PeriodSwitch";
 import { DashboardKpiCards } from "@/features/dashboard/components/DashboardKpiCards";
@@ -43,7 +41,7 @@ import { CardPlaceholder } from "@/features/dashboard/components/CardPlaceholder
 import { SalesAndRecentRow } from "@/features/dashboard/components/SalesAndRecentRow";
 import { StockAlertsCard } from "@/features/dashboard/components/StockAlertsCard";
 import { TodayStrip } from "@/features/dashboard/components/TodayStrip";
-import { AttentionList } from "@/features/dashboard/components/AttentionList";
+import { DashboardPriorities } from "@/features/dashboard/components/DashboardPriorities";
 import { OutreachDashboardLine } from "@/features/outreach/components/OutreachDashboardLine";
 import { SupplierOrdersDashboardLine } from "@/features/supplier-orders/components/SupplierOrdersDashboardLine";
 import { StaffHome } from "@/features/dashboard/components/StaffHome";
@@ -132,12 +130,6 @@ function Dashboard() {
   // The orders that count as sold, as the Reports overview counts them
   const validRevenueOrders = useMemo(() => revenueOrders(ordersQ.data ?? []), [ordersQ.data]);
 
-  // The orders waiting on the store (the attention list shows the first five)
-  const actionNeededOrders = useMemo(
-    () => ordersNeedingAction(ordersQ.data ?? [], hasMadeToOrder),
-    [ordersQ.data, hasMadeToOrder],
-  );
-
   // The money figures are the Reports' own for the 30 days (null without the finances).
   const figures = useMemo(
     () =>
@@ -193,12 +185,6 @@ function Dashboard() {
     [productsQ.data, variantsQ.data, validRevenueOrders, lang, lowStockUnits],
   );
 
-  // Orders waiting to be prepared (the orders page's "to prepare" tab)
-  const unfulfilledOrdersCount = useMemo(
-    () => ordersToPrepareCount(ordersQ.data ?? [], hasMadeToOrder),
-    [ordersQ.data, hasMadeToOrder],
-  );
-
   // Appointments whose time has come (only a store that takes bookings has any).
   const appointmentsToComplete = useMemo(
     () => (storeProfile.modules.bookings ? appointmentsToCompleteCount(ordersQ.data ?? []) : 0),
@@ -228,11 +214,6 @@ function Dashboard() {
   const catalogLoading = productsQ.isPending || variantsQ.isPending;
 
   const stockQueries = [businessSettings, productsQ, variantsQ, ordersQ];
-  const attentionQueries = [
-    ordersQ,
-    pendingReturnsQ,
-    ...(storeProfile.modules.stock ? stockQueries.slice(0, 3) : []),
-  ];
   const figuresQueries = canViewFinancials
     ? [businessSettings, reportingOverviewQ]
     : [businessSettings, ordersQ, incubatorSalesQ];
@@ -264,12 +245,6 @@ function Dashboard() {
     locale,
     isServices,
     periodLast: period.last,
-  });
-  const attention = attentionLines({
-    prepare: unfulfilledOrdersCount,
-    appointments: appointmentsToComplete,
-    returns: pendingReturnsQ.data ?? 0,
-    low_stock: storeProfile.modules.stock && !catalogLoading ? inventoryIntel.lowStockCount : 0,
   });
   const brandName = (isAr ? brand.name_ar : brand.name_en) || brand.name_en || brand.slug;
 
@@ -323,20 +298,31 @@ function Dashboard() {
         </DashboardReadSection>
       )}
 
-      <DashboardReadSection
-        queries={attentionQueries}
-        isAr={isAr}
-        title={isAr ? "تعذر تحميل المهام المطلوبة" : "Could not load items needing attention"}
-      >
-        <AttentionList
-          lines={attention}
-          orders={actionNeededOrders}
-          loading={ordersLoading}
-          isAr={isAr}
-          slug={slug}
-          locale={locale}
-        />
-      </DashboardReadSection>
+      <DashboardPriorities
+        key={brandId}
+        data={{
+          businessSettings,
+          ordersQ,
+          productsQ,
+          variantsQ,
+          pendingReturnsQ,
+          reportingOverviewQ,
+          accountingRow,
+          currency,
+        }}
+        brandId={brandId}
+        slug={slug}
+        lang={lang}
+        days={days}
+        canViewFinancials={canViewFinancials}
+        mayOrders={hasPermission("manage_orders")}
+        mayInventory={storeProfile.modules.stock && hasPermission("manage_inventory")}
+        mayCustomers={hasPermission("manage_customers")}
+        productionStages={hasMadeToOrder}
+        lowStock={inventoryIntel.lowStockCount}
+        appointments={appointmentsToComplete}
+        isCatalog={isCatalog}
+      />
 
       {/* Whether the store takes orders now, and a busy pause in one tap. */}
       <StoreStatusCard brandId={brandId} isAr={isAr} canChange={hasPermission("manage_settings")} />

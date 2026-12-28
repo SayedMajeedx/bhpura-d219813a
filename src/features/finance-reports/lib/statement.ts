@@ -1,4 +1,10 @@
-import { overviewProfit, salesBySource, type ComposedOverviewRow } from "@/lib/reporting-compose";
+import {
+  averageStoreOrder,
+  overviewProfit,
+  salesBySource,
+  storeOrderCount,
+  type ComposedOverviewRow,
+} from "@/lib/reporting-compose";
 import { SALES_WORDS } from "@/lib/report-words";
 
 /**
@@ -188,7 +194,7 @@ const LINES: LineSpec[] = [
   {
     key: "payment_fees",
     kind: "item",
-    label: { en: "Payment fees", ar: "رسوم الدفع" },
+    label: { en: "Estimated payment fees", ar: "رسوم الدفع التقديرية" },
     value: (r) => -num(r?.processing_fees),
     optional: true,
   },
@@ -228,14 +234,11 @@ const LINES: LineSpec[] = [
   {
     key: "average_order",
     kind: "memo",
-    label: { en: "Average order value", ar: "متوسط قيمة الطلب" },
-    // As the overview reads it: what was charged after returns, per order.
-    value: (r) => {
-      const orders = num(r?.paid_order_count);
-      return orders > 0 ? num(r?.net_revenue) / orders : 0;
-    },
+    label: { en: "Average store order (net)", ar: "متوسط طلب المتجر (صافي)" },
+    // Same net store-order average as Reports and dashboard (excluding partners/services).
+    value: averageStoreOrder,
     reference: true,
-    ofTotals: (t) => (t.orders > 0 ? t.order_value / t.orders : 0),
+    ofTotals: (t) => (t.store_order_count > 0 ? t.store_sales / t.store_order_count : 0),
   },
   {
     key: "collected",
@@ -282,11 +285,8 @@ const LINES: LineSpec[] = [
   },
 ];
 
-/** What the average order value's total is made from: charged after returns. */
-const order_value = (r: Row) => num(r?.net_revenue);
-
 function totalsOf(columns: Row[]) {
-  const totals: Record<string, number> = { order_value: sum(columns.map(order_value)) };
+  const totals: Record<string, number> = { store_order_count: sum(columns.map(storeOrderCount)) };
   for (const spec of LINES) {
     if (spec.ofTotals) continue;
     totals[spec.key] = sum(columns.map(spec.value));

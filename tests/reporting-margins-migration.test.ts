@@ -1,3 +1,4 @@
+import refundAccuracy from "../supabase/migrations/20270113100000_reporting_refund_accuracy.sql?raw";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import soldMigration from "../supabase/migrations/20261021140000_reports_count_what_is_sold.sql?raw";
@@ -252,5 +253,31 @@ describe("a gift's card and add-ons (migration 20261204100000)", () => {
     expect(marginTotals(lines).netSales).toBeCloseTo(189.5, 6);
     expect(productMargins(gifted, "BHD", "ar").some((l) => l.name === "خدمات الهدايا")).toBe(true);
     expect(categoryMargins(gifted, "BHD", "en").map((l) => l.name)).toContain("Gift services");
+  });
+});
+
+describe("legacy refunds use net merchandise for product margins", () => {
+  it("does not deduct shipping and tax from product sales and preserves the earlier-return reversal", async () => {
+    const other = new PGlite();
+    await other.exec(SCHEMA);
+    await other.exec(
+      "CREATE TABLE order_alterations (id text PRIMARY KEY, charge_item_id text); ALTER TABLE order_items ADD COLUMN gift_line text; CREATE TABLE order_refunds(order_id text, brand_id uuid, status text)",
+    );
+    await other.exec(functionOf(soldMigration, "order_counts_as_sold"));
+    await other.exec(functionOf(soldMigration, "reporting_counts_order"));
+    await other.exec(refundAccuracy);
+    const { rows: grants } = await other.query<{ anon: boolean; staff: boolean }>(
+      "SELECT has_function_privilege('anon', 'public.rpc_reporting_margins(timestamptz,timestamptz,boolean,text)', 'EXECUTE') AS anon, has_function_privilege('authenticated', 'public.rpc_reporting_margins(timestamptz,timestamptz,boolean,text)', 'EXECUTE') AS staff",
+    );
+    expect(grants[0]).toEqual({ anon: false, staff: true });
+    await other.exec(DATA);
+    await other.exec("UPDATE orders SET total = 25 WHERE id = 'o4'");
+    const { rows: result } = await other.query<{ r: unknown }>(
+      "SELECT public.rpc_reporting_margins('2026-10-01T00:00:00+03:00', '2026-10-31T23:59:59.999+03:00', false, 'pura') AS r",
+    );
+    const totals = marginTotals(productMargins(marginRows(result[0].r), "BHD", "en"));
+    expect(totals.netSales).toBeCloseTo(164, 6);
+    expect(totals.cost).toBeCloseTo(72, 6);
+    await other.close();
   });
 });

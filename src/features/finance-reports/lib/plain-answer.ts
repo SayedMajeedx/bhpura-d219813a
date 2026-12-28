@@ -3,7 +3,7 @@
  * money?" chose between Overview, Statement and Full report, and read a page of figures. The
  * overview now opens on four sentences, from the overview's own figures (`salesBySource`,
  * `overviewProfit`) so they never disagree with the lines under them: what was sold, what was
- * made after every cost, what customers and partner shops still owe, and what the store owes its
+ * made after recorded costs, what customers and partner shops still owe, and what the store owes its
  * suppliers today.
  */
 
@@ -39,31 +39,35 @@ export function plainAnswer(
         ? ar
           ? `بعت بـ ${money(facts.netSales)} صافي في هذه الفترة.`
           : `You sold ${money(facts.netSales)} net in this period.`
-        : ar
-          ? "لم تبع شيئاً في هذه الفترة."
-          : "You sold nothing in this period.",
+        : facts.netSales < 0
+          ? ar
+            ? `صافي المبيعات سالب بمقدار ${money(-facts.netSales)} بعد المرتجعات.`
+            : `Net sales were negative by ${money(-facts.netSales)} after returns.`
+          : ar
+            ? "لم تبع شيئاً في هذه الفترة."
+            : "You sold nothing in this period.",
   });
 
   if (facts.netSales > 0 || facts.profit !== 0) {
     const missing = facts.costsMissing
       ? ar
         ? " بعض القطع بلا تكلفة، فالربح الحقيقي أقل."
-        : " Some pieces have no cost, so the real profit is lower."
+        : " Some pieces have no recorded cost, so profit may be overstated."
       : "";
     lines.push(
       facts.profit >= 0
         ? {
             id: "made",
             text: ar
-              ? `ربحت ${money(facts.profit)} بعد كل التكاليف.${missing}`
-              : `You made ${money(facts.profit)} after every cost.${missing}`,
+              ? `ربحت ${money(facts.profit)} بعد التكاليف المسجلة.${missing}`
+              : `You made ${money(facts.profit)} after recorded costs.${missing}`,
           }
         : {
             id: "made",
             tone: "loss",
             text: ar
-              ? `خسرت ${money(-facts.profit)} بعد كل التكاليف.${missing}`
-              : `You lost ${money(-facts.profit)} after every cost.${missing}`,
+              ? `خسرت ${money(-facts.profit)} بعد التكاليف المسجلة.${missing}`
+              : `You lost ${money(-facts.profit)} after recorded costs.${missing}`,
           },
     );
   }

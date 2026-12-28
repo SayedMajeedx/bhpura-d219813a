@@ -1,3 +1,4 @@
+import { dashboardCurrencyRow } from "../lib/dashboard-figures";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isCatalogMode } from "@/lib/storefront-mode";
@@ -134,14 +135,8 @@ export function useDashboardData({
 
   const figuresLoading = canViewFinancials ? reportingOverviewQ.isPending : false;
   const [periodRows, previousPeriodRows] = reportingOverviewQ.data ?? [];
-  const accountingRows = Array.isArray(periodRows) ? periodRows : [];
-  const accountingRow: any =
-    accountingRows.find((row: any) => row.currency === currency) ?? accountingRows[0];
-  const previousAccountingRows = Array.isArray(previousPeriodRows) ? previousPeriodRows : [];
-  const previousAccountingRow: any =
-    previousAccountingRows.find(
-      (row: any) => row.currency === (accountingRow?.currency || currency),
-    ) ?? previousAccountingRows[0];
+  const accountingRow = dashboardCurrencyRow(periodRows, currency);
+  const previousAccountingRow = dashboardCurrencyRow(previousPeriodRows, currency);
 
   return {
     businessSettings,

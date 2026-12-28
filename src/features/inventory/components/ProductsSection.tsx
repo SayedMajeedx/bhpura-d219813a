@@ -34,6 +34,7 @@ import { inventoryScopeTabs } from "@/features/inventory/lib/inventory-scope-tab
 import type { InventoryView } from "@/features/inventory/lib/list-view";
 import type { AttentionKey } from "@/features/inventory/lib/attention";
 import { useInventoryList } from "@/features/inventory/hooks/use-inventory-list";
+import { InventoryInsights, type StockSalesState } from "./InventoryInsights";
 import { StockOverviewStrip } from "@/features/inventory/components/StockOverviewStrip";
 import { InventoryFixLines } from "@/features/inventory/components/InventoryFixLines";
 import { ArchivedProductsLine } from "@/features/inventory/components/ArchivedProductsLine";
@@ -54,6 +55,7 @@ import { ProductDialog } from "@/features/inventory/components/ProductDialog";
 export function ProductsSection({
   initialView,
   initialAction,
+  initialInsight,
   products,
   variants,
   pendingNotifyCount = 0,
@@ -61,6 +63,8 @@ export function ProductsSection({
   currency,
   onChanged,
   salesHistory,
+  salesState,
+  onRetrySales,
   lowStockUnits,
   photoRatio = "3:4",
   pricesMatter = true,
@@ -71,6 +75,7 @@ export function ProductsSection({
   /** What the address asks the list to show (tab, search, filters, sort, page). */
   initialView: InventoryView;
   initialAction?: string;
+  initialInsight?: "risk" | "slow" | "best";
   products: Product[];
   variants: Variant[];
   pendingNotifyCount?: number;
@@ -78,6 +83,8 @@ export function ProductsSection({
   currency: string;
   onChanged: () => void;
   salesHistory: any[];
+  salesState?: StockSalesState;
+  onRetrySales?: () => void;
   /** The store's own low-stock level. */
   lowStockUnits: number;
   /** The store's card shape, for the photos view (`productCardRatio`). */
@@ -281,6 +288,22 @@ export function ProductsSection({
           lowStockUnits={lowStockUnits}
           canEditLevel={canEditLowStockLevel}
           onSaveLevel={onSaveLowStockLevel}
+        />
+      )}
+
+      {storeProfile.modules.stock && !sheet && salesState && (
+        <InventoryInsights
+          key={initialInsight ?? "default"}
+          initialTab={initialInsight}
+          products={products}
+          variants={variants}
+          sales={salesHistory}
+          state={salesState}
+          canViewCosts={canViewCosts}
+          currency={currency}
+          lang={isAr ? "ar" : "en"}
+          onRetry={onRetrySales}
+          onEdit={openEditProduct}
         />
       )}
 

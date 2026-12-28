@@ -1,6 +1,13 @@
 import { westernNumeralLocale } from "@/lib/format";
 import { countsAsSold } from "@/lib/data/orders/sold-orders";
-import { overviewProfit, salesBySource, type ComposedOverviewRow } from "@/lib/reporting-compose";
+import {
+  averageStoreOrder,
+  composeOverviewRows,
+  overviewProfit,
+  salesBySource,
+  storeOrderCount,
+  type ComposedOverviewRow,
+} from "@/lib/reporting-compose";
 import { splitSalesBucket } from "@/lib/reports-view";
 
 /**
@@ -13,6 +20,27 @@ import { splitSalesBucket } from "@/lib/reports-view";
  */
 
 type Row = Partial<ComposedOverviewRow> | null | undefined;
+
+/** A complete period with no store-currency row has no recorded activity in that currency.
+ * Never substitute another currency or treat an unavailable period as zero.
+ */
+export function dashboardCurrencyRow(
+  rows: readonly ComposedOverviewRow[] | undefined,
+  currency: string,
+) {
+  if (!rows) return undefined;
+  return (
+    rows.find((row) => row.currency === currency) ??
+    composeOverviewRows({
+      overview: [{ currency }],
+      returns: [],
+      cogs: [],
+      fees: [],
+      incubatorSummary: [],
+      services: [],
+    })[0]
+  );
+}
 /** One day of the Reports sales series (`rpc_reporting_sales`, with its `partner` part). */
 export type SeriesRow = {
   time_bucket?: string | null;
@@ -35,7 +63,7 @@ export function deltaPct(current: number, previous: number | null | undefined) {
 /** The store's own orders and the partner shops' sales, each counted apart. */
 function counts(row: Row) {
   const partnerSales = num(row?.incubator_sale_count);
-  const storeOrders = Math.max(0, num(row?.paid_order_count) - partnerSales);
+  const storeOrders = storeOrderCount(row);
   return { storeOrders, partnerSales };
 }
 
@@ -101,9 +129,8 @@ export function dashboardFigures({
   const profitBefore = previous ? overviewProfit(previous) : null;
   const now = counts(row);
   const before = previous ? counts(previous) : null;
-  const average = now.storeOrders > 0 ? sales.store / now.storeOrders : 0;
-  const averageBefore =
-    before && salesBefore && before.storeOrders > 0 ? salesBefore.store / before.storeOrders : null;
+  const average = averageStoreOrder(row);
+  const averageBefore = before && before.storeOrders > 0 ? averageStoreOrder(previous) : null;
   const transactions = now.storeOrders + now.partnerSales;
   const transactionsBefore = before ? before.storeOrders + before.partnerSales : null;
   return {

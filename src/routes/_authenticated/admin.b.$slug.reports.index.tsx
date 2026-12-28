@@ -1,3 +1,8 @@
+import {
+  periodBounds,
+  readPeriod,
+  type DashboardPeriod,
+} from "@/features/dashboard/lib/dashboard-period";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -24,6 +29,9 @@ import { PlainAnswer } from "@/components/reports/PlainAnswer";
 import { ReportEmpty } from "@/components/reports/ReportEmpty";
 
 export const Route = createFileRoute("/_authenticated/admin/b/$slug/reports/")({
+  validateSearch: (search: Record<string, unknown>): { days?: DashboardPeriod } => ({
+    days: search.days === undefined ? undefined : readPeriod(search.days),
+  }),
   component: ReportsOverview,
 });
 
@@ -33,7 +41,12 @@ function ReportsOverview() {
   const brandId = useBrand().id;
   const { modules } = useAdminStoreProfile(brandId).profile;
   const storeCurrency = useStoreCurrency(brandId);
-  const [date, setDate] = useState<DateRange | undefined>(defaultReportRange);
+  const { days } = Route.useSearch();
+  const [date, setDate] = useState<DateRange | undefined>(() => {
+    if (!days) return defaultReportRange();
+    const { start, end } = periodBounds(days, new Date());
+    return { from: start, to: end };
+  });
   const [includeHistorical, setIncludeHistorical] = useState(false);
   const [selectedCurrency, setSelectedCurrency] = useState("");
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;

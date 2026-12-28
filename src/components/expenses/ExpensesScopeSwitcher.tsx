@@ -46,11 +46,11 @@ export function ExpensesScopeSwitcher({
   const feesLabel =
     figures && figures.partnerCommissions > 0
       ? isAr
-        ? "رسوم الدفع والعمولات"
-        : "Payment fees & commissions"
+        ? "رسوم الدفع التقديرية والعمولات"
+        : "Estimated payment fees & commissions"
       : isAr
-        ? "رسوم الدفع"
-        : "Payment fees";
+        ? "رسوم الدفع التقديرية"
+        : "Estimated payment fees";
   const profitable = (figures?.operatingProfit ?? 0) >= 0;
 
   return (

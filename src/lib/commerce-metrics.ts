@@ -1,5 +1,8 @@
+import { countsAsSold } from "./data/orders/sold-orders";
+
 export type CustomerMetricOrder = {
   customer_id: string | null;
+  currency?: string | null;
   total: number | string | null;
   created_at: string;
   status?: string | null;
@@ -24,19 +27,32 @@ const normalized = (value: unknown) =>
   String(value ?? "")
     .trim()
     .toLowerCase();
-export function isRecognizedPaidSale(order: CustomerMetricOrder) {
+type CustomerOrderStatus = Pick<
+  CustomerMetricOrder,
+  "status" | "payment_status" | "fulfillment_status"
+>;
+export function isRecognizedPaidSale(order: CustomerOrderStatus) {
+  return normalized(order.payment_status) === "paid" && isActiveCustomerOrder(order);
+}
+
+export function isActiveCustomerOrder(order: CustomerOrderStatus) {
   return (
-    normalized(order.payment_status) === "paid" &&
-    !["cancelled", "canceled", "refunded"].includes(normalized(order.status)) &&
-    !["cancelled", "canceled", "refunded"].includes(normalized(order.fulfillment_status))
+    countsAsSold(order.status) &&
+    !["cancelled", "canceled", "refunded", "returned", "voided", "failed"].includes(
+      normalized(order.fulfillment_status),
+    ) &&
+    !["refunded", "failed", "voided"].includes(normalized(order.payment_status))
   );
 }
 
-export function isActiveCustomerOrder(order: CustomerMetricOrder) {
-  return (
-    !["cancelled", "canceled", "refunded"].includes(normalized(order.status)) &&
-    !["cancelled", "canceled", "refunded"].includes(normalized(order.fulfillment_status))
-  );
+/** Order values may only be added in the same currency (legacy missing currency uses store currency). */
+export function customerOrderValue(
+  order: Pick<CustomerMetricOrder, "currency" | "total">,
+  currency: string,
+) {
+  if (order.currency && normalized(order.currency) !== normalized(currency)) return 0;
+  const amount = Number(order.total ?? 0);
+  return Number.isFinite(amount) && amount > 0 ? amount : 0;
 }
 
 export const DEFAULT_VIP_THRESHOLDS: Record<string, number> = {
@@ -57,7 +73,26 @@ export function getVipThreshold(currency?: string): number {
   return DEFAULT_VIP_THRESHOLDS[normalizedKey] ?? 250;
 }
 
-export type CustomerSegmentType = "vip" | "repeat" | "new" | "churn" | "lead";
+export const CUSTOMER_INACTIVITY_DAYS = 60;
+
+function classifyCustomer(
+  totalOrders: number,
+  lifetimeSpend: number,
+  lastOrderDate: string | null | undefined,
+  currency: string,
+  nowMs: number,
+): CustomerCrmStats["badge"] {
+  if (totalOrders < 1) return null;
+  const threshold = getVipThreshold(currency);
+  if (lifetimeSpend >= threshold || (totalOrders >= 3 && lifetimeSpend >= threshold * 0.4))
+    return "VIP";
+  const last = Date.parse(lastOrderDate ?? "");
+  const inactive = Number.isFinite(last) && nowMs - last > CUSTOMER_INACTIVITY_DAYS * 86_400_000;
+  if (totalOrders > 1) return inactive ? "Churn Risk" : "Regular";
+  return inactive ? "One-time" : "New Buyer";
+}
+
+export type CustomerSegmentType = "vip" | "repeat" | "new" | "one_time" | "churn" | "lead";
 
 export interface CustomerSegmentBadgeDetails {
   segment: CustomerSegmentType;
@@ -80,12 +115,9 @@ export function resolveCustomerSegmentBadge(params: {
     currency = "BHD",
     nowMs = Date.now(),
   } = params;
-  const vipThreshold = getVipThreshold(currency);
-  const lastOrderMs = lastOrderDate ? Date.parse(lastOrderDate) : 0;
-  const sixtyDaysMs = 60 * 24 * 60 * 60 * 1000;
+  const badge = classifyCustomer(totalOrders, lifetimeSpend, lastOrderDate, currency, nowMs);
 
-  // 1. VIP: Lifetime spend meets threshold OR placed 3+ orders with substantial value
-  if (lifetimeSpend >= vipThreshold || (totalOrders >= 3 && lifetimeSpend >= 100)) {
+  if (badge === "VIP") {
     return {
       segment: "vip",
       label: { ar: "عميل مميز (VIP)", en: "VIP Customer" },
@@ -96,7 +128,7 @@ export function resolveCustomerSegmentBadge(params: {
   }
 
   // 2. Churn Risk: Has multiple orders but no activity in the last 60 days
-  if (totalOrders > 1 && lastOrderMs > 0 && nowMs - lastOrderMs > sixtyDaysMs) {
+  if (badge === "Churn Risk") {
     return {
       segment: "churn",
       label: { ar: "عميل راكد (+60 يوم)", en: "Churn Risk (+60d)" },
@@ -107,7 +139,7 @@ export function resolveCustomerSegmentBadge(params: {
   }
 
   // 3. Repeat Buyer: Has MORE THAN ONE order (>= 2 orders) and is active
-  if (totalOrders > 1) {
+  if (badge === "Regular") {
     return {
       segment: "repeat",
       label: { ar: "عميل متكرر", en: "Repeat Buyer" },
@@ -118,7 +150,15 @@ export function resolveCustomerSegmentBadge(params: {
   }
 
   // 4. New Customer: EXACTLY ONE order
-  if (totalOrders === 1) {
+  if (badge === "One-time") {
+    return {
+      segment: "one_time",
+      label: { ar: "عميل اشترى مرة واحدة", en: "One-time Buyer" },
+      classes: "bg-muted text-muted-foreground border border-border font-medium",
+      iconName: "user",
+    };
+  }
+  if (badge === "New Buyer") {
     return {
       segment: "new",
       label: { ar: "عميل جديد", en: "New Customer" },
@@ -142,26 +182,37 @@ export function buildCustomerCrmStats(
   nowMs = Date.now(),
   currency = "BHD",
 ) {
-  const vipThreshold = getVipThreshold(currency);
   const grouped = new Map<string, CustomerMetricOrder[]>();
   orders.filter(isActiveCustomerOrder).forEach((order) => {
     if (!order.customer_id) return;
-    grouped.set(order.customer_id, [...(grouped.get(order.customer_id) ?? []), order]);
+    const created = Date.parse(order.created_at);
+    if (!Number.isFinite(created) || created > nowMs) return;
+    const previous = grouped.get(order.customer_id);
+    if (previous) previous.push(order);
+    else grouped.set(order.customer_id, [order]);
   });
 
   const result = new Map<string, CustomerCrmStats>();
-  const sixtyDaysMs = 60 * 24 * 60 * 60 * 1000;
   grouped.forEach((customerOrders, customerId) => {
     const totalOrders = customerOrders.length;
     // Total confirmed purchases (excluding cancelled/refunded)
-    const lifetimeSpend = customerOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
+    const lifetimeSpend = customerOrders.reduce(
+      (sum, order) => sum + customerOrderValue(order, currency),
+      0,
+    );
     // Actually collected/settled amounts
     const totalPaid = customerOrders.reduce((sum, order) => {
       if (isRecognizedPaidSale(order)) {
-        return sum + Number(order.total || 0);
+        return sum + customerOrderValue(order, currency);
       }
+      if (order.currency && normalized(order.currency) !== normalized(currency)) return sum;
       const partial = Number(order.advance_paid ?? order.paid_amount ?? 0);
-      return sum + Math.max(0, partial);
+      return (
+        sum +
+        (Number.isFinite(partial)
+          ? Math.max(0, Math.min(partial, customerOrderValue(order, currency)))
+          : 0)
+      );
     }, 0);
 
     const pendingAmount = Math.max(0, Number((lifetimeSpend - totalPaid).toFixed(3)));
@@ -181,18 +232,7 @@ export function buildCustomerCrmStats(
       null,
     );
     const lastOrderDate = latest?.created_at ?? null;
-    const lastOrderMs = lastOrderDate ? Date.parse(lastOrderDate) : 0;
-    let badge: CustomerCrmStats["badge"] = null;
-    // A VIP spent the store's VIP amount, or ordered three times and spent two fifths of it
-    // (the second rule once read "100" in any currency: 100 riyals or 100 dinars alike).
-    if (lifetimeSpend >= vipThreshold || (totalOrders >= 3 && lifetimeSpend >= vipThreshold * 0.4))
-      badge = "VIP";
-    else if (totalOrders > 1 && lastOrderMs > 0 && nowMs - lastOrderMs > sixtyDaysMs)
-      badge = "Churn Risk";
-    // One order: new while it is recent, then a one-time buyer (they once stayed "new" for good).
-    else if (totalOrders === 1)
-      badge = lastOrderMs > 0 && nowMs - lastOrderMs > sixtyDaysMs ? "One-time" : "New Buyer";
-    else if (totalOrders > 1) badge = "Regular";
+    const badge = classifyCustomer(totalOrders, lifetimeSpend, lastOrderDate, currency, nowMs);
 
     result.set(customerId, {
       totalOrders,
