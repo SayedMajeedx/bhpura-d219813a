@@ -141,7 +141,7 @@ describe("Returns & Exchanges Financial Calculations Behavioral Suite", () => {
     it("allows return for eligible delivered order within 14-day window", () => {
       const recentDate = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(); // 3 days ago
       const result = checkOrderReturnEligibility(
-        { created_at: recentDate, status: "delivered", discount: 0 },
+        { created_at: recentDate, delivered_at: recentDate, status: "delivered", discount: 0 },
         mockPolicy,
       );
 
@@ -152,7 +152,7 @@ describe("Returns & Exchanges Financial Calculations Behavioral Suite", () => {
     it("rejects return when order exceeds return window days", () => {
       const oldDate = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString(); // 20 days ago
       const result = checkOrderReturnEligibility(
-        { created_at: oldDate, status: "completed", discount: 0 },
+        { created_at: oldDate, delivered_at: oldDate, status: "completed", discount: 0 },
         mockPolicy,
       );
 
@@ -163,7 +163,7 @@ describe("Returns & Exchanges Financial Calculations Behavioral Suite", () => {
     it("rejects return for discounted order when policy disallows it", () => {
       const recentDate = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
       const result = checkOrderReturnEligibility(
-        { created_at: recentDate, status: "delivered", discount: 5.0 },
+        { created_at: recentDate, delivered_at: recentDate, status: "delivered", discount: 5.0 },
         mockPolicy,
       );
 
@@ -174,7 +174,7 @@ describe("Returns & Exchanges Financial Calculations Behavioral Suite", () => {
     it("rejects return for cancelled or draft orders", () => {
       const recentDate = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString();
       const result = checkOrderReturnEligibility(
-        { created_at: recentDate, status: "cancelled", discount: 0 },
+        { created_at: recentDate, delivered_at: recentDate, status: "cancelled", discount: 0 },
         mockPolicy,
       );
 

@@ -202,6 +202,7 @@ describe("an order's journey", () => {
     expect(step("ON_HOLD", false)).toBe(0);
     expect(step("NEEDS_PACKING", false)).toBe(1);
     expect(step("SHIPPED", false)).toBe(2);
+    expect(step("ASSIGNED", false, "shipped")).not.toBe(2);
     expect(step("DELIVERED", false)).toBe(3);
   });
 
@@ -215,6 +216,7 @@ describe("an order's journey", () => {
   it("offers an alteration once the order is handed over", () => {
     expect(orderHandedOver("completed", "COMPLETED")).toBe(true);
     expect(orderHandedOver("pending", "ON_HOLD")).toBe(false);
+    expect(orderHandedOver("cancelled", "COMPLETED")).toBe(false);
   });
 
   it("writes the message into the store's chat, and offers none without a chat", () => {

@@ -146,6 +146,7 @@ export function OrdersSection({
               status={o.status}
               paymentStatus={o.payment_status}
               fulfillmentStatus={o.fulfillment_status}
+              fulfillmentMethod={o.fulfillment_method}
               tailored={o.order_items?.some((line) => line.location === "custom")}
               makingLabel={vocabulary.being_made?.[isAr ? "ar" : "en"]}
               isAr={isAr}
@@ -221,17 +222,19 @@ export function OrdersSection({
                 </Button>
 
                 <OrderAgainButton order={o} />
-                {onRequestReturn && orderHandedOver(o.status, o.fulfillment_status) && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-8 px-3 font-semibold gap-1 text-primary hover:bg-primary/10 border-primary/30"
-                    onClick={() => onRequestReturn(o)}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    {t("طلب إرجاع / استبدال", "Return / Exchange")}
-                  </Button>
-                )}
+                {onRequestReturn &&
+                  ["delivery", "pickup"].includes(o.fulfillment_method || "delivery") &&
+                  orderHandedOver(o.status, o.fulfillment_status) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs h-8 px-3 font-semibold gap-1 text-primary hover:bg-primary/10 border-primary/30"
+                      onClick={() => onRequestReturn(o)}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {t("طلب إرجاع / استبدال", "Return / Exchange")}
+                    </Button>
+                  )}
               </div>
 
               {settings.whatsapp_enabled && settings.whatsapp_number && (

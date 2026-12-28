@@ -5,15 +5,20 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
-import { countOf } from "@/lib/arabic-count";
 import { invalidateActivityLogs } from "@/lib/data/activity-logs";
 import { invalidateOrders, parcelKeys, parcelQueries, removeOrderParcel } from "@/lib/data/orders";
 import { formatDate } from "@/lib/format";
 import { orderLineName } from "@/lib/order-line-name";
-import { orderClosed } from "@/lib/order-stage-rules";
 import { getFriendlyErrorMessage } from "@/lib/utils";
 import type { Order } from "@/features/orders/types";
-import { leftToSend, parcelTitle, parcelTrackingUrl } from "@/features/orders/lib/parcels";
+import {
+  beforeParcelDispatch,
+  canRecordParcel,
+  leftToSend,
+  parcelProgress,
+  parcelTitle,
+  parcelTrackingUrl,
+} from "@/features/orders/lib/parcels";
 import { ParcelDialog, type ParcelOrderLine } from "@/features/orders/components/ParcelDialog";
 
 /**
@@ -36,13 +41,43 @@ export function OrderParcelsCard({
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
   const isDelivery = String(order.fulfillment_method || "delivery").toLowerCase() === "delivery";
-  const { data: parcels = [] } = useQuery(parcelQueries.forOrder(brandId, order.id, isDelivery));
+  const parcelsQ = useQuery(parcelQueries.forOrder(brandId, order.id, isDelivery));
+  const parcels = parcelsQ.data ?? [];
   const lines = (order.order_items ?? []) as ParcelOrderLine[];
-  const closed = orderClosed(order);
+  const canRemove = beforeParcelDispatch(order);
   const left = leftToSend(lines, parcels);
-  const canSend =
-    !closed && left.length > 0 && String(order.status ?? "").toLowerCase() !== "draft";
-  if (!isDelivery || (parcels.length === 0 && !canSend)) return null;
+  const progress = parcelsQ.isSuccess ? parcelProgress(lines, parcels) : null;
+  const ready = parcelsQ.isSuccess && progress !== null;
+  const canSend = ready && canRecordParcel(order) && left.length > 0;
+  if (!isDelivery || order.id === "new") return null;
+  if (!ready) {
+    const failed = parcelsQ.isError || (parcelsQ.isSuccess && progress === null);
+    return (
+      <Card
+        className="flex flex-wrap items-center justify-between gap-2 p-4"
+        role={failed ? "alert" : "status"}
+      >
+        <div>
+          <p className="text-sm font-bold">{isAr ? "الشحن والتتبع" : "Shipping and tracking"}</p>
+          <p className="text-xs text-muted-foreground">
+            {failed
+              ? isAr
+                ? "تعذر التحقق من الشحنات. لا يمكن إضافة أو حذف شحنة حتى يتم التحقق."
+                : "Could not verify parcels. Adding or removing a parcel is unavailable until verified."
+              : isAr
+                ? "جارٍ التحقق من الشحنات…"
+                : "Checking parcels…"}
+          </p>
+        </div>
+        {failed && (
+          <Button size="sm" variant="outline" onClick={() => void parcelsQ.refetch()}>
+            {isAr ? "إعادة المحاولة" : "Retry"}
+          </Button>
+        )}
+      </Card>
+    );
+  }
+  if (parcels.length === 0 && !canSend) return null;
 
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: parcelKeys.forOrder(brandId, order.id) });
@@ -70,7 +105,6 @@ export function OrderParcelsCard({
       );
     }
   };
-  const leftPieces = left.reduce((sum, l) => sum + l.left, 0);
 
   return (
     <Card className="space-y-3 p-4">
@@ -79,20 +113,28 @@ export function OrderParcelsCard({
           <p className="text-sm font-bold text-foreground">
             {isAr ? "الشحن والتتبّع" : "Shipping and tracking"}
           </p>
-          {canSend && (
+          {progress && parcels.length > 0 ? (
             <p className="text-xs text-muted-foreground">
-              {parcels.length > 0
-                ? isAr
-                  ? `باقٍ للإرسال: ${countOf(leftPieces, "piece", "ar")}`
-                  : `${countOf(leftPieces, "piece", "en")} still to send`
-                : isAr
-                  ? "مع شركة شحن؟ أضف رقم التتبّع ليتابعه العميل."
-                  : "With a carrier? Add its tracking number for the customer to follow."}
+              {isAr
+                ? `تم تسجيل إرسال ${progress.sent} من ${progress.total} · المتبقي: ${progress.remaining}`
+                : `${progress.sent} of ${progress.total} recorded as dispatched · ${progress.remaining} remaining`}
             </p>
-          )}
+          ) : canSend ? (
+            <p className="text-xs text-muted-foreground">
+              {isAr
+                ? "يمكن إضافة رقم تتبع الناقل ليتمكن العميل من المتابعة."
+                : "With a carrier? Add its tracking number for the customer to follow."}
+            </p>
+          ) : null}
         </div>
         {canSend && (
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setAdding(true)}>
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5"
+            disabled={parcelsQ.isFetching}
+            onClick={() => setAdding(true)}
+          >
             <PackagePlus className="h-4 w-4" />
             {parcels.length > 0
               ? isAr
@@ -136,12 +178,13 @@ export function OrderParcelsCard({
                       </a>
                     </Button>
                   )}
-                  {!closed && (
+                  {canRemove && (
                     <Button
                       size="icon"
                       variant="ghost"
                       className="h-8 w-8 text-muted-foreground"
                       aria-label={isAr ? `إلغاء ${title}` : `Take off ${title}`}
+                      disabled={parcelsQ.isFetching}
                       onClick={() => void remove(parcel.id, title)}
                     >
                       <Trash2 className="h-4 w-4" />

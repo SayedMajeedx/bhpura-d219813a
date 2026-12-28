@@ -6,9 +6,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { catalogQueries } from "@/lib/data/catalog";
-import { variantsInUse } from "@/lib/variant-archive";
+import { fetchOrderDetail } from "@/lib/data/orders";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import type { Order } from "@/features/orders/types";
-import { canCopyOrder, copyOfOrder, keepOrderCopy } from "@/features/orders/lib/copy-order";
+import {
+  canCopyOrder,
+  copyOfOrder,
+  discardOrderCopy,
+  keepOrderCopy,
+} from "@/features/orders/lib/copy-order";
 
 /**
  * "Order again" for staff: a new order with the same customer and pieces at today's prices,
@@ -35,17 +41,51 @@ export function CopyOrderButton({
     if (busy) return;
     setBusy(true);
     try {
-      const variants = await qc.fetchQuery(catalogQueries.variantsWithArchived(order.brand_id));
-      const next = copyOfOrder(order, variantsInUse(variants));
-      keepOrderCopy(order.brand_id, next);
-      if (next.left.length > 0) {
-        toast.warning(
+      const [source, variants, products] = await Promise.all([
+        fetchOrderDetail(order.brand_id, order.id, "office"),
+        qc.fetchQuery({ ...catalogQueries.variantsWithArchived(order.brand_id), staleTime: 0 }),
+        qc.fetchQuery({ ...catalogQueries.productsWithArchived(order.brand_id), staleTime: 0 }),
+      ]);
+      if (!canCopyOrder(source)) throw new Error("Order cannot be copied");
+      const next = copyOfOrder(source, variants, products);
+      if (!next.items.length) {
+        toast.error(
           isAr
-            ? `لم تعد متوفرة في المتجر ولم تُنسخ: ${next.left.join("، ")}`
-            : `No longer in the store, so not copied: ${next.left.join(", ")}`,
+            ? "لا توجد قطع صالحة للنسخ. أنشئ طلبًا جديدًا."
+            : "No eligible items to copy. Start a new order instead.",
         );
+        return;
       }
-      await navigate({ to: "/admin/b/$slug/orders/$id", params: { slug, id: "new" } });
+      if (next.left.length || next.review.length) {
+        const confirmed = await confirmDialog({
+          title: isAr ? "مراجعة الطلب المنسوخ" : "Review copied order",
+          description: isAr
+            ? "سيتم فتح مسودة جديدة بأسعار القطع الحالية ورسوم التوصيل الحالية. راجع التفاصيل قبل الحفظ."
+            : "A new draft uses current catalog prices and delivery fees. Review the details before saving.",
+          facts: [
+            ...(next.left.length
+              ? [{ label: isAr ? "لن تُنسخ" : "Not copied", value: next.left.join("، ") }]
+              : []),
+            ...(next.review.length
+              ? [
+                  {
+                    label: isAr ? "راجع التفاصيل والأسعار" : "Review custom details and prices",
+                    value: next.review.join("، "),
+                  },
+                ]
+              : []),
+          ],
+          confirmLabel: isAr ? "فتح المسودة" : "Open draft",
+        });
+        if (!confirmed) return;
+      }
+      keepOrderCopy(order.brand_id, next);
+      try {
+        await navigate({ to: "/admin/b/$slug/orders/$id", params: { slug, id: "new" } });
+      } catch (error) {
+        discardOrderCopy(order.brand_id, next);
+        throw error;
+      }
     } catch {
       toast.error(isAr ? "تعذّر نسخ الطلب، حاول مرة أخرى." : "Could not copy it. Try again.");
     } finally {
@@ -56,6 +96,7 @@ export function CopyOrderButton({
 
   return inMenu ? (
     <DropdownMenuItem
+      disabled={busy}
       onClick={() => void copy()}
       className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-medium"
     >

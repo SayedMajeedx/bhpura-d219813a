@@ -1,3 +1,4 @@
+import { phoneDigits } from "@/lib/phone";
 import type { Parcel } from "@/features/orders/lib/parcels";
 import type { NamedOrderLine } from "@/lib/order-line-name";
 import { orderNumberQuery, type OrderNumberFormat } from "@/lib/order-number";
@@ -14,9 +15,6 @@ import { orderNumberQuery, type OrderNumberFormat } from "@/lib/order-number";
  * provider's records, a forwarded link) shows nothing.
  */
 export const RECEIPT_WINDOW_MS = 6 * 60 * 60 * 1000;
-
-/** Digits a typed phone must share with the order's, from the end (a local number's length). */
-export const PHONE_DIGITS_COMPARED = 8;
 
 export type ReceiptField = {
   key?: string | null;
@@ -66,6 +64,7 @@ export type OrderReceipt = {
   parcels?: ReceiptParcel[];
   /** A return can be asked for from the tracking page; null when the store takes none. */
   returns?: ReceiptReturns | null;
+  returnRequests?: { number: string; status: string }[];
 };
 
 /** A parcel as its customer sees it: never what is inside, which the order already lists. */
@@ -75,13 +74,19 @@ export type ReceiptParcel = Pick<
 >;
 
 /** The day the return window counts from, and what was already asked for. */
-export type ReceiptReturns = { handedOverAt: string; days: number; asked: number };
+export type ReceiptReturns = {
+  handedOverAt: string;
+  days: number;
+  asked: number;
+  eligibleLines?: { id: string; quantity: number }[];
+  compensationMethods?: string[];
+};
 
 /** Whether a return can still be asked for: handed over, and within the store's own days. */
 export function returnOpen(returns: ReceiptReturns | null | undefined, now: number): boolean {
   if (!returns) return false;
   const days = Math.floor((now - new Date(returns.handedOverAt).getTime()) / 86_400_000);
-  return Number.isFinite(days) && days <= returns.days;
+  return Number.isFinite(days) && days >= 0 && returns.days > 0 && days <= returns.days;
 }
 
 /** Whether an order holds a piece being made for the shopper. */
@@ -99,17 +104,14 @@ export function receiptOpen(
   return age >= -60_000 && age <= RECEIPT_WINDOW_MS;
 }
 
-const digitsOf = (value: string | null | undefined) => String(value ?? "").replace(/\D/g, "");
-
-/**
- * A phone typed on the tracking page is the order's when their last eight digits agree, so the
- * country code or a leading zero can be left out or typed differently.
- */
-export function phoneMatches(stored: string | null | undefined, typed: string): boolean {
-  const a = digitsOf(stored);
-  const b = digitsOf(typed);
-  if (a.length < PHONE_DIGITS_COMPARED || b.length < PHONE_DIGITS_COMPARED) return false;
-  return a.slice(-PHONE_DIGITS_COMPARED) === b.slice(-PHONE_DIGITS_COMPARED);
+/** Match the complete canonical phone, not a suffix shared by different countries. */
+export function phoneMatches(
+  stored: string | null | undefined,
+  typed: string,
+  home?: string | null,
+): boolean {
+  const a = phoneDigits(stored, home);
+  return a.length >= 8 && a.length <= 15 && a === phoneDigits(typed, home);
 }
 
 /** The order's number as typed ("PL-01042", "#1042", "1042"), or null when it is not one. */

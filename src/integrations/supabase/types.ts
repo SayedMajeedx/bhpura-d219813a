@@ -6485,6 +6485,20 @@ export type Database = {
           },
         ];
       };
+      order_parcel_removed_requests: {
+        Row: { order_id: string; request_id: string };
+        Insert: { order_id: string; request_id: string };
+        Update: { order_id?: string; request_id?: string };
+        Relationships: [
+          {
+            foreignKeyName: "order_parcel_removed_requests_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       order_parcels: {
         Row: {
           brand_id: string;
@@ -11347,6 +11361,10 @@ export type Database = {
       advance_customer_is_returning_rpc: {
         Args: { p_brand_slug: string };
         Returns: boolean;
+      };
+      advance_order_after_parcels: {
+        Args: { p_expected_stage: string; p_order_id: string };
+        Returns: Json;
       };
       advance_default_rules: {
         Args: { p_percent: number; p_scope: string };

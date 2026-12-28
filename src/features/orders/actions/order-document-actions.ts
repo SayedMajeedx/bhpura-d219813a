@@ -1,10 +1,10 @@
 import { toLineRevisions } from "@/lib/data/orders/line-revisions";
 import { toast } from "sonner";
-import { formatOrderStatus } from "@/lib/format";
 import { invoiceAddress } from "@/lib/platform-host";
 import { useT, useI18n } from "@/lib/i18n";
 import { getOrderCustomerName, getOrderCustomerPhone } from "@/lib/order-customer-snapshot";
 import { printThermalReceipt } from "@/lib/thermal-print";
+import { thermalReceiptArgs } from "@/features/orders/lib/thermal-receipt";
 import { useAdminStoreProfile } from "@/hooks/use-store-profile";
 import type { Order } from "@/features/orders/types";
 import { orderTotals } from "@/features/orders/lib/order-editor";
@@ -100,71 +100,20 @@ export function createOrderDocumentActions({
   };
 
   const printReceipt = () => {
-    const settings: any = settingsQ.data ?? {};
-    const LEGACY_BRAND_NAMES = new Set(["Abaya Atelier", "أباية أتيليه"]);
-    const rawBrand = (settings.business_name ?? "").trim();
-    const brand =
-      !rawBrand || LEGACY_BRAND_NAMES.has(rawBrand)
-        ? lang === "ar"
-          ? "بوتيك"
-          : "Boutq"
-        : rawBrand;
-
-    const paymentLabel = order.payment_method ? t(`payment.${order.payment_method}`) : "";
-    const statusLabel = formatOrderStatus(order.status, order.fulfillment_method, lang);
-
-    const ok = printThermalReceipt({
-      brand,
-      invoiceNumber: order.invoice_number,
-      numberFormat: (settingsQ.data ?? null) as OrderNumberFormat | null,
-      orderDate: order.order_date,
-      status: statusLabel,
-      customerName: getOrderCustomerName(order) || null,
-      customerPhone: getOrderCustomerPhone(order) || null,
-      paymentMethod: paymentLabel || null,
-      items: items.map((i) => ({
-        description: i.description,
-        quantity: i.quantity,
-        unit_price: i.unit_price,
-        customization_total: i.customization_total,
-        line_total: i.line_total,
-        customizations: i.customizations,
-        selected_variant: i.selected_variant,
-        custom_field_values: i.custom_field_values,
-        product: (productsQ.data ?? []).find((p: any) => p.id === i.product_id),
-      })),
-      brandAddons: storeProfile.addons,
-      storeVertical: storeProfile.vertical,
-      subtotal: totals.subtotal,
-      discount: totals.discount,
-      taxRate: Number(order.tax_rate ?? 0),
-      taxAmount: totals.taxAmount,
-      shipping: totals.shipping,
-      total: totals.total,
-      currency,
-      lang,
-      labels: {
-        receipt: t("orders.printReceipt"),
-        invoiceNumber: t("orders.invoice") + " #",
-        date: t("orders.date"),
-        status: t("orders.status"),
-        payment: t("orderDetail.paymentMethod"),
-        customer: t("orderDetail.customer"),
-        item: t("orderDetail.description"),
-        qty: t("orderDetail.qty"),
-        price: t("orderDetail.unitPrice"),
-        total: t("orderDetail.total"),
-        subtotal: t("orderDetail.subtotal"),
-        discount: t("orderDetail.discount"),
-        vat: t("orderDetail.vat"),
-        shipping: t("orderDetail.shipping"),
-        grandTotal: t("orderDetail.grandTotal"),
-        thankYou:
-          settings.footer_note?.trim() ||
-          (lang === "ar" ? "شكراً لتسوّقكم معنا" : "Thank you for your order"),
-      },
-      footerNote: null,
-    });
+    const ok = printThermalReceipt(
+      thermalReceiptArgs({
+        order,
+        items,
+        t,
+        lang,
+        settings: settingsQ.data ?? null,
+        products: productsQ.data ?? [],
+        brandAddons: storeProfile.addons,
+        storeVertical: storeProfile.vertical,
+        totals,
+        currency,
+      }),
+    );
     if (!ok) toast.error(t("orders.popupBlocked"));
   };
 

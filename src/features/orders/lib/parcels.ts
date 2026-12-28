@@ -1,3 +1,5 @@
+import { orderClosed, type StageOrder } from "@/lib/order-stage-rules";
+
 /**
  * What left the store and with whom (`order_parcels`, migration 20270110100000): a parcel has a
  * carrier, a tracking number and the pieces in it, so an order can go in more than one. Pure; the
@@ -88,6 +90,73 @@ export function leftToSend<L extends OrderedLine>(
   });
 }
 
+/** Recorded dispatch, not delivery: an inconsistent allocation must never look complete. */
+export function parcelProgress(
+  lines: readonly OrderedLine[],
+  parcels: readonly Pick<Parcel, "lines">[],
+): { total: number; sent: number; remaining: number } | null {
+  const ordered = new Map<string, number>();
+  for (const line of lines) {
+    if (
+      !line.id ||
+      ordered.has(line.id) ||
+      !Number.isSafeInteger(line.quantity) ||
+      line.quantity < 1
+    )
+      return null;
+    ordered.set(line.id, line.quantity);
+  }
+  const total = [...ordered.values()].reduce((sum, quantity) => sum + quantity, 0);
+  let sent = 0;
+  for (const parcel of parcels) {
+    if (!parcel.lines.length) return null;
+    for (const line of parcel.lines) {
+      const remaining = ordered.get(line.orderItemId);
+      if (
+        remaining === undefined ||
+        !Number.isSafeInteger(line.quantity) ||
+        line.quantity < 1 ||
+        line.quantity > remaining
+      )
+        return null;
+      ordered.set(line.orderItemId, remaining - line.quantity);
+      sent += line.quantity;
+    }
+  }
+  return { total, sent, remaining: total - sent };
+}
+
+/** A delivery can record actual parcels even after the stage is shipped, while still open. */
+export function canRecordParcel(order: StageOrder): boolean {
+  return (
+    !orderClosed(order) &&
+    String(order.fulfillment_status ?? "")
+      .trim()
+      .toUpperCase() !== "CANCELED" &&
+    String(order.status ?? "")
+      .trim()
+      .toLowerCase() !== "draft" &&
+    String(order.fulfillment_method || "delivery")
+      .trim()
+      .toLowerCase() === "delivery"
+  );
+}
+
+/** No silent removal once the order is on its way; corrections must not erase history. */
+export function beforeParcelDispatch(order: StageOrder): boolean {
+  return (
+    canRecordParcel(order) &&
+    String(order.status ?? "")
+      .trim()
+      .toLowerCase() !== "shipped" &&
+    !["SHIPPED", "OUT_FOR_DELIVERY", "READY_FOR_DELIVERY", "DELIVERY_FAILED"].includes(
+      String(order.fulfillment_status ?? "")
+        .trim()
+        .toUpperCase(),
+    )
+  );
+}
+
 export type ParcelForm = {
   carrier: string;
   trackingNumber: string;
@@ -96,10 +165,23 @@ export type ParcelForm = {
   picks: Record<string, number>;
 };
 
-export function parcelFormProblem(form: ParcelForm, lang: Lang): string | null {
+export function parcelFormProblem(
+  form: ParcelForm,
+  lang: Lang,
+  left?: ReadonlyArray<{ line: OrderedLine; left: number }>,
+): string | null {
   const ar = lang === "ar";
+  if (Object.values(form.picks).some((n) => !Number.isSafeInteger(n) || n < 0))
+    return ar ? "الكمية غير صالحة." : "Invalid parcel quantity.";
   if (!Object.values(form.picks).some((n) => n > 0))
     return ar ? "اختر ما في الطرد." : "Choose what is in the parcel.";
+  if (left) {
+    const limits = new Map(left.map((entry) => [entry.line.id, entry.left]));
+    if (Object.entries(form.picks).some(([id, quantity]) => quantity > (limits.get(id) ?? 0)))
+      return ar
+        ? "تغيرت الكميات المتبقية. أعد اختيار الكميات."
+        : "Remaining quantities changed. Select the quantities again.";
+  }
   const url = form.trackingUrl.trim();
   if (url && !/^https:\/\/\S+$/.test(url))
     return ar ? "رابط التتبّع يبدأ بـ https://" : "A tracking link starts with https://";
@@ -111,5 +193,5 @@ export function takesTheRest(
   picks: Record<string, number>,
   left: ReadonlyArray<{ line: OrderedLine; left: number }>,
 ): boolean {
-  return left.length > 0 && left.every((l) => (picks[l.line.id ?? ""] ?? 0) >= l.left);
+  return left.length > 0 && left.every((l) => (picks[l.line.id ?? ""] ?? 0) === l.left);
 }

@@ -146,7 +146,11 @@ describe("the payment page", () => {
 
 describe("a return with no account", () => {
   const opened = { slug: "pura", number: "1042", phone: "39950016" };
-  const store = ({ delivered = 2, policy = { return_window_days: 7 } as unknown } = {}) => {
+  const store = ({
+    delivered = 2,
+    policy = { return_window_days: 7 } as unknown,
+    requests = [] as unknown[],
+  } = {}) => {
     state.fake = fakeSupabase({
       rows: {
         brands: { id: "b1", slug: "pura" },
@@ -175,7 +179,7 @@ describe("a return with no account", () => {
             created_at: daysAgo(3),
           },
         ],
-        return_requests: [],
+        return_requests: requests,
       },
       rpc: { rpc_create_return_request: { success: true, return_number: "RET-1" } },
     });
@@ -207,10 +211,35 @@ describe("a return with no account", () => {
     });
   });
 
+  it("shows the existing request after expiry and prevents reallocating its pieces", async () => {
+    const requests = [
+      {
+        return_number: "RET-1",
+        status: "approved",
+        return_items: [{ order_item_id: LINE, quantity: 1 }],
+      },
+    ];
+    store({ requests });
+    expect(await receipt.trackOrder({ data: opened, context: {} })).toMatchObject({
+      found: true,
+      receipt: {
+        returns: { eligibleLines: [] },
+        returnRequests: [{ number: "RET-1", status: "approved" }],
+      },
+    });
+    expect(await ask()).toEqual({ ok: false, code: "asked" });
+    store({ delivered: 20, requests });
+    expect(await receipt.trackOrder({ data: opened, context: {} })).toMatchObject({
+      receipt: { returnRequests: [{ number: "RET-1", status: "approved" }] },
+    });
+  });
+
   it("is taken with the number and the phone, and refused without them or too late", async () => {
     store();
     expect(await ask()).toEqual({ ok: true, number: "RET-1" });
     expect(await ask({ phone: "39950099" })).toEqual({ ok: false, code: "failed" });
+    expect(await ask({ phone: "+96539950016" })).toEqual({ ok: false, code: "failed" });
+    expect(await ask({ lines: [{ id: LINE, quantity: 2 }] })).toEqual({ ok: false, code: "asked" });
     store({ delivered: 9 });
     expect(await ask()).toEqual({ ok: false, code: "late" });
     store({ policy: null });

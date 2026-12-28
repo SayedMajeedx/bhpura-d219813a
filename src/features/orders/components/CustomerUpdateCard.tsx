@@ -14,12 +14,15 @@ import { orderNumberLabel, type OrderNumberFormat } from "@/lib/order-number";
 import { trackOrderAddress } from "@/lib/platform-host";
 import { whatsappChatUrl } from "@/lib/whatsapp-phone";
 import type { Order } from "@/features/orders/types";
+import { parcelProgress } from "@/features/orders/lib/parcels";
+import type { ParcelOrderLine } from "./ParcelDialog";
 import {
   CUSTOMER_UPDATE_ACTION,
   UPDATE_LABEL,
   customerUpdateMessage,
   lastUpdateSent,
   updateKind,
+  updateKindForParcels,
 } from "@/features/orders/lib/customer-updates";
 
 export type UpdateStore = {
@@ -32,8 +35,8 @@ export type UpdateStore = {
 
 /**
  * Telling the customer where their order is, at any stage: one tap opens WhatsApp with the
- * message written in the order's language and the link to follow it. It says when this stage was
- * told already. Drawn for a customer WhatsApp can reach.
+ * message written in the order's language and the link to follow it. It records when the draft was
+ * opened, not whether the customer received it. Drawn for a customer WhatsApp can reach.
  */
 export function CustomerUpdateCard({
   order,
@@ -46,21 +49,40 @@ export function CustomerUpdateCard({
 }) {
   const isAr = lang === "ar";
   const qc = useQueryClient();
-  const kind = updateKind(order);
+  const baseKind = updateKind(order);
   const { data: settings } = useQuery(businessSettingsQueries.detail(brand.id));
   const chat = whatsappChatUrl(getOrderCustomerPhone(order), homeCountryOf(settings));
-  const shown = Boolean(kind && chat);
-  const { data: parcels = [] } = useQuery(
-    parcelQueries.forOrder(brand.id, order.id, shown && kind === "on_the_way"),
-  );
+  const shown = Boolean(baseKind && chat);
+  const checkParcels =
+    shown &&
+    String(order.fulfillment_method || "delivery").toLowerCase() === "delivery" &&
+    baseKind !== "cancelled" &&
+    baseKind !== "delivered" &&
+    baseKind !== "not_delivered";
+  const parcelsQ = useQuery(parcelQueries.forOrder(brand.id, order.id, checkParcels));
+  const parcels = parcelsQ.data ?? [];
+  const lines = (order.order_items ?? []) as ParcelOrderLine[];
+  const progress = checkParcels && parcelsQ.isSuccess ? parcelProgress(lines, parcels) : null;
+  const parcelBlocked =
+    checkParcels && (!parcelsQ.isSuccess || parcelsQ.isFetching || progress === null);
+  const kind =
+    checkParcels && !parcelBlocked ? updateKindForParcels(order, lines, parcels) : baseKind;
   const { data: logs = [] } = useQuery({
     ...activityLogsQueries.forOrder(brand.id, order.id),
     enabled: shown,
   });
   if (!kind || !chat) return null;
 
-  const told = lastUpdateSent(logs, kind);
+  const parcelSignature =
+    (kind === "partial_dispatch" || kind === "on_the_way") && parcels.length
+      ? parcels
+          .map((parcel) => parcel.id)
+          .sort()
+          .join(",")
+      : undefined;
+  const told = lastUpdateSent(logs, kind, parcelSignature);
   const send = async () => {
+    if (parcelBlocked) return;
     const to: "ar" | "en" =
       order.language === "ar" || order.language === "en" ? order.language : lang;
     const numberFormat = (settings ?? null) as OrderNumberFormat | null;
@@ -82,9 +104,9 @@ export function CustomerUpdateCard({
       brand_id: brand.id,
       order_id: order.id,
       action: CUSTOMER_UPDATE_ACTION,
-      en: `Opened WhatsApp to tell the customer: ${UPDATE_LABEL[kind].en}`,
+      en: `Requested WhatsApp draft for customer: ${UPDATE_LABEL[kind].en}`,
       ar: `فتح واتساب لإبلاغ العميل: ${UPDATE_LABEL[kind].ar}`,
-      metadata: { kind },
+      metadata: { kind, parcelSignature },
     });
     await invalidateActivityLogs(qc);
   };
@@ -96,23 +118,28 @@ export function CustomerUpdateCard({
           {isAr ? "إبلاغ العميل" : "Tell the customer"}: {UPDATE_LABEL[kind][lang]}
         </p>
         <p className="text-xs text-muted-foreground">
-          {told
+          {parcelBlocked
             ? isAr
-              ? `أُبلغ العميل في ${formatDate(told, "ar-BH-u-nu-latn")}`
-              : `Told on ${formatDate(told, "en-GB")}`
-            : isAr
-              ? "رسالة واتساب جاهزة بلغة الطلب، مع رابط المتابعة."
-              : "A WhatsApp message in the order's language, with the link to follow it."}
+              ? "يجب التحقق من الشحنات قبل فتح رسالة التحديث."
+              : "Verify parcels before opening the update message."
+            : told
+              ? isAr
+                ? `تم طلب فتح مسودة واتساب في ${formatDate(told, "ar-BH-u-nu-latn")}`
+                : `WhatsApp draft requested on ${formatDate(told, "en-GB")}`
+              : isAr
+                ? "مسودة واتساب بلغة الطلب مع رابط المتابعة؛ الإرسال يدوي."
+                : "A WhatsApp draft in the order's language, with the tracking link; send it manually."}
         </p>
       </div>
       <Button
         size="sm"
         variant={told ? "ghost" : "outline"}
         className="gap-1.5"
+        disabled={parcelBlocked}
         onClick={() => void send()}
       >
         <MessageCircle className="h-4 w-4" />
-        {told ? (isAr ? "إرسال مرة أخرى" : "Send again") : isAr ? "واتساب" : "WhatsApp"}
+        {told ? (isAr ? "فتح مرة أخرى" : "Open again") : isAr ? "واتساب" : "WhatsApp"}
       </Button>
     </Card>
   );

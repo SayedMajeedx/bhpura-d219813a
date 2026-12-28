@@ -51,7 +51,9 @@ function TrackOrderPage() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!number.trim() || !phone.trim()) return;
+    if (busy || !number.trim() || !phone.trim()) return;
+    setResult(null);
+    setOpened({ number: "", phone: "" });
     setBusy(true);
     try {
       setResult(await trackOrder({ data: { slug: brand.slug, number, phone } }));
@@ -87,7 +89,7 @@ function TrackOrderPage() {
         ),
         label: t("تعديل المقاسات", "Change measurements"),
       }
-    : handedOver
+    : handedOver && receipt && receiptTailored(receipt)
       ? {
           url: storeChatLink(
             chat,
@@ -119,7 +121,12 @@ function TrackOrderPage() {
           <Input
             id="track-number"
             value={number}
-            onChange={(event) => setNumber(event.target.value)}
+            disabled={busy}
+            onChange={(event) => {
+              setNumber(event.target.value);
+              setResult(null);
+              setOpened({ number: "", phone: "" });
+            }}
             inputMode="text"
             autoComplete="off"
             dir="ltr"
@@ -132,13 +139,25 @@ function TrackOrderPage() {
           <Input
             id="track-phone"
             value={phone}
-            onChange={(event) => setPhone(event.target.value)}
+            disabled={busy}
+            onChange={(event) => {
+              setPhone(event.target.value);
+              setResult(null);
+              setOpened({ number: "", phone: "" });
+            }}
             inputMode="tel"
             autoComplete="tel"
+            aria-describedby="track-phone-hint"
             dir="ltr"
             maxLength={32}
             required
           />
+          <p id="track-phone-hint" className="text-xs text-muted-foreground">
+            {t(
+              "أدخل رمز الدولة للأرقام الدولية.",
+              "Include the country code for international numbers.",
+            )}
+          </p>
         </div>
         <Button type="submit" className="min-h-11 w-full" disabled={busy}>
           {busy ? t("جارٍ البحث…", "Looking…") : t("تتبّع الطلب", "Track order")}
@@ -170,11 +189,53 @@ function TrackOrderPage() {
             status={receipt.status}
             paymentStatus={receipt.paymentStatus}
             fulfillmentStatus={receipt.fulfillmentStatus}
+            fulfillmentMethod={receipt.fulfillmentMethod}
             tailored={receiptTailored(receipt)}
             makingLabel={vocabulary.being_made?.[lang]}
             isAr={isAr}
             t={t}
           />
+          {chat &&
+            measurementsStillOpen(receipt.status, receipt.fulfillmentStatus) &&
+            !receipt.parcels?.length &&
+            ["delivery", "pickup"].includes(receipt.fulfillmentMethod || "delivery") && (
+              <div className="space-y-2 rounded-2xl border border-border bg-card p-4 text-sm">
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild variant="outline">
+                    <a
+                      href={storeChatLink(
+                        chat,
+                        t(
+                          `أرغب في تعديل الطلب ${number_}`,
+                          `I would like to change order ${number_}`,
+                        ),
+                      )!}
+                    >
+                      {t("طلب تعديل", "Request a change")}
+                    </a>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <a
+                      href={storeChatLink(
+                        chat,
+                        t(
+                          `أرغب في إلغاء الطلب ${number_}`,
+                          `I would like to cancel order ${number_}`,
+                        ),
+                      )!}
+                    >
+                      {t("طلب إلغاء", "Request cancellation")}
+                    </a>
+                  </Button>
+                </div>
+                <p className="text-muted-foreground">
+                  {t(
+                    "يجب أن يؤكد المتجر أي تعديل أو إلغاء.",
+                    "The store must confirm any change or cancellation.",
+                  )}
+                </p>
+              </div>
+            )}
           <TrackedParcels parcels={receipt.parcels ?? []} lang={lang} />
           <OrderReceiptCard
             receipt={receipt}

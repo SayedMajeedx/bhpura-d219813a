@@ -113,6 +113,9 @@ describe("the rules", () => {
     expect(phoneMatches("+973 3995 0016", "39950016")).toBe(true);
     expect(phoneMatches("97339950016", "+973-3995-0016")).toBe(true);
     expect(phoneMatches("+973 3995 0016", "39950017")).toBe(false);
+    expect(phoneMatches("+973 3995 0016", "+96539950016")).toBe(false);
+    expect(phoneMatches("+966539950016", "+966639950016")).toBe(false);
+    expect(phoneMatches("+96539950016", "39950016", "KW")).toBe(true);
     expect(phoneMatches("+973 3995 0016", "0016")).toBe(false);
     expect(phoneMatches(null, "39950016")).toBe(false);
   });

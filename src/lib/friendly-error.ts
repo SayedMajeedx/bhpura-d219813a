@@ -126,6 +126,34 @@ const CODES: Record<string, Words> = {
     ar: "لم يصل بعد ما يجب دفعه مقدمًا لهذا الطلب، فلا يُجهَّز ولا يُشحن.",
     en: "What this order owes up front has not arrived, so it is not prepared or shipped.",
   },
+  PARCEL_STAGE_CHANGED: {
+    ar: "تم تسجيل الطرد، لكن تغيرت مرحلة الطلب. حدّث الطلب قبل تغيير المرحلة.",
+    en: "Parcel recorded, but the stage changed. Refresh the order before advancing.",
+  },
+  PARCEL_ALLOCATION_INCOMPLETE: {
+    ar: "تم تسجيل الطرد، لكن بعض القطع لم تسجل ضمن الطرود. راجع الكميات.",
+    en: "Parcel recorded, but the remaining allocation is incomplete. Review the quantities.",
+  },
+  PARCEL_ORDER_DISPATCHED: {
+    ar: "لا يمكن حذف طرد من طلب خرج للتوصيل أو أغلق.",
+    en: "A parcel cannot be removed once the order is on its way or closed.",
+  },
+  PARCEL_LINE_ALLOCATED: {
+    ar: "هذه القطعة مسجلة ضمن طرد. لا يمكن حذفها أو تغييرها بما يخالف الكمية المرسلة.",
+    en: "This item is allocated to a parcel. Its dispatched quantity and product must be preserved.",
+  },
+  PARCEL_REQUEST_CONFLICT: {
+    ar: "تم تسجيل طرد بهذه العملية ولكن بتفاصيل مختلفة. حدّث الطلب وراجع الطرود.",
+    en: "This request already recorded a parcel with different details. Refresh and review the parcels.",
+  },
+  PARCEL_REQUEST_REMOVED: {
+    ar: "تم حذف الطرد المسجل بهذه العملية. افتح نموذج طرد جديد إذا لزم الأمر.",
+    en: "This request's parcel was removed. Open a new parcel form if needed.",
+  },
+  INVALID_PARCEL_LINES: {
+    ar: "اختر كميات صحيحة دون تكرار القطع.",
+    en: "Choose valid whole quantities without duplicate lines.",
+  },
   // record_failed_delivery (migration 20270105100000).
   NOT_OUT_FOR_DELIVERY: {
     ar: "يُسجَّل تعذّر التوصيل لطلب في الطريق فقط.",

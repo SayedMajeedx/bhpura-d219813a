@@ -1,5 +1,9 @@
+import returnIntegrityMigration from "../supabase/migrations/20270115100000_customer_return_integrity.sql?raw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
+import stageMigration from "../supabase/migrations/20270104100000_order_stage_function.sql?raw";
+import failedDeliveryMigration from "../supabase/migrations/20270105100000_failed_delivery.sql?raw";
+import integrityMigration from "../supabase/migrations/20270114100000_order_parcel_integrity.sql?raw";
 import migration from "../supabase/migrations/20270110100000_order_parcels_payment_link_returns.sql?raw";
 
 // Parcels, the payment link and returns without an account (migration 20270110100000), run in a
@@ -51,7 +55,8 @@ beforeAll(async () => {
     CREATE TABLE public.orders (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), brand_id uuid, customer_id uuid,
       invoice_number integer DEFAULT 1042, status text, payment_method text, payment_status text,
-      fulfillment_method text DEFAULT 'delivery', subtotal numeric, discount numeric DEFAULT 0,
+      fulfillment_method text DEFAULT 'delivery', fulfillment_status text DEFAULT 'PACKING',
+      assigned_to uuid, delivery_notes text, subtotal numeric, discount numeric DEFAULT 0,
       tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, total numeric,
       advance_paid numeric DEFAULT 0, gift_card_paid numeric DEFAULT 0, advance_due numeric,
       public_invoice_token uuid DEFAULT gen_random_uuid(), benefit_receipt_key text,
@@ -62,7 +67,7 @@ beforeAll(async () => {
     CREATE TABLE public.order_items (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), brand_id uuid,
       order_id uuid REFERENCES public.orders(id) ON DELETE CASCADE, product_id uuid,
       variant_id uuid, quantity integer, unit_price numeric);
-    CREATE TABLE public.bookings (order_id uuid, deposit_amount numeric);
+    CREATE TABLE public.bookings (order_id uuid, brand_id uuid, deposit_amount numeric);
     CREATE FUNCTION public.order_advance_due(p_order_id uuid) RETURNS numeric LANGUAGE sql STABLE
       AS $$ SELECT advance_due FROM public.orders WHERE id = p_order_id $$;
     CREATE TABLE public.pending_benefit_receipts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -73,19 +78,35 @@ beforeAll(async () => {
     CREATE TABLE public.brand_return_policies (brand_id uuid PRIMARY KEY,
       return_window_days integer DEFAULT 14, allow_discounted_items boolean DEFAULT true,
       excluded_product_ids uuid[] DEFAULT '{}', customer_shipping_fee_borne_by text DEFAULT 'brand',
-      return_shipping_fee numeric DEFAULT 0, auto_approve_policy boolean DEFAULT false);
+      return_shipping_fee numeric DEFAULT 0, auto_approve_policy boolean DEFAULT false,
+      allowed_compensation_methods text[] DEFAULT ARRAY['refund_original','store_credit','exchange'], require_images boolean DEFAULT false,
+      allow_partial_returns boolean DEFAULT true, excluded_category_ids uuid[] DEFAULT '{}');
+    INSERT INTO public.brand_return_policies (brand_id) VALUES ('${BRAND}');
     CREATE TABLE public.return_requests (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       brand_id uuid, order_id uuid, customer_id uuid, return_number text, status text, type text,
       requested_by text, requested_by_user_id uuid, reason text, reason_details text,
       preferred_compensation text, images text[], pickup_address jsonb, return_fee numeric,
       total_item_refund numeric, pro_rated_discount_deduction numeric, tax_refund numeric,
       net_refund_amount numeric);
+    ALTER TABLE public.return_requests ENABLE ROW LEVEL SECURITY;
+    GRANT INSERT ON public.return_requests TO authenticated;
+    CREATE POLICY return_requests_customer_insert ON public.return_requests FOR INSERT TO authenticated WITH CHECK (true);
     CREATE TABLE public.return_items (brand_id uuid, return_id uuid, order_item_id uuid,
       product_id uuid, variant_id uuid, quantity integer, unit_price numeric, total_price numeric,
       reason text, action_type text, replacement_variant_id uuid);
   `);
   await db.exec("GRANT SELECT ON public.orders TO authenticated");
+  await db.exec(stageMigration);
+  // Load the production stage RPC's latest failed-delivery revision, without unrelated delivery tables.
+  await db.exec(
+    failedDeliveryMigration.slice(
+      failedDeliveryMigration.indexOf("CREATE OR REPLACE FUNCTION public.set_order_stage("),
+      failedDeliveryMigration.indexOf("-- Each delivery that could not be made."),
+    ),
+  );
   await db.exec(migration);
+  await db.exec(integrityMigration);
+  await db.exec(returnIntegrityMigration);
 });
 
 async function order(row: Record<string, unknown> = {}) {
@@ -243,6 +264,121 @@ describe("parcels", () => {
   });
 });
 
+describe("parcel integrity at the stage boundary", () => {
+  const advance = (who: Who, id: string, stage = "PACKING") =>
+    as(who, "SELECT public.advance_order_after_parcels($1, $2)", [id, stage]);
+  const remove = (id: string) => as(STAFF, "SELECT public.remove_order_parcel($1)", [id]);
+  const complete = (o: Awaited<ReturnType<typeof order>>) => [
+    { order_item_id: o.a, quantity: 2 },
+    { order_item_id: o.b, quantity: 1 },
+  ];
+
+  it("requires the current stage and exact parcel allocation, and locks dispatch history", async () => {
+    const o = await order();
+    expect((await advance(STAFF, o.id)).error).toContain("PARCEL_ALLOCATION_INCOMPLETE");
+    const first = await parcel(STAFF, o.id, [{ order_item_id: o.a, quantity: 2 }]);
+    expect((await advance(STAFF, o.id)).error).toContain("PARCEL_ALLOCATION_INCOMPLETE");
+    const second = await parcel(STAFF, o.id, [{ order_item_id: o.b, quantity: 1 }]);
+    expect((await advance(STAFF, o.id, "ASSIGNED")).error).toContain("PARCEL_STAGE_CHANGED");
+    expect((await advance({ uid: STRANGER }, o.id)).error).toContain("NOT_AUTHORIZED");
+    expect((await advance({ uid: CLERK }, o.id)).error).toContain("NOT_AUTHORIZED");
+    expect((await advance({ role: "anon" }, o.id)).error).toContain("permission denied");
+    expect((await remove(second.rows[0].r.parcel_id)).error).toBeNull();
+    expect((await advance(STAFF, o.id)).error).toContain("PARCEL_ALLOCATION_INCOMPLETE");
+    await parcel(STAFF, o.id, [{ order_item_id: o.b, quantity: 1 }]);
+    expect((await advance(STAFF, o.id)).error).toBeNull();
+    expect((await remove(first.rows[0].r.parcel_id)).error).toContain("PARCEL_ORDER_DISPATCHED");
+    expect((await advance(STAFF, o.id)).error).toContain("PARCEL_STAGE_CHANGED");
+    expect(
+      (
+        await db.query(
+          "SELECT status, fulfillment_status, delivered_at FROM public.orders WHERE id=$1",
+          [o.id],
+        )
+      ).rows[0],
+    ).toEqual({ status: "shipped", fulfillment_status: "SHIPPED", delivered_at: null });
+  });
+
+  it("delegates to the actual payment gate without moving the recorded parcel", async () => {
+    const o = await order({ payment_method: "benefit", payment_status: "unpaid" });
+    expect((await parcel(STAFF, o.id, complete(o))).error).toBeNull();
+    expect((await advance(STAFF, o.id)).error).toContain("ORDER_UNPAID");
+    expect(
+      (await db.query("SELECT fulfillment_status FROM public.orders WHERE id=$1", [o.id])).rows[0],
+    ).toEqual({ fulfillment_status: "PACKING" });
+    expect(
+      (await db.query("SELECT id FROM public.order_parcels WHERE order_id=$1", [o.id])).rows,
+    ).toHaveLength(1);
+    const local = await order();
+    expect(
+      (await as(STAFF, "SELECT public.set_order_stage($1, 'SHIPPED')", [local.id])).error,
+    ).toBeNull();
+  });
+
+  it("rejects changed or removed requests and non-integer or duplicate lines", async () => {
+    const o = await order();
+    const request = crypto.randomUUID();
+    const args = ["Aramex", "T2", null, request];
+    const one = await parcel(STAFF, o.id, complete(o), args);
+    const again = await parcel(STAFF, o.id, [...complete(o)].reverse(), args);
+    expect(again.rows[0].r).toEqual(one.rows[0].r);
+    expect(
+      (await parcel(STAFF, o.id, complete(o), ["Aramex", "T3", null, request])).error,
+    ).toContain("PARCEL_REQUEST_CONFLICT");
+    expect((await remove(one.rows[0].r.parcel_id)).error).toBeNull();
+    expect((await parcel(STAFF, o.id, complete(o), args)).error).toContain(
+      "PARCEL_REQUEST_REMOVED",
+    );
+    expect((await parcel(STAFF, o.id, [{ order_item_id: o.a, quantity: 1.5 }])).error).toContain(
+      "INVALID_PARCEL_LINES",
+    );
+    expect((await parcel(STAFF, o.id, [complete(o)[0], complete(o)[0]])).error).toContain(
+      "INVALID_PARCEL_LINES",
+    );
+  });
+
+  it("returns an identical previously recorded request even after the order closes", async () => {
+    const o = await order();
+    const args = [null, null, null, crypto.randomUUID()];
+    const first = await parcel(STAFF, o.id, complete(o), args);
+    expect((await advance(STAFF, o.id)).error).toBeNull();
+    expect(
+      (await as(STAFF, "SELECT public.set_order_stage($1, 'COMPLETED')", [o.id])).error,
+    ).toBeNull();
+    expect((await parcel(STAFF, o.id, complete(o), args)).rows[0].r).toEqual(first.rows[0].r);
+  });
+
+  it("protects allocated items but allows unallocated edits and whole order deletion", async () => {
+    const o = await order();
+    await parcel(STAFF, o.id, [{ order_item_id: o.a, quantity: 2 }]);
+    await expect(
+      db.query("UPDATE public.order_items SET quantity=1 WHERE id=$1", [o.a]),
+    ).rejects.toThrow("PARCEL_LINE_ALLOCATED");
+    await expect(db.query("DELETE FROM public.order_items WHERE id=$1", [o.a])).rejects.toThrow(
+      "PARCEL_LINE_ALLOCATED",
+    );
+    await expect(
+      db.query("UPDATE public.order_items SET product_id=gen_random_uuid() WHERE id=$1", [o.a]),
+    ).rejects.toThrow("PARCEL_LINE_ALLOCATED");
+    await db.query("UPDATE public.order_items SET quantity=2 WHERE id=$1", [o.b]);
+    await db.query("DELETE FROM public.orders WHERE id=$1", [o.id]);
+    expect(
+      (await db.query("SELECT id FROM public.order_items WHERE order_id=$1", [o.id])).rows,
+    ).toHaveLength(0);
+  });
+
+  it("does not record new parcels against closed or draft orders", async () => {
+    for (const state of [
+      { status: "draft" },
+      { status: "completed" },
+      { fulfillment_status: "COMPLETED" },
+    ]) {
+      const o = await order(state);
+      expect((await parcel(STAFF, o.id, complete(o))).error).toContain("ORDER_CLOSED");
+    }
+  });
+});
+
 describe("the payment link", () => {
   const due = async (id: string) =>
     (
@@ -330,32 +466,101 @@ describe("the payment link", () => {
 });
 
 describe("asking for a return", () => {
-  const ask = (who: Who, o: { id: string; a: string }) =>
+  const ask = (
+    who: Who,
+    o: { id: string; a: string },
+    items: unknown = [{ order_item_id: o.a, quantity: 1 }],
+  ) =>
     as<{ r: { success: boolean; error?: string } }>(
       who,
       `SELECT public.rpc_create_return_request('${BRAND}', $1, 'customer', 'Size', NULL,
          'refund_original', $2::jsonb) AS r`,
-      [o.id, JSON.stringify([{ order_item_id: o.a, quantity: 1 }])],
+      [o.id, JSON.stringify(items)],
     );
   const outcome = async (who: Who, o: { id: string; a: string }) => (await ask(who, o)).rows[0]?.r;
 
   it("is the order's own customer's, or the server's for a phone that matched", async () => {
-    const o = await order({ delivered_at: new Date() });
+    const o = await order({
+      status: "completed",
+      fulfillment_status: "COMPLETED",
+      delivered_at: new Date(),
+    });
     expect(await outcome({ uid: SHOPPER }, o)).toMatchObject({ success: true });
     expect(await outcome(SERVER, o)).toMatchObject({ success: true });
     // Any signed-in account could ask for one before.
     expect(await outcome({ uid: STRANGER }, o)).toMatchObject({ error: "NOT_AUTHORIZED_CUSTOMER" });
-    const nobody = await order({ customer_id: null, delivered_at: new Date() });
-    expect(await outcome({ role: "anon" }, nobody)).toMatchObject({
-      error: "NOT_AUTHORIZED_CUSTOMER",
+    const nobody = await order({
+      status: "completed",
+      fulfillment_status: "COMPLETED",
+      customer_id: null,
+      delivered_at: new Date(),
     });
+    expect((await ask({ role: "anon" }, nobody)).error).toContain("permission denied");
+    expect(await outcome({ uid: CLERK }, o)).toMatchObject({ error: "NOT_AUTHORIZED_CUSTOMER" });
   });
 
   it("counts its days from the hand-over, not from the order", async () => {
     const days = (n: number) => new Date(Date.now() - n * 86_400_000);
-    const madeInThreeWeeks = await order({ created_at: days(25), delivered_at: days(3) });
+    const madeInThreeWeeks = await order({
+      status: "completed",
+      created_at: days(25),
+      delivered_at: days(3),
+    });
     expect(await outcome({ uid: SHOPPER }, madeInThreeWeeks)).toMatchObject({ success: true });
-    const late = await order({ created_at: days(40), delivered_at: days(20) });
+    const late = await order({ status: "completed", created_at: days(40), delivered_at: days(20) });
     expect(await outcome({ uid: SHOPPER }, late)).toMatchObject({ error: "RETURN_WINDOW_EXPIRED" });
+  });
+  it("rejects unfulfilled, cancelled, nonphysical and future handovers", async () => {
+    for (const fields of [
+      { status: "confirmed" },
+      { status: "completed", delivered_at: null },
+      { status: "completed", fulfillment_method: "digital", delivered_at: new Date() },
+      { status: "cancelled", fulfillment_status: "COMPLETED", delivered_at: new Date() },
+      { status: "completed", delivered_at: new Date(Date.now() + 86400000) },
+    ]) {
+      expect(await outcome(SERVER, await order(fields))).toMatchObject({
+        error: "ORDER_NOT_HANDED_OVER",
+      });
+    }
+  });
+  it("rejects invalid and duplicate quantities and consumes only purchased pieces", async () => {
+    const o = await order({ status: "completed", delivered_at: new Date() });
+    for (const items of [
+      [],
+      [{ order_item_id: o.a, quantity: null }],
+      [{ order_item_id: o.a, quantity: 1.5 }],
+      [
+        { order_item_id: o.a, quantity: 1 },
+        { order_item_id: o.a, quantity: 1 },
+      ],
+    ]) {
+      expect((await ask(SERVER, o, items)).rows[0]?.r).toMatchObject({ success: false });
+    }
+    expect(await outcome(SERVER, o)).toMatchObject({ success: true });
+    expect(await outcome(SERVER, o)).toMatchObject({ success: true });
+    expect((await ask(SERVER, o)).error).toContain("EXCEEDS_PURCHASED_QUANTITY");
+  });
+  it("prevents a direct insert bypass and respects staff-review policies", async () => {
+    const o = await order({ status: "completed", delivered_at: new Date() });
+    expect(
+      (
+        await as({ uid: SHOPPER }, "INSERT INTO public.return_requests (order_id) VALUES ($1)", [
+          o.id,
+        ])
+      ).error,
+    ).toContain("row-level security");
+    await db.exec("UPDATE public.brand_return_policies SET allow_partial_returns=false");
+    expect(await outcome(SERVER, o)).toMatchObject({ error: "RETURN_REQUIRES_STAFF_REVIEW" });
+    await db.exec(
+      "UPDATE public.brand_return_policies SET allow_partial_returns=true, require_images=true",
+    );
+    expect(await outcome(SERVER, o)).toMatchObject({ error: "RETURN_IMAGES_REQUIRED" });
+    await db.exec("UPDATE public.brand_return_policies SET require_images=false");
+  });
+  it("does not create a policy for a shopper", async () => {
+    await db.exec("DELETE FROM public.brand_return_policies");
+    const o = await order({ status: "completed", delivered_at: new Date() });
+    expect(await outcome(SERVER, o)).toMatchObject({ error: "RETURN_POLICY_UNAVAILABLE" });
+    expect((await db.query("SELECT * FROM public.brand_return_policies")).rows).toHaveLength(0);
   });
 });

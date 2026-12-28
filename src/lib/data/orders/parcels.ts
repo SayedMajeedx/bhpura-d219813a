@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { isRowId } from "@/lib/row-id";
 import { ordersKeys } from "./keys";
+import { readAll } from "../read-all";
 import type { Parcel, ParcelLine } from "@/features/orders/lib/parcels";
 
 /**
@@ -43,22 +44,24 @@ export const parcelKeys = {
     [...ordersKeys.all(brandId), "parcels", orderId] as const,
 };
 
-export async function fetchOrderParcels(orderId: string): Promise<Parcel[]> {
-  const { data, error } = await supabase
-    .from("order_parcels")
-    .select(PARCEL_SELECT)
-    .eq("order_id", orderId)
-    .order("number", { ascending: true })
-    .limit(50);
-  if (error) throw error;
-  return (data ?? []).map((row) => parcelOf(row as unknown as ParcelRow));
+export async function fetchOrderParcels(brandId: string, orderId: string): Promise<Parcel[]> {
+  const rows = await readAll((from, to) =>
+    supabase
+      .from("order_parcels")
+      .select(PARCEL_SELECT, { count: "exact" })
+      .eq("brand_id", brandId)
+      .eq("order_id", orderId)
+      .order("number", { ascending: true })
+      .range(from, to),
+  );
+  return rows.map((row) => parcelOf(row as unknown as ParcelRow));
 }
 
 export const parcelQueries = {
   forOrder: (brandId: string, orderId: string, enabled = true) =>
     queryOptions({
       queryKey: parcelKeys.forOrder(brandId, orderId),
-      queryFn: () => fetchOrderParcels(orderId),
+      queryFn: () => fetchOrderParcels(brandId, orderId),
       enabled: enabled && isRowId(orderId),
       staleTime: 30_000,
     }),
@@ -86,5 +89,17 @@ export async function recordOrderParcel(input: {
 
 export async function removeOrderParcel(parcelId: string): Promise<void> {
   const { error } = await supabase.rpc("remove_order_parcel", { p_parcel_id: parcelId });
+  if (error) throw error;
+}
+
+/** The database holds the order lock while checking allocations and advancing its stage. */
+export async function advanceOrderAfterParcels(
+  orderId: string,
+  expectedStage: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("advance_order_after_parcels", {
+    p_order_id: orderId,
+    p_expected_stage: expectedStage,
+  });
   if (error) throw error;
 }

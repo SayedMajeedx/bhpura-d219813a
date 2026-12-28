@@ -9,6 +9,7 @@ export function OrderTimelineTracker({
   paymentStatus,
   fulfillmentStatus,
   tailored = false,
+  fulfillmentMethod,
   makingLabel = null,
   isAr,
   t,
@@ -18,21 +19,47 @@ export function OrderTimelineTracker({
   fulfillmentStatus: string | null;
   /** The order holds a piece being made: its time at the workshop is a step of its own. */
   tailored?: boolean;
+  fulfillmentMethod?: string | null;
   /** The store's own word for that step ("قيد التفصيل"). */
   makingLabel?: string | null;
   isAr: boolean;
   t: any;
 }) {
   const currentStatus = status.toLowerCase();
-  const steps = tailored ? TAILORED_ORDER_STEPS : READY_ORDER_STEPS;
-  const activeIndex = activeTrackStep({ status, paymentStatus, fulfillmentStatus, tailored });
+  const base = tailored ? TAILORED_ORDER_STEPS : READY_ORDER_STEPS;
+  const steps =
+    fulfillmentMethod === "pickup"
+      ? base.map((step) =>
+          step.key === "shipped"
+            ? { ...step, labelAr: "جاهز للاستلام", labelEn: "Ready for pickup" }
+            : step.key === "delivered"
+              ? { ...step, labelAr: "تم الاستلام", labelEn: "Collected" }
+              : step,
+        )
+      : base;
+  const stageIndex = activeTrackStep({ status, paymentStatus, fulfillmentStatus, tailored });
+  const activeIndex =
+    stageIndex >= 0 && fulfillmentMethod === "pickup" && fulfillmentStatus === "READY_FOR_PICKUP"
+      ? steps.length - 2
+      : stageIndex;
 
+  if (fulfillmentStatus?.toUpperCase() === "DELIVERY_FAILED" && activeIndex !== -1) {
+    return (
+      <p role="status" className="mt-4 rounded-xl border border-border p-3 text-sm">
+        {t(
+          "لم تنجح محاولة التوصيل. يرجى التواصل مع المتجر.",
+          "Delivery attempt unsuccessful. Contact the store for the next step.",
+        )}
+      </p>
+    );
+  }
+  if (fulfillmentMethod && !["delivery", "pickup"].includes(fulfillmentMethod)) return null;
   if (activeIndex === -1) {
     return (
       <div className="mt-4 flex items-center justify-center p-3 rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/20 dark:text-rose-400 border border-rose-100 dark:border-rose-900/30 text-xs font-medium gap-2">
         <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
         <span>
-          {currentStatus === "cancelled"
+          {["cancelled", "canceled"].includes(currentStatus)
             ? t("تم إلغاء هذا الطلب", "This order was cancelled")
             : t("تم استرجاع مبلغ هذا الطلب", "This order was refunded")}
         </span>
