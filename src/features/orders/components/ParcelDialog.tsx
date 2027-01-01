@@ -8,17 +8,16 @@ import {
   AppDialogHeader,
 } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { Switch } from "@/components/ui/switch";
 import { useOpenSession } from "@/hooks/use-open-session";
 import { advanceOrderAfterParcels, recordOrderParcel } from "@/lib/data/orders";
 import { orderLineName, type NamedOrderLine } from "@/lib/order-line-name";
-import { cn, getFriendlyErrorMessage } from "@/lib/utils";
+import { getFriendlyErrorMessage } from "@/lib/utils";
+import { ParcelTrackingFields } from "@/features/orders/components/ParcelTrackingFields";
 import type { Order } from "@/features/orders/types";
 import {
-  CARRIERS,
   parcelFormProblem,
   beforeParcelDispatch,
   takesTheRest,
@@ -63,7 +62,6 @@ function ParcelDialogForm({ open, onOpenChange, order, left, lang, onRecorded }:
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const problem = parcelFormProblem(form, lang, left);
-  const known = CARRIERS.some((c) => c.name === form.carrier);
   const offersMove = beforeParcelDispatch(order) && takesTheRest(form.picks, left);
   const dirty =
     Boolean(form.carrier || form.trackingNumber || form.trackingUrl) ||
@@ -145,62 +143,12 @@ function ParcelDialogForm({ open, onOpenChange, order, left, lang, onRecorded }:
       />
       <AppDialogBody>
         <div className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor={`${id}-carrier`}>{isAr ? "شركة الشحن" : "Carrier"}</Label>
-            <div className="flex flex-wrap gap-2">
-              {CARRIERS.map((c) => (
-                <Button
-                  key={c.name}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  aria-pressed={form.carrier === c.name}
-                  className={cn(form.carrier === c.name && "border-primary bg-primary/10")}
-                  onClick={() =>
-                    setForm((f) => ({ ...f, carrier: f.carrier === c.name ? "" : c.name }))
-                  }
-                >
-                  {c.name}
-                </Button>
-              ))}
-            </div>
-            <Input
-              id={`${id}-carrier`}
-              dir="auto"
-              maxLength={60}
-              value={form.carrier}
-              onChange={(e) => setForm((f) => ({ ...f, carrier: e.target.value }))}
-              placeholder={isAr ? "أو اكتب اسم الشركة" : "Or type its name"}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor={`${id}-number`}>{isAr ? "رقم التتبّع" : "Tracking number"}</Label>
-            <Input
-              id={`${id}-number`}
-              dir="ltr"
-              maxLength={80}
-              autoComplete="off"
-              value={form.trackingNumber}
-              onChange={(e) => setForm((f) => ({ ...f, trackingNumber: e.target.value }))}
-            />
-          </div>
-          {!known && (
-            <div className="space-y-2">
-              <Label htmlFor={`${id}-url`}>
-                {isAr ? "رابط التتبّع (اختياري)" : "Tracking link (optional)"}
-              </Label>
-              <Input
-                id={`${id}-url`}
-                dir="ltr"
-                inputMode="url"
-                maxLength={500}
-                autoComplete="off"
-                placeholder="https://"
-                value={form.trackingUrl}
-                onChange={(e) => setForm((f) => ({ ...f, trackingUrl: e.target.value }))}
-              />
-            </div>
-          )}
+          <ParcelTrackingFields
+            id={id}
+            value={form}
+            onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+            isAr={isAr}
+          />
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">
               {isAr ? "ما في الطرد" : "What is in it"}

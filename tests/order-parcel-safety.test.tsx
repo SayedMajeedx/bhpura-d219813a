@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   log: vi.fn(),
   remove: vi.fn(),
+  correct: vi.fn(),
   refresh: vi.fn(),
 }));
 
@@ -23,6 +24,7 @@ vi.mock("@/lib/data/orders", () => ({
     }),
   },
   removeOrderParcel: mocks.remove,
+  correctParcelTracking: mocks.correct,
   invalidateOrders: mocks.refresh,
 }));
 vi.mock("@/lib/data/business-settings", () => ({
@@ -57,6 +59,7 @@ vi.mock("../src/lib/data/orders", () => ({
     }),
   },
   removeOrderParcel: mocks.remove,
+  correctParcelTracking: mocks.correct,
   invalidateOrders: mocks.refresh,
 }));
 vi.mock("../src/lib/data/business-settings", () => ({
@@ -143,6 +146,25 @@ describe("parcel dispatch safety", () => {
     expect(screen.queryByRole("button", { name: /Take off/ })).not.toBeInTheDocument();
   });
 
+  it("puts a mistyped tracking number right after the parcel left", async () => {
+    mocks.read.mockResolvedValue([parcel]);
+    mocks.correct.mockResolvedValue(undefined);
+    show({ ...order, fulfillment_status: "SHIPPED", status: "shipped" });
+    fireEvent.click(await screen.findByRole("button", { name: /Correct the tracking of/ }));
+    const save = await screen.findByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Tracking number"), { target: { value: "AX999" } });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(mocks.correct).toHaveBeenCalledWith({
+        parcelId: "p1",
+        carrier: "Aramex",
+        trackingNumber: "AX999",
+        trackingUrl: "",
+      }),
+    );
+  });
+
   it("shows recorded partial progress and drafts only a partial-dispatch update", async () => {
     mocks.read.mockResolvedValue([parcel]);
     const open = vi.spyOn(window, "open").mockReturnValue(null);
@@ -155,7 +177,7 @@ describe("parcel dispatch safety", () => {
       expect(decodeURIComponent(String(open.mock.calls[0][0]))).toContain("TEST");
       expect(mocks.log).toHaveBeenCalledWith(
         expect.objectContaining({
-          metadata: { kind: "partial_dispatch", parcelSignature: "p1" },
+          metadata: { kind: "partial_dispatch", parcelSignature: "p1:TEST" },
         }),
       );
     } finally {

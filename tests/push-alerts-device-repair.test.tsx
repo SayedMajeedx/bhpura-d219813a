@@ -193,5 +193,9 @@ describe("the admin when a device's alerts need a tap", () => {
     options.action.onClick();
     await waitFor(() => expect(turnOn).toHaveBeenCalledWith("b1"));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Alerts are back on"));
+    // The same finding is not said again each time the connection or the page comes back.
+    window.dispatchEvent(new Event("online"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(toast.warning).toHaveBeenCalledTimes(1);
   });
 });

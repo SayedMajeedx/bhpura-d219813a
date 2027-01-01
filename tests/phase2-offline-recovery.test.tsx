@@ -90,6 +90,26 @@ describe("device recovery", () => {
     window.dispatchEvent(new Event("focus"));
     expect(check).toHaveBeenCalledTimes(2);
   });
+
+  it("reads nothing again on a return while the last check is fresh, but always on a reconnect", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const check = vi.fn(async () => undefined);
+    const watcher = watchDeviceHealth(check, 60_000, 60_000);
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(check).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("online"));
+    expect(check).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    now.mockReturnValue(1_000_000 + 60_001);
+    window.dispatchEvent(new Event("focus"));
+    expect(check).toHaveBeenCalledTimes(3);
+    watcher.stop();
+  });
 });
 
 describe("admin worker network isolation", () => {

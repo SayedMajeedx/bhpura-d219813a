@@ -14,7 +14,7 @@ import { orderNumberLabel, type OrderNumberFormat } from "@/lib/order-number";
 import { trackOrderAddress } from "@/lib/platform-host";
 import { whatsappChatUrl } from "@/lib/whatsapp-phone";
 import type { Order } from "@/features/orders/types";
-import { parcelProgress } from "@/features/orders/lib/parcels";
+import { parcelProgress, parcelsTold } from "@/features/orders/lib/parcels";
 import type { ParcelOrderLine } from "./ParcelDialog";
 import {
   CUSTOMER_UPDATE_ACTION,
@@ -74,12 +74,7 @@ export function CustomerUpdateCard({
   if (!kind || !chat) return null;
 
   const parcelSignature =
-    (kind === "partial_dispatch" || kind === "on_the_way") && parcels.length
-      ? parcels
-          .map((parcel) => parcel.id)
-          .sort()
-          .join(",")
-      : undefined;
+    kind === "partial_dispatch" || kind === "on_the_way" ? parcelsTold(parcels) : undefined;
   const told = lastUpdateSent(logs, kind, parcelSignature);
   const send = async () => {
     if (parcelBlocked) return;

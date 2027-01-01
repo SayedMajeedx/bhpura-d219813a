@@ -11693,6 +11693,15 @@ export type Database = {
         Args: { p_brand_id: string; p_product_id: string };
         Returns: undefined;
       };
+      correct_order_parcel_tracking: {
+        Args: {
+          p_carrier?: string;
+          p_parcel_id: string;
+          p_tracking_number?: string;
+          p_tracking_url?: string;
+        };
+        Returns: undefined;
+      };
       courier_can_read_address: {
         Args: { p_address_id: string; p_customer_id: string };
         Returns: boolean;

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { orderChargePlan } from "@/lib/payments/booking-deposit.server";
 import { chargeMatches, alreadySettled } from "@/lib/payments/charge-plan";
+import { TERMINAL_CHARGE_FAILURES } from "@/lib/payments/charge-retry";
 import { orderBookingConfirmation } from "@/lib/bookings/confirmation.server";
 import { confirmationSearch as appointmentSearch } from "@/lib/bookings/confirmation";
 
@@ -176,23 +177,14 @@ export const Route = createFileRoute("/api/public/payments/tap-redirect")({
               },
             });
           } else {
-            const terminalFailureStatuses = new Set([
-              "ABANDONED",
-              "CANCELLED",
-              "DECLINED",
-              "FAILED",
-              "RESTRICTED",
-              "TIMEDOUT",
-              "VOID",
-            ]);
-            const paymentError = terminalFailureStatuses.has(chargeStatus || "")
+            const paymentError = TERMINAL_CHARGE_FAILURES.has(chargeStatus || "")
               ? "failed"
               : "pending";
             console.warn(
               `[Tap Payment Non-success]: Order ${orderId}, Status: ${chargeStatus || "UNKNOWN"}`,
             );
 
-            if (terminalFailureStatuses.has(chargeStatus || "")) {
+            if (TERMINAL_CHARGE_FAILURES.has(chargeStatus || "")) {
               const { error: cancelError } = await supabaseAdmin.rpc(
                 "reconcile_verified_tap_order",
                 {

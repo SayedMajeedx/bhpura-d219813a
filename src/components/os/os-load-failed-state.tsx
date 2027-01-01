@@ -8,16 +8,21 @@ export type LoadableQuery = {
   isLoading: boolean;
   isError: boolean;
   isPaused?: boolean;
+  /** What the query holds already, if anything. */
+  data?: unknown;
   refetch: () => Promise<unknown>;
 };
 
 /**
  * One state for the queries a screen needs: loading until all have loaded, and
- * failed when any failed, so a failed load is never shown as empty data.
+ * failed when any failed, so a failed load is never shown as empty data. A query that already
+ * holds its data is ready whatever a later refresh does: a dropped connection never takes a
+ * loaded screen away.
  */
 export function combinedLoadState(queries: LoadableQuery[]): "loading" | "failed" | "ready" {
-  if (queries.some((query) => query.isError || query.isPaused)) return "failed";
-  if (queries.some((query) => query.isLoading)) return "loading";
+  const waiting = queries.filter((query) => query.data === undefined);
+  if (waiting.some((query) => query.isError || query.isPaused)) return "failed";
+  if (waiting.some((query) => query.isLoading)) return "loading";
   return "ready";
 }
 

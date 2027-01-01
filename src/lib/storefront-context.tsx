@@ -725,13 +725,17 @@ export function StorefrontProvider({
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      const nextSession = data.session ?? null;
-      setSession(nextSession);
-      setSessionReady(true);
-      void checkMembership(nextSession);
-    });
+    supabase.auth
+      .getSession()
+      // A session that cannot be read is a guest's visit: checkout waits for this answer.
+      .then(({ data }) => data.session ?? null)
+      .catch(() => null)
+      .then((nextSession) => {
+        if (!active) return;
+        setSession(nextSession);
+        setSessionReady(true);
+        void checkMembership(nextSession);
+      });
     const { data } = supabase.auth.onAuthStateChange((_evt, nextSession) => {
       // Run auth updates outside the synchronous callback to prevent pre-mount setState
       window.setTimeout(() => {

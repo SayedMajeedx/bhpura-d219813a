@@ -1,6 +1,7 @@
 import {
   checkoutScope,
   clearCheckout,
+  readCheckout,
   writeCheckout,
 } from "@/features/checkout/lib/checkout-session";
 import { browserOnline } from "@/lib/browser-connectivity";
@@ -30,6 +31,7 @@ import type {
   Storefront,
 } from "@/features/checkout/types";
 import { checkoutFormProblem } from "@/features/checkout/lib/checkout-validation";
+import { requestCardCharge } from "@/features/checkout/lib/card-charge";
 import { placeOrderFailure, placeStorefrontOrderArgs } from "@/features/checkout/lib/place-order";
 import { placeStorefrontOrder, recordOrderWhatsappOptIn } from "@/lib/data/checkout";
 import { bookingOfCart } from "@/lib/bookings/cart";
@@ -185,12 +187,34 @@ export function usePlaceOrder({
     inFlight.current = true;
     setSubmitting(true);
     try {
+      const scope = checkoutScope(brand.id, session?.user?.id);
       let orderId = paymentErrorState?.orderId;
-      let confirmationToken = null;
+      let confirmationToken: string | null | undefined = null;
       let giftCoveredAll = false;
 
-      if (method === "card" && paymentErrorState?.orderId) {
-        orderId = paymentErrorState.orderId;
+      // Paying again pays the order already placed, proven by the token this tab kept for it. A
+      // payment that failed usually cancelled that order, and another tab cannot prove it: then
+      // the order is placed afresh.
+      const again = method === "card" ? paymentErrorState?.orderId : undefined;
+      const keptToken =
+        again && readCheckout(scope, "pending_order") === again
+          ? readCheckout(scope, "pending_token")
+          : null;
+      const resumed =
+        again && (keptToken || paymentErrorState?.status !== "failed")
+          ? await requestCardCharge({
+              orderId: again,
+              brandId: brand.id,
+              confirmationToken: keptToken,
+            })
+          : null;
+      if (resumed?.kind === "redirect") {
+        window.location.href = resumed.url;
+        return;
+      }
+      if (again && resumed?.kind === "settled") {
+        orderId = again;
+        giftCoveredAll = true;
       } else {
         const benefitReceiptId =
           method === "benefit" && benefitReceipt
@@ -371,8 +395,10 @@ export function usePlaceOrder({
           quantity: item.qty,
         })),
       };
-      const scope = checkoutScope(brand.id, session?.user?.id);
-      if (method === "card" && orderId) writeCheckout(scope, "pending_order", String(orderId));
+      if (method === "card" && orderId) {
+        writeCheckout(scope, "pending_order", String(orderId));
+        if (confirmationToken) writeCheckout(scope, "pending_token", String(confirmationToken));
+      }
       if (method !== "card" && orderId) {
         void trackStorefrontEvent("purchase", purchasePayload, String(orderId));
       }
@@ -382,28 +408,17 @@ export function usePlaceOrder({
           t("جاري تحويلك لبوابة الدفع...", "Redirecting you to the payment gateway..."),
         );
         try {
-          const chargeRes = await fetch("/api/public/payments/create-tap-charge", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              orderId: String(orderId),
-              brandId: brand.id,
-              confirmationToken,
-            }),
+          const charge = await requestCardCharge({
+            orderId: String(orderId),
+            brandId: brand.id,
+            confirmationToken,
           });
-
-          if (!chargeRes.ok) {
-            const errData = await chargeRes.json<{ error?: string; code?: string }>();
-            // A gift card paid all the charge would have asked for (the advance or the deposit):
-            // nothing goes to the gateway, and the order is placed.
-            if (!(chargeRes.status === 409 && errData.code === "ORDER_ALREADY_PAID")) {
-              throw new Error(errData.error || "Failed to initiate card payment.");
-            }
-            toast.dismiss(toastId);
-          } else {
-            const { redirectUrl } = await chargeRes.json<{ redirectUrl: string }>();
-            toast.dismiss(toastId);
-            window.location.href = redirectUrl;
+          if (charge.kind === "closed") throw new Error("Failed to initiate card payment.");
+          toast.dismiss(toastId);
+          // Settled: a gift card paid all the charge would have asked for, so nothing goes to
+          // the gateway and the order is placed.
+          if (charge.kind === "redirect") {
+            window.location.href = charge.url;
             return;
           }
         } catch (paymentErr: any) {

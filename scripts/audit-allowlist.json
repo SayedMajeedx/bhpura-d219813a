@@ -3,8 +3,8 @@
     {
       "url": "https://github.com/advisories/GHSA-fc5q-39xc-vjpf",
       "package": "picomatch",
-      "reason": "ReDoS through repeated extglobs, widened on 2026-11-17 to every version up to 4.0.7 with no patched release. picomatch runs only at build and test time (Vite, the router generator, tinyglobby, Vitest) on the project's own file patterns; no shopper or staff input reaches it.",
-      "reviewBy": "2026-12-18"
+      "reason": "ReDoS through repeated extglobs, widened on 2026-11-17 to every version up to 4.0.7 with no patched release. picomatch runs only at build and test time (Vite, the router generator, tinyglobby, Vitest) on the project's own file patterns; no shopper or staff input reaches it. Reviewed again on 2027-01-01: 4.0.7 is still the newest release.",
+      "reviewBy": "2027-02-15"
     }
   ]
 }

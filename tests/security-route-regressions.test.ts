@@ -778,6 +778,106 @@ describe("server route security regressions", () => {
     expect(update).toHaveBeenCalledWith({ payment_gateway_reference: "chg_1" });
   });
 
+  describe("paying again on an order that had a card payment", () => {
+    /** An order with a charge already, and a gateway that answers for it. */
+    const retry = async (charge: Record<string, unknown>, over: Record<string, unknown> = {}) => {
+      supabaseAdmin.rpc.mockImplementation(async (name: string) => ({
+        data: name === "order_advance_due" ? null : [{ api_key: "test-key" }],
+        error: null,
+      }));
+      const order = {
+        id: "order-1",
+        brand_id: "brand-1",
+        total: 40,
+        gift_card_paid: 10,
+        advance_paid: 10,
+        payment_method: "card",
+        payment_status: "partially_paid",
+        status: "pending",
+        payment_gateway_reference: "chg_old",
+        idempotency_key: "checkout-1",
+        customers: { name: "Buyer", phone: "33333333", email: "b@example.test" },
+        ...over,
+      };
+      const filters: unknown[][] = [];
+      const chain = (data: unknown) => {
+        const link: Record<string, unknown> = {};
+        for (const name of ["select", "eq", "is"])
+          link[name] = vi.fn((...args: unknown[]) => {
+            filters.push([name, ...args]);
+            return link;
+          });
+        link.maybeSingle = vi.fn().mockResolvedValue({ data, error: null });
+        return link;
+      };
+      const update = vi.fn(() => chain({ payment_gateway_reference: "chg_new" }));
+      supabaseAdmin.from.mockImplementation((table: string) =>
+        table === "bookings" ? bookingDeposit(null) : { ...chain(order), update },
+      );
+      const tapFetch = vi.fn(async (_url: string, init: RequestInit) =>
+        Response.json(
+          init.method === "GET"
+            ? { metadata: { order_id: "order-1", brand_id: "brand-1" }, ...charge }
+            : { id: "chg_new", transaction: { url: "https://tap.test/new" } },
+        ),
+      );
+      vi.stubGlobal("fetch", tapFetch);
+      const response = await handler(
+        CreateTapChargeRoute,
+        "POST",
+      )({
+        request: new Request("https://example.test/api/public/payments/create-tap-charge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            orderId: "order-1",
+            brandId: "brand-1",
+            confirmationToken: "confirmation-1",
+          }),
+        }),
+      });
+      const posts = tapFetch.mock.calls.filter(([, init]) => init.method === "POST");
+      return { response, body: await response.json(), posts, update, filters };
+    };
+
+    it("starts a new charge in place of one that ended without paying", async () => {
+      const dead = { status: "DECLINED", transaction: { url: "https://tap.test/old" } };
+      const { body, posts, update, filters } = await retry(dead);
+      expect(body).toEqual({ redirectUrl: "https://tap.test/new" });
+      const sent = JSON.parse(String(posts[0][1].body));
+      // What the gift card left, under a reference the gateway has not answered yet.
+      expect(sent.amount).toBe(30);
+      expect(sent.reference.idempotent).not.toBe(
+        await buildTapIdempotentReference("brand-1", "order-1", "checkout-1"),
+      );
+      expect(update).toHaveBeenCalledWith({ payment_gateway_reference: "chg_new" });
+      // Only over the failed one: a payment another tab started meanwhile is never replaced.
+      expect(filters).toContainEqual(["eq", "payment_gateway_reference", "chg_old"]);
+    });
+
+    it("continues one still open and settles one already paid, charging nothing new", async () => {
+      const open = await retry({
+        status: "INITIATED",
+        transaction: { url: "https://tap.test/old" },
+      });
+      expect(open.body).toEqual({ redirectUrl: "https://tap.test/old" });
+      expect(open.posts).toHaveLength(0);
+      const paid = await retry({ status: "CAPTURED", transaction: { url: "x" } });
+      expect(paid.body.redirectUrl).toContain("/api/public/payments/tap-redirect?");
+      expect(paid.body.redirectUrl).toContain("tap_id=chg_old");
+      expect(paid.posts).toHaveLength(0);
+    });
+
+    it("charges nothing for another order's payment, or for an order that was cancelled", async () => {
+      const foreign = await retry({ status: "FAILED", metadata: { order_id: "other" } });
+      expect(foreign.response.status).toBe(409);
+      expect(foreign.posts).toHaveLength(0);
+      const closed = await retry({}, { status: "cancelled", payment_status: "failed" });
+      expect(closed.body.code).toBe("PAYMENT_ORDER_CLOSED");
+      expect(closed.posts).toHaveLength(0);
+    });
+  });
+
   it("requires the checkout confirmation token before database or gateway access", async () => {
     const tapFetch = vi.fn();
     vi.stubGlobal("fetch", tapFetch);

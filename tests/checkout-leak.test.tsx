@@ -223,6 +223,17 @@ describe("the dashboard", () => {
         purchase_sessions: 6,
         linked_orders: 4,
       },
+      // A visit with no campaign is the sources table's, not a campaign.
+      {
+        campaign: null,
+        source: "google",
+        visits: 300,
+        product_views: 90,
+        carts: 9,
+        checkouts: 3,
+        purchase_sessions: 1,
+        linked_orders: 1,
+      },
     ];
     show(<CampaignCounts brandId="b1" from="a" to="b" isAr={false} />);
     const row = (await screen.findByText(/final call/)).closest("tr") as HTMLTableRowElement;
@@ -231,6 +242,7 @@ describe("the dashboard", () => {
     expect(row.cells[5]).toHaveTextContent("6");
     expect(row.cells[6]).toHaveTextContent("4");
     expect(screen.getByRole("columnheader", { name: "Linked orders" })).toBeInTheDocument();
+    expect(screen.queryByText(/google/)).toBeNull();
   });
 
   it("names an ad platform's campaign number as its ad, and says where its name is", async () => {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, PackagePlus, Trash2 } from "lucide-react";
+import { ExternalLink, PackagePlus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -18,8 +18,10 @@ import {
   parcelProgress,
   parcelTitle,
   parcelTrackingUrl,
+  type Parcel,
 } from "@/features/orders/lib/parcels";
 import { ParcelDialog, type ParcelOrderLine } from "@/features/orders/components/ParcelDialog";
+import { ParcelTrackingDialog } from "@/features/orders/components/ParcelTrackingDialog";
 
 /**
  * An order's parcels on the order page: who carries each, its tracking number and what is in it,
@@ -40,6 +42,7 @@ export function OrderParcelsCard({
   const isAr = lang === "ar";
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
+  const [correcting, setCorrecting] = useState<Parcel | null>(null);
   const isDelivery = String(order.fulfillment_method || "delivery").toLowerCase() === "delivery";
   const parcelsQ = useQuery(parcelQueries.forOrder(brandId, order.id, isDelivery));
   const parcels = parcelsQ.data ?? [];
@@ -178,6 +181,15 @@ export function OrderParcelsCard({
                       </a>
                     </Button>
                   )}
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-muted-foreground"
+                    aria-label={isAr ? `تصحيح تتبّع ${title}` : `Correct the tracking of ${title}`}
+                    onClick={() => setCorrecting(parcel)}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
                   {canRemove && (
                     <Button
                       size="icon"
@@ -204,6 +216,15 @@ export function OrderParcelsCard({
         lang={lang}
         onRecorded={refresh}
       />
+      {correcting && (
+        <ParcelTrackingDialog
+          key={correcting.id}
+          parcel={correcting}
+          lang={lang}
+          onClose={() => setCorrecting(null)}
+          onSaved={refresh}
+        />
+      )}
     </Card>
   );
 }

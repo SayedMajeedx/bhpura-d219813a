@@ -163,12 +163,15 @@ export function recordCheckoutProgress(part: number, problem: string | null) {
   }
 }
 
-/** The ads' click ids from the landing page's address, kept for the tab (`landingClicks`). */
+/**
+ * The ads' click ids from the landing page's address, kept for the tab (`landingClicks`). Called
+ * once marketing is allowed, which may be pages later: `landing` is the address it opened on.
+ */
 const CLICK_KEYS = { fbc: "boutq-fbc", ttclid: "boutq-ttclid", scClickId: "boutq-sccid" } as const;
 
-export function rememberAdClick(brandId: string) {
+export function rememberAdClick(brandId: string, landing = window.location.search) {
   try {
-    const clicks = landingClicks(window.location.search, Date.now());
+    const clicks = landingClicks(landing, Date.now());
     for (const key of Object.keys(CLICK_KEYS) as (keyof typeof CLICK_KEYS)[]) {
       const value = clicks[key];
       if (value) sessionStorage.setItem(`${CLICK_KEYS[key]}:${brandId}`, value);

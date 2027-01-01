@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import { countOf } from "@/lib/arabic-count";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { readSchedule } from "@/lib/delivery-schedule";
@@ -16,14 +17,14 @@ import { priorityRecommendations, type PriorityKind } from "../lib/priority-reco
 import type { DashboardData } from "../hooks/use-dashboard-data";
 import type { DashboardPeriod } from "../lib/dashboard-period";
 
-type Query = { isSuccess: boolean; isError: boolean; isPaused?: boolean };
+type Query = { isSuccess: boolean; isError: boolean; isPaused?: boolean; data?: unknown };
 type State = "ready" | "loading" | "failed";
-const status = (...queries: Query[]): State =>
-  queries.some((q) => q.isError || q.isPaused)
-    ? "failed"
-    : queries.every((q) => q.isSuccess)
-      ? "ready"
-      : "loading";
+/** As `combinedLoadState`: a refresh that failed never takes away what was already read. */
+const status = (...queries: Query[]): State => {
+  const waiting = queries.filter((q) => !q.isSuccess && q.data === undefined);
+  if (!waiting.length) return "ready";
+  return waiting.some((q) => q.isError || q.isPaused) ? "failed" : "loading";
+};
 
 export function DashboardPriorities({
   data,
@@ -373,8 +374,8 @@ export function DashboardPriorities({
                       {words[action.kind][1]}{" "}
                       {canViewFinancials && action.missingCostPieces !== undefined && (
                         <span>
-                          {number(action.missingCostPieces)}{" "}
-                          {t("pieces without cost.", "قطعة دون تكلفة مسجلة.")}
+                          {t("Without a cost:", "دون تكلفة مسجلة:")}{" "}
+                          {countOf(action.missingCostPieces, "piece", lang)}.
                         </span>
                       )}
                     </p>

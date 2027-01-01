@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { countOf } from "@/lib/arabic-count";
 import { Button } from "@/components/ui/button";
 import type { CustomerCrmStats } from "@/lib/commerce-metrics";
 import { isMarketingEligible } from "@/lib/marketing-eligibility";
@@ -45,7 +46,7 @@ export function CustomerIntelligence({
       className="rounded-xl border border-border-subtle bg-card px-3 py-2"
     >
       <summary className="cursor-pointer text-sm font-semibold">
-        {t("Customer intelligence", "ذكاء العملاء")}
+        {t("Customers to follow up", "عملاء للمتابعة")}
         <span className="ms-2 text-xs font-normal text-muted-foreground">
           {insight.opportunities.inactiveVip.length}{" "}
           {t("inactive VIPs", "من كبار العملاء غير النشطين")}
@@ -63,11 +64,11 @@ export function CustomerIntelligence({
             {insight.cohortBuyers > 0
               ? t(
                   `${insight.cohortRepeatBuyers} of ${insight.cohortBuyers} buyers returned within 60 days of their first confirmed order.`,
-                  `${insight.cohortRepeatBuyers} من ${insight.cohortBuyers} مشترٍ عادوا للشراء خلال 60 يومًا من أول طلب مؤكد.`,
+                  `عادوا للشراء خلال 60 يومًا من أول طلب مؤكد: ${insight.cohortRepeatBuyers} من ${insight.cohortBuyers}.`,
                 )
               : t(
                   "Not enough mature first-purchase history.",
-                  "لا يوجد سجل كافٍ لعمليات الشراء الأولى المكتملة زمنيًا.",
+                  "لم يمضِ وقت كافٍ على أول طلبات العملاء لحساب النسبة.",
                 )}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -144,7 +145,7 @@ export function CustomerIntelligence({
                     {customer.name}
                   </Button>
                   <span className="text-xs text-muted-foreground">
-                    {history.totalOrders} {t("orders", "طلبات")} ·{" "}
+                    {countOf(history.totalOrders, "order", isAr ? "ar" : "en")} ·{" "}
                     {allowed
                       ? t("Marketing eligible", "مؤهل للتسويق")
                       : t("Not marketing eligible", "غير مؤهل للتسويق")}
