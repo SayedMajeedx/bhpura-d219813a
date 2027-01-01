@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Ruler, Save, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -30,6 +30,12 @@ import {
   passportTitle,
 } from "../../lib/fit-passport";
 import { getFriendlyErrorMessage } from "@/lib/utils";
+import {
+  convertFitValue,
+  fitPassportKey,
+  fitPassportQuery,
+  saveFitPassport,
+} from "../../lib/passport-data";
 
 type Passport = {
   measurements: unknown;
@@ -64,8 +70,10 @@ export function StorefrontFitPassport({
 }) {
   const qc = useQueryClient();
   const { settings } = useStorefront();
-  const contextProfiles = resolveFitProfiles(settings?.fit_profiles);
-  const fitProfiles = resolveFitProfiles(customProfiles ?? contextProfiles);
+  const fitProfiles = useMemo(
+    () => resolveFitProfiles(customProfiles ?? settings?.fit_profiles),
+    [customProfiles, settings?.fit_profiles],
+  );
 
   const title = passportTitle(brandName, isAr ? "ar" : "en");
   const [profile, setProfile] = useState<FitProfileType>(fitProfiles[0]?.key ?? "abaya");
@@ -83,46 +91,19 @@ export function StorefrontFitPassport({
     }
   }, [fitProfiles, profile]);
 
-  const passportQ = useQuery({
-    queryKey: ["storefront-fit-passport", brandId, customerId],
-    enabled: Boolean(customerId),
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("customer_fit_passports")
-        .select(
-          "measurements,fit_preference,preferred_length_unit,tailoring_notes,consent_to_store,verified_at,version",
-        )
-        .eq("brand_id", brandId)
-        .eq("customer_id", customerId)
-        .maybeSingle();
-      if (error) throw error;
-      return data as Passport | null;
-    },
-  });
+  const passportQ = useQuery(fitPassportQuery(brandId, customerId));
 
   useEffect(() => {
+    if (!passportQ.isSuccess) return;
     const p = passportQ.data;
     if (!p) {
-      try {
-        const loaded: FitProfiles = emptyProfiles(fitProfiles);
-        let found = false;
-        for (const def of fitProfiles) {
-          const raw = localStorage.getItem(`pura_guest_fit_passport_pura_${def.key}`);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed?.draft) {
-              loaded[def.key] = parsed.draft;
-              found = true;
-            }
-            if (parsed?.unit === "in" || parsed?.unit === "cm") setUnit(parsed.unit);
-          }
-        }
-        if (found) {
-          setMeasurements(loaded);
-        }
-      } catch {
-        // Corrupted or unreadable local draft — fall through with no saved measurements.
-      }
+      // Guest measurements on a shared device may belong to another shopper or store.
+      // The signed-in account never imports them implicitly.
+      setMeasurements(emptyProfiles(fitProfiles));
+      setFit("regular");
+      setUnit("in");
+      setNotes("");
+      setConsent(false);
       return;
     }
     const n = normalizeFitProfiles(fitProfiles, p.measurements);
@@ -133,11 +114,13 @@ export function StorefrontFitPassport({
       );
     }
     setMeasurements(mapped);
-    setFit(p.fit_preference);
-    setUnit(p.preferred_length_unit);
+    setFit(
+      p.fit_preference === "slim" || p.fit_preference === "relaxed" ? p.fit_preference : "regular",
+    );
+    setUnit(p.preferred_length_unit === "cm" ? "cm" : "in");
     setNotes(p.tailoring_notes ?? "");
     setConsent(p.consent_to_store);
-  }, [passportQ.data, fitProfiles]);
+  }, [passportQ.data, passportQ.isSuccess, fitProfiles]);
 
   if (!customerId)
     return (
@@ -192,23 +175,18 @@ export function StorefrontFitPassport({
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      const { error } = await (supabase as any).from("customer_fit_passports").upsert(
-        {
-          brand_id: brandId,
-          customer_id: customerId,
-          auth_user_id: user?.id,
-          measurements: clean,
-          fit_preference: fit,
-          preferred_length_unit: unit,
-          tailoring_notes: notes.trim() || null,
-          consent_to_store: true,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "brand_id,customer_id" },
-      );
-      if (error) throw error;
+      if (!user) throw new Error("Sign in again to save your measurements");
+      await saveFitPassport({
+        brand_id: brandId,
+        customer_id: customerId,
+        measurements: clean,
+        fit_preference: fit,
+        preferred_length_unit: unit,
+        tailoring_notes: notes.trim() || null,
+        consent_to_store: true,
+      });
       toast.success(isAr ? "تم حفظ المقاسات بنجاح" : "Measurements saved successfully");
-      qc.invalidateQueries({ queryKey: ["storefront-fit-passport", brandId, customerId] });
+      qc.invalidateQueries({ queryKey: fitPassportKey(brandId, customerId) });
     } catch (e: any) {
       toast.error(
         getFriendlyErrorMessage(e, isAr ? "تعذّر حفظ المقاسات" : "Failed to save measurements"),
@@ -249,6 +227,13 @@ export function StorefrontFitPassport({
         <div className="grid min-h-56 place-items-center">
           <Loader2 className="size-6 animate-spin text-primary" />
         </div>
+      ) : passportQ.isError ? (
+        <div role="alert" className="space-y-3 p-5">
+          <p>{isAr ? "تعذر تحميل قياساتك المحفوظة." : "Could not load your saved measurements."}</p>
+          <Button variant="outline" size="touch" onClick={() => void passportQ.refetch()}>
+            {isAr ? "إعادة المحاولة" : "Try again"}
+          </Button>
+        </div>
       ) : (
         <div className="space-y-5 p-5 sm:p-6">
           <Tabs value={profile} onValueChange={(v) => setProfile(v as FitProfileType)}>
@@ -278,7 +263,26 @@ export function StorefrontFitPassport({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label>{isAr ? "وحدة القياس" : "Measurement unit"}</Label>
-              <Select value={unit} onValueChange={(v) => setUnit(v as "in" | "cm")}>
+              <Select
+                value={unit}
+                onValueChange={(v) => {
+                  if ((v !== "in" && v !== "cm") || v === unit) return;
+                  setMeasurements((current) =>
+                    Object.fromEntries(
+                      Object.entries(current).map(([kind, fields]) => [
+                        kind,
+                        Object.fromEntries(
+                          Object.entries(fields).map(([key, value]) => [
+                            key,
+                            String(convertFitValue(value, unit, v)),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                  );
+                  setUnit(v);
+                }}
+              >
                 <SelectTrigger className="mt-1.5 h-11">
                   <SelectValue />
                 </SelectTrigger>

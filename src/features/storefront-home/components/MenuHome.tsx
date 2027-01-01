@@ -10,6 +10,7 @@ import type { ProductRow } from "@/lib/data/storefront";
 import { formatSizeWithUnit } from "@/lib/format";
 import { translateOptionValue } from "@/lib/variant-i18n";
 import { HeroBanner } from "@/features/storefront-home/components/HeroBanner";
+import { HomeDrops, HomeStories } from "@/features/storefront-home/components/HomeLaunches";
 import { BasketStepper, MenuItemRow } from "@/features/storefront-home/components/MenuItemRow";
 import { MenuItemSheet } from "@/features/storefront-home/components/MenuItemSheet";
 import { MenuBasketBar } from "@/features/storefront-home/components/MenuBasketBar";
@@ -86,6 +87,8 @@ export function MenuHome({
   return (
     <div className="pb-28">
       <HeroBanner />
+      <HomeStories products={products} />
+      <HomeDrops />
 
       {again.length > 0 && (
         <section

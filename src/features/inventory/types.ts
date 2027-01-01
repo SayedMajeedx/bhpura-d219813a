@@ -8,6 +8,7 @@ export type MediaItem = {
   stream_uid?: string;
   stream_iframe_url?: string;
   poster_url?: string;
+  show_in_stories?: boolean;
 };
 export type CustomField = {
   key: string;

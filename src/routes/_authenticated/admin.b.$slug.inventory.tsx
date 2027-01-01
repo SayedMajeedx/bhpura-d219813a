@@ -38,6 +38,8 @@ import { STOCK_DEMAND_DAYS } from "@/lib/stock-demand";
 import { shouldShowPrices } from "@/lib/storefront-mode";
 import { useProfile } from "@/lib/profile-context";
 import { getFriendlyErrorMessage } from "@/lib/utils";
+import { CollectionDropsAdmin } from "@/features/collection-drops/components/CollectionDropsAdmin";
+import { Button } from "@/components/ui/button";
 
 /** The list's view (tab, search, filters, sort, page: `list-view.ts`) and the "new" action. */
 type InventorySearch = Partial<
@@ -68,7 +70,7 @@ function Inventory() {
   const brandId = brand.id;
   useEntitlements({ brandId });
   const { profile: storeProfile } = useAdminStoreProfile(brandId);
-  const [tab, setTab] = useState<"products" | "customizations" | "packaging">("products");
+  const [tab, setTab] = useState<"products" | "customizations" | "packaging" | "drops">("products");
   const { canViewFinancials, hasPermission } = useProfile();
   const initialView = useMemo(() => inventoryViewFromSearch(searchParams), [searchParams]);
 
@@ -178,6 +180,17 @@ function Inventory() {
             {lang === "ar" ? "مواد التغليف" : "Packaging materials"}
           </button>
         )}
+        {hasPermission("manage_inventory") && !isServicesProfile(storeProfile.modules) && (
+          <Button
+            variant={tab === "drops" ? "secondary" : "ghost"}
+            size="sm"
+            className="min-w-0 flex-1 whitespace-normal"
+            onClick={() => setTab("drops")}
+            aria-pressed={tab === "drops"}
+          >
+            {lang === "ar" ? "الإطلاقات" : "Drops"}
+          </Button>
+        )}
       </div>
 
       {tab === "products" ? (
@@ -203,6 +216,8 @@ function Inventory() {
           }
           onRetrySales={() => void salesHistory.refetch()}
         />
+      ) : tab === "drops" && hasPermission("manage_inventory") ? (
+        <CollectionDropsAdmin key={brandId} products={products.data ?? []} />
       ) : tab === "packaging" && storeProfile.modules.packaging ? (
         <PackagingMaterialsTab />
       ) : (

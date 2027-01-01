@@ -30,6 +30,7 @@ import { NewProductSizesField } from "@/features/inventory/components/NewProduct
 import { EditorFold } from "@/features/inventory/components/EditorFold";
 import { ProductCategoryField } from "@/features/inventory/components/ProductCategoryField";
 import { ProductMediaTab } from "@/features/inventory/components/ProductMediaTab";
+import { setStoryPublished } from "@/lib/shoppable-stories";
 /**
  * The product editor's first screen: what every product needs in view (its name, photos, price,
  * sizes, how it is sold, its category, shown or hidden), and the rest in folds that open on
@@ -124,7 +125,20 @@ export function ProductBasicTab({
           {errors.name}
         </p>
       )}
-      <ProductMediaTab isAr={isAr} form={form} {...media} />
+      <ProductMediaTab
+        isAr={isAr}
+        form={form}
+        {...media}
+        onStoryChange={
+          !isService
+            ? (index, published) =>
+                setForm((current) => ({
+                  ...current,
+                  media: setStoryPublished(current.media, index, published),
+                }))
+            : undefined
+        }
+      />
 
       {isService ? (
         servicePricing &&

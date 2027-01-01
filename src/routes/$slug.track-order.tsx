@@ -2,7 +2,7 @@ import { TrackedReturn } from "@/features/order-receipt/components/TrackedReturn
 import { TrackedParcels } from "@/features/order-receipt/components/TrackedParcels";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { PackageSearch } from "lucide-react";
+import { PackageSearch, RefreshCw } from "lucide-react";
 import { useStorefront, useStoreModules } from "@/lib/storefront-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { OrderReceiptCard } from "@/features/order-receipt/components/OrderRecei
 import { receiptTailored } from "@/features/order-receipt/lib/order-receipt";
 import {
   measurementsStillOpen,
-  orderHandedOver,
+  atelierContact,
   storeChatLink,
 } from "@/features/order-receipt/lib/order-track";
 import { orderNumberLabel } from "@/lib/order-number";
@@ -45,6 +45,7 @@ function TrackOrderPage() {
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TrackResult | null>(null);
+  const [refreshError, setRefreshError] = useState(false);
   // What the shown order was opened with: the fields can be typed in again meanwhile.
   const [opened, setOpened] = useState({ number: "", phone: "" });
   const isAr = lang === "ar";
@@ -53,6 +54,7 @@ function TrackOrderPage() {
     event.preventDefault();
     if (busy || !number.trim() || !phone.trim()) return;
     setResult(null);
+    setRefreshError(false);
     setOpened({ number: "", phone: "" });
     setBusy(true);
     try {
@@ -60,6 +62,25 @@ function TrackOrderPage() {
       setOpened({ number, phone });
     } catch {
       setResult({ found: false, limited: false });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const refresh = async () => {
+    if (busy || !opened.number || !opened.phone) return;
+    setBusy(true);
+    setRefreshError(false);
+    try {
+      const next = await trackOrder({ data: { slug: brand.slug, ...opened } });
+      if (!next.found && next.limited) {
+        setRefreshError(true);
+      } else {
+        setResult(next);
+        if (!next.found) setOpened({ number: "", phone: "" });
+      }
+    } catch {
+      setRefreshError(true);
     } finally {
       setBusy(false);
     }
@@ -75,32 +96,19 @@ function TrackOrderPage() {
     Boolean(receipt) &&
     receiptTailored(receipt!) &&
     measurementsStillOpen(receipt!.status, receipt!.fulfillmentStatus);
-  const handedOver = receipt ? orderHandedOver(receipt.status, receipt.fulfillmentStatus) : false;
   const number_ = receipt ? orderNumberLabel(receipt.invoiceNumber, receipt.numberFormat) : "";
   const chat = settings?.whatsapp_enabled ? whatsappChatUrl(settings.whatsapp_number) : null;
-  const ask = stillOpen
-    ? {
-        url: storeChatLink(
-          chat,
-          t(
-            `أريد تعديل مقاسات الطلب ${number_}`,
-            `I would like to change the measurements on order ${number_}`,
-          ),
-        ),
-        label: t("تعديل المقاسات", "Change measurements"),
-      }
-    : handedOver && receipt && receiptTailored(receipt)
-      ? {
-          url: storeChatLink(
-            chat,
-            t(
-              `أريد طلب تعديل على الطلب ${number_}`,
-              `I would like an alteration on order ${number_}`,
-            ),
-          ),
-          label: t("طلب تعديل", "Ask for an alteration"),
-        }
-      : null;
+  const ask = receipt
+    ? atelierContact({
+        status: receipt.status,
+        fulfillmentStatus: receipt.fulfillmentStatus,
+        fulfillmentMethod: receipt.fulfillmentMethod,
+        tailored: receiptTailored(receipt),
+        chat,
+        number: number_,
+        lang,
+      })
+    : null;
 
   return (
     <div className="mx-auto w-full max-w-lg space-y-6 px-4 py-8 sm:py-12">
@@ -179,6 +187,20 @@ function TrackOrderPage() {
 
       {receipt && status && (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {refreshError && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {t(
+                  "تعذر تحديث الحالة الآن. تظهر آخر حالة تم تحميلها.",
+                  "Could not refresh now. Showing the last loaded status.",
+                )}
+              </p>
+            )}
+            <Button variant="outline" size="touch" disabled={busy} onClick={() => void refresh()}>
+              <RefreshCw className={busy ? "animate-spin" : undefined} aria-hidden />
+              {busy ? t("جاري التحديث", "Refreshing") : t("تحديث الحالة", "Refresh status")}
+            </Button>
+          </div>
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
             <span className="text-sm text-muted-foreground">{t("الحالة", "Status")}</span>
             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${status.tone}`}>
