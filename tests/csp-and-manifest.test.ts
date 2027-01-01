@@ -57,6 +57,20 @@ describe("CSP security headers and Manifest assets", () => {
     expect(connectSrc).toContain("https://*.snapchat.com");
   });
 
+  it("lets Meta's pixel post a long event, and sends no other form or frame to Facebook", () => {
+    // An event too long for an address goes as a form into a hidden frame; both were refused, so
+    // the event was lost with nothing on screen to say so.
+    const content = fs.readFileSync(path.resolve(process.cwd(), "src/server.ts"), "utf-8");
+    const csp = content.match(/"Content-Security-Policy":\s*\n?\s*"([^"]+)"/)![1];
+    const facebook = (directive: string) =>
+      csp
+        .match(new RegExp(`${directive}\\s+([^;]+);`))![1]
+        .split(" ")
+        .filter((source) => source.includes("facebook"));
+    expect(facebook("form-action")).toEqual(["https://www.facebook.com/tr/"]);
+    expect(facebook("frame-src")).toEqual(["https://www.facebook.com/tr/"]);
+  });
+
   it("lets a store's uploaded font load from the media host", () => {
     // A font uploaded in the typography settings lives on media.boutq.store; the policy allowed
     // only Google's fonts, so Pura's chosen admin font was blocked and never shown.
