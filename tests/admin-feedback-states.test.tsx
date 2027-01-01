@@ -49,6 +49,12 @@ describe("admin feedback states", () => {
     expect(combinedLoadState([query(), query()])).toBe("ready");
   });
 
+  it("keeps a loaded screen when a later refresh fails or the connection drops", () => {
+    const loaded = { ...query({ isError: true }), data: [] };
+    expect(combinedLoadState([loaded, { ...query(), isPaused: true, data: [1] }])).toBe("ready");
+    expect(combinedLoadState([loaded, { ...query(), isPaused: true }])).toBe("failed");
+  });
+
   it("offers a safe retry that reloads every query", () => {
     const queries = [query({ isError: true }), query(), query()];
     render(

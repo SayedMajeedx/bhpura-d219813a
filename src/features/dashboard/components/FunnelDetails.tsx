@@ -137,7 +137,8 @@ export function CampaignCounts({
   isAr: boolean;
 }) {
   const query = useQuery(storefrontFunnelQueries.campaigns(brandId, from, to));
-  const data = query.data ?? [];
+  // Visits with no campaign are the sources table's, not this one's.
+  const data = (query.data ?? []).filter((row) => row.campaign);
   const lang = isAr ? "ar" : "en";
   return (
     <DashboardReadSection
@@ -149,7 +150,7 @@ export function CampaignCounts({
         <div className="space-y-2">
           <div className="overflow-x-auto">
             <CountsTable
-              caption={isAr ? "الحملات والمصادر" : "Campaigns and sources"}
+              caption={isAr ? "الحملات والمنشورات" : "Campaigns and posts"}
               heads={[
                 isAr ? "الحملة / المصدر" : "Campaign / source",
                 isAr ? "الزيارات" : "Visits",
@@ -161,7 +162,7 @@ export function CampaignCounts({
               ]}
               rows={data.map((row) => ({
                 key: JSON.stringify([row.campaign, row.source]),
-                name: `${row.campaign ? campaignLabel(row.campaign, lang) : isAr ? "بدون حملة" : "No campaign tag"} · ${row.source ?? (isAr ? "غير معروف" : "Unknown source")}`,
+                name: `${campaignLabel(row.campaign ?? "", lang)} · ${row.source ?? (isAr ? "غير معروف" : "Unknown source")}`,
                 counts: [
                   row.visits,
                   row.product_views,
@@ -175,14 +176,14 @@ export function CampaignCounts({
           </div>
           <p className="text-xs text-muted-foreground">
             {isAr
-              ? "أكثر 30 مجموعة زيارة. إشارات الشراء ليست طلبات مؤكدة. يبدأ ربط الطلبات من تفعيل الميزة، ولا يعني تحصيل الدفع."
-              : "Top 30 visit groups. Purchase signals are browser events, not verified orders. Linked orders count only orders associated with a consenting visit since this feature began, not confirmed payments. Unlinked orders are not attributed here."}
+              ? "أكثر الحملات زيارة. «إشارات الشراء» ما سجّله المتصفح، و«طلبات مرتبطة» طلبات فعلية وافق أصحابها على القياس، وليست مبالغ محصّلة. الطلب الذي لم يُربط بزيارة لا يظهر هنا."
+              : "The most visited campaigns. Purchase signals are browser events, not verified orders. Linked orders count only orders associated with a consenting visit since this feature began, not confirmed payments. Unlinked orders are not attributed here."}
           </p>
           {data.some((row) => row.campaign && isAdCampaignId(row.campaign)) && (
             <p className="text-xs text-muted-foreground">
               {isAr
-                ? "قارن آخر أرقام الحملة مع مدير الإعلانات."
-                : "Match numeric ad campaign IDs with the last digits in your ads manager."}
+                ? "منصة الإعلان ترسل رقم الحملة لا اسمها: طابقه مع آخر أرقام الحملة في مدير الإعلانات، أو استعمل «رابط لمنشور» ليظهر باسم تختاره."
+                : "The ad platform sends the campaign's number, not its name: match it with the last digits in its ads manager, or use “Link for a post” to see it under a name you choose."}
             </p>
           )}
         </div>

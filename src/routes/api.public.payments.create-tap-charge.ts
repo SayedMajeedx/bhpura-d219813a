@@ -2,6 +2,7 @@ import { phoneParts } from "@/lib/phone";
 import { createFileRoute } from "@tanstack/react-router";
 import { orderChargePlan } from "@/lib/payments/booking-deposit.server";
 import { alreadySettled } from "@/lib/payments/charge-plan";
+import { chargeRetryStep, type ExistingCharge } from "@/lib/payments/charge-retry";
 
 const TAP_IDEMPOTENCY_MAX_LENGTH = 50;
 
@@ -165,12 +166,11 @@ export const Route = createFileRoute("/api/public/payments/create-tap-charge")({
           }
 
           if (["cancelled", "canceled", "refunded", "deleted"].includes(orderStatus)) {
-            return new Response(
-              JSON.stringify({ error: "Order cannot be paid in its current state." }),
-              {
-                status: 409,
-                headers: { "Content-Type": "application/json" },
-              },
+            // A payment that failed cancels its order: the checkout places it again.
+            return jsonError(
+              409,
+              "PAYMENT_ORDER_CLOSED",
+              "Order cannot be paid in its current state.",
             );
           }
 
@@ -185,15 +185,14 @@ export const Route = createFileRoute("/api/public/payments/create-tap-charge")({
 
           const requestUrl = new URL(request.url);
           const finalRedirectUrl = `${requestUrl.origin}/api/public/payments/tap-redirect?order_id=${encodeURIComponent(orderId)}&brand_id=${encodeURIComponent(brandId)}`;
-          const tapIdempotentReference = await buildTapIdempotentReference(
-            brandId,
-            orderId,
-            order.idempotency_key,
-          );
 
+          // The card payment this order already has, if it ended without paying (an order a gift
+          // card paid part of stays open after one): replaced below.
+          let failedReference: string | null = null;
           if (order.payment_gateway_reference) {
+            const reference = String(order.payment_gateway_reference);
             const existingTapRes = await fetch(
-              `https://api.tap.company/v2/charges/${encodeURIComponent(order.payment_gateway_reference)}`,
+              `https://api.tap.company/v2/charges/${encodeURIComponent(reference)}`,
               {
                 method: "GET",
                 headers: {
@@ -202,32 +201,33 @@ export const Route = createFileRoute("/api/public/payments/create-tap-charge")({
                 },
               },
             );
-
-            if (existingTapRes.ok) {
-              const existingCharge = await existingTapRes.json<{
-                metadata?: { order_id?: string; brand_id?: string };
-                transaction?: { url?: string };
-              }>();
-              if (
-                existingCharge.metadata?.order_id === orderId &&
-                existingCharge.metadata?.brand_id === brandId &&
-                existingCharge.transaction?.url
-              ) {
-                return new Response(
-                  JSON.stringify({ redirectUrl: existingCharge.transaction.url }),
-                  {
-                    status: 200,
-                    headers: { "Content-Type": "application/json" },
-                  },
-                );
-              }
-            }
-
-            return new Response(
-              JSON.stringify({ error: "Existing payment attempt could not be safely resumed." }),
-              { status: 409, headers: { "Content-Type": "application/json" } },
+            const step = chargeRetryStep(
+              existingTapRes.ok ? await existingTapRes.json<ExistingCharge>() : null,
+              { orderId, brandId },
             );
+            if (step.kind === "resume") return Response.json({ redirectUrl: step.url });
+            // Paid, though the order has not heard of it: the redirect checks and records it.
+            if (step.kind === "settle")
+              return Response.json({
+                redirectUrl: `${finalRedirectUrl}&tap_id=${encodeURIComponent(reference)}`,
+              });
+            if (step.kind === "stop")
+              return jsonError(
+                409,
+                "PAYMENT_NOT_RESUMABLE",
+                "Existing payment attempt could not be safely resumed.",
+              );
+            failedReference = reference;
           }
+
+          // A new attempt has a reference of its own, or the gateway answers with the failed one.
+          const tapIdempotentReference = await buildTapIdempotentReference(
+            brandId,
+            orderId,
+            failedReference
+              ? `${order.idempotency_key || ""}:${failedReference}`
+              : order.idempotency_key,
+          );
 
           const tapPayload = {
             amount: plan.amount,
@@ -305,14 +305,16 @@ export const Route = createFileRoute("/api/public/payments/create-tap-charge")({
           }
 
           // Update order with payment gateway reference
-          const { data: storedOrder, error: storeError } = await supabaseAdmin
+          const storing = supabaseAdmin
             .from("orders")
-            .update({
-              payment_gateway_reference: chargeId,
-            } as any)
+            .update({ payment_gateway_reference: chargeId })
             .eq("id", orderId)
-            .eq("brand_id", brandId)
-            .is("payment_gateway_reference" as any, null)
+            .eq("brand_id", brandId);
+          const { data: storedOrder, error: storeError } = await (
+            failedReference
+              ? storing.eq("payment_gateway_reference", failedReference)
+              : storing.is("payment_gateway_reference", null)
+          )
             .select("payment_gateway_reference")
             .maybeSingle();
 

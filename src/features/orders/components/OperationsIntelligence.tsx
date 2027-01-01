@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { countOf } from "@/lib/arabic-count";
 import { Button } from "@/components/ui/button";
 import { orderNumberLabel, type OrderNumberFormat } from "@/lib/order-number";
 import { getFulfillmentBadgeDetails } from "@/lib/status-labels";
@@ -45,6 +46,13 @@ export function OperationsIntelligence({
   const safePage = Math.min(page, pages - 1);
   const number = (n: number) =>
     n.toLocaleString(ar ? "ar-u-nu-latn" : "en", { maximumFractionDigits: 1 });
+  // A whole number of days is counted as Arabic counts them; a part of one takes the bare noun.
+  const daysOf = (days: number) => {
+    const shown = Math.round(days * 10) / 10;
+    return Number.isInteger(shown)
+      ? countOf(shown, "day", lang)
+      : `${number(shown)} ${t("days", "يوم")}`;
+  };
   const labels: Record<OperationsGroup, string> = {
     waiting: t("Aging work", "مهام متأخرة"),
     missed: t("Missed requested windows", "مواعيد مطلوبة فائتة"),
@@ -59,10 +67,10 @@ export function OperationsIntelligence({
       className="rounded-xl border border-border-subtle bg-card px-3 py-2"
     >
       <summary className="cursor-pointer text-sm font-semibold">
-        {t("Operations intelligence", "ذكاء العمليات")}
+        {t("Orders to follow up", "متابعة الطلبات")}
         <span className="ms-2 text-xs font-normal text-muted-foreground">
           {data
-            ? `${number(data.groups.waiting.length)} ${t("aging", "مهام متأخرة")} · ${timezone ? number(data.groups.missed.length) : "—"} ${t("missed windows", "مواعيد فائتة")}`
+            ? `${t("Waiting", "متأخرة")}: ${number(data.groups.waiting.length)} · ${t("Missed times", "مواعيد فائتة")}: ${timezone ? number(data.groups.missed.length) : "—"}`
             : t("Order data unavailable", "بيانات الطلبات غير متاحة")}
         </span>
       </summary>
@@ -100,9 +108,7 @@ export function OperationsIntelligence({
                   {t("Order-to-delivery time", "مدة الطلب حتى التوصيل")}
                 </p>
                 <p className="text-lg font-semibold tabular-nums">
-                  {data.averageLeadDays === null
-                    ? "—"
-                    : `${number(data.averageLeadDays)} ${t("days", "أيام")}`}
+                  {data.averageLeadDays === null ? "—" : daysOf(data.averageLeadDays)}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {number(data.measuredLeadTime)} {t("measured deliveries", "توصيلات قابلة للقياس")}
@@ -230,7 +236,8 @@ export function OperationsIntelligence({
                             : "text-xs text-muted-foreground"
                         }
                       >
-                        {number(row.waitingDays)} {t("days waiting", "أيام انتظار")}
+                        {t("Waiting", "في الانتظار")}{" "}
+                        {countOf(Math.floor(row.waitingDays), "day", lang)}
                       </span>
                     )}
                   </li>

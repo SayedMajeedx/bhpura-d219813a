@@ -14,6 +14,9 @@ import { useI18n } from "@/lib/i18n";
 import { watchDeviceHealth } from "@/lib/watch-device-health";
 import { watchAppRelease } from "@/lib/app-release";
 
+/** How often this device's alerts are checked while the admin is open, returns to it included. */
+const CHECK_EVERY_MS = 30 * 60_000;
+
 /**
  * The admin as an installed app, on this device (the PWA review of 2026-11-05): its worker is
  * registered for every member (it opens the app without a connection and keeps alerts alive), and
@@ -55,8 +58,12 @@ export function AdminAppDevice() {
     captureInstallPrompt();
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
     let disposed = false;
+    // The checks repeat while the admin is open; what they found is said once per opening.
+    let said: AlertSyncResult["kind"] | null = null;
     const askForTap = (result: AlertSyncResult) => {
       if (disposed) return;
+      if (result.kind === said) return;
+      said = result.kind;
       if (result.kind === "permission-blocked") {
         toast.warning(
           langRef.current === "ar"
@@ -97,10 +104,14 @@ export function AdminAppDevice() {
         },
       });
     };
-    const health = watchDeviceHealth(async () => {
-      await ensureAdminWorker();
-      if (!disposed) askForTap(await syncAlertDevice());
-    });
+    const health = watchDeviceHealth(
+      async () => {
+        await ensureAdminWorker();
+        if (!disposed) askForTap(await syncAlertDevice());
+      },
+      CHECK_EVERY_MS,
+      CHECK_EVERY_MS,
+    );
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === "boutq:push-subscription-changed") {
         health.wake();

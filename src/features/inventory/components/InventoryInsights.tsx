@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { countOf } from "@/lib/arabic-count";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { displayVariantParts } from "@/lib/variant-sku-utils";
@@ -51,7 +52,7 @@ export function InventoryInsights({
       className="rounded-xl border border-border-subtle bg-card px-3 py-2"
     >
       <summary className="cursor-pointer text-sm font-semibold">
-        {t("Stock intelligence", "ذكاء المخزون")}
+        {t("How stock is selling", "حركة المخزون")}
         {!data && (
           <span className="ms-2 text-xs font-normal text-muted-foreground">
             {state === "failed"
@@ -61,8 +62,8 @@ export function InventoryInsights({
         )}
         {data && (
           <span className="ms-2 text-xs font-normal text-muted-foreground">
-            {number(data.risk.length)} {t("at risk", "معرضة للنفاد")} · {number(data.slowPieces)}{" "}
-            {t("slow-moving pieces", "قطعة بطيئة الحركة")}
+            {t("Running out", "تقارب النفاد")}: {number(data.risk.length)} ·{" "}
+            {t("Slow-moving pieces", "قطع بطيئة الحركة")}: {number(data.slowPieces)}
           </span>
         )}
       </summary>
@@ -138,8 +139,8 @@ export function InventoryInsights({
                 {formatMoney(data.slowKnownCost, currency, lang)}
                 {(data.slowPiecesWithoutCost ?? 0) > 0 && (
                   <span className="ms-2 text-xs font-normal text-muted-foreground">
-                    · {number(data.slowPiecesWithoutCost ?? 0)}{" "}
-                    {t("pieces without recorded cost", "قطعة دون تكلفة مسجلة")}
+                    · {t("Without a recorded cost", "دون تكلفة مسجلة")}:{" "}
+                    {countOf(data.slowPiecesWithoutCost ?? 0, "piece", lang)}
                   </span>
                 )}
               </p>
@@ -182,7 +183,10 @@ export function InventoryInsights({
                       <span className="text-sm tabular-nums">
                         {row.coverage === null
                           ? t("No recorded sales", "دون مبيعات مسجلة")
-                          : `${number(Math.floor(row.coverage))} ${t("days cover", "يوم تغطية")}`}
+                          : t(
+                              `Lasts about ${countOf(Math.floor(row.coverage), "day", "en")}`,
+                              `يكفي نحو ${countOf(Math.floor(row.coverage), "day", "ar")}`,
+                            )}
                       </span>
                     </li>
                   );

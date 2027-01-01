@@ -145,7 +145,7 @@ describe("dashboard priorities", () => {
     data: {
       businessSettings: query({}),
       ordersQ: query([order]),
-      productsQ: query([], true),
+      productsQ: query(undefined, true),
       variantsQ: query([]),
       pendingReturnsQ: query(2),
       reportingOverviewQ: query([]),

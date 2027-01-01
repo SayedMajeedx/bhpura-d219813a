@@ -209,9 +209,14 @@ function BrandAnalytics() {
     settings.snap_pixel_id,
   ]);
 
+  // The address the visit opened on, held in memory only: the ad's click is kept once the shopper
+  // allows marketing, though they may have left the landing page before they answered.
+  const [landing] = useState(() => location.searchStr);
   useEffect(() => {
-    if (effective.decided && effective.marketing) rememberAdClick(brand.id);
-  }, [brand.id, effective.decided, effective.marketing, location.searchStr]);
+    if (!effective.decided || !effective.marketing) return;
+    rememberAdClick(brand.id, landing);
+    if (location.searchStr !== landing) rememberAdClick(brand.id, location.searchStr);
+  }, [brand.id, effective.decided, effective.marketing, landing, location.searchStr]);
 
   // The store's own visit count: kept unless the store asks for consent and it was not given.
   const funnelAllowed =

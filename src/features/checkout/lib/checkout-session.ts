@@ -25,6 +25,7 @@ export function clearCheckout(scope: string): void {
   try {
     for (const key of [
       "pending_order",
+      "pending_token",
       "checkout_form",
       "checkout_method",
       "checkout_destination",

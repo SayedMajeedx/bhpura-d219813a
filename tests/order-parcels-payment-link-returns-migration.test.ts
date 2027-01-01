@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import stageMigration from "../supabase/migrations/20270104100000_order_stage_function.sql?raw";
 import failedDeliveryMigration from "../supabase/migrations/20270105100000_failed_delivery.sql?raw";
 import integrityMigration from "../supabase/migrations/20270114100000_order_parcel_integrity.sql?raw";
+import trackingMigration from "../supabase/migrations/20270118100000_correct_parcel_tracking.sql?raw";
 import migration from "../supabase/migrations/20270110100000_order_parcels_payment_link_returns.sql?raw";
 
 // Parcels, the payment link and returns without an account (migration 20270110100000), run in a
@@ -107,6 +108,7 @@ beforeAll(async () => {
   await db.exec(migration);
   await db.exec(integrityMigration);
   await db.exec(returnIntegrityMigration);
+  await db.exec(trackingMigration);
 });
 
 async function order(row: Record<string, unknown> = {}) {
@@ -261,6 +263,79 @@ describe("parcels", () => {
     expect((await as(STAFF, "DELETE FROM public.order_parcels")).error).toContain(
       "permission denied",
     );
+  });
+});
+
+describe("correcting a parcel's tracking", () => {
+  const correct = (who: Who, id: string, carrier: unknown, number: unknown, url: unknown = null) =>
+    as(who, "SELECT public.correct_order_parcel_tracking($1, $2, $3, $4)", [
+      id,
+      carrier,
+      number,
+      url,
+    ]);
+  const kept = async (id: string) =>
+    (
+      await db.query(
+        `SELECT p.carrier, p.tracking_number, p.tracking_url,
+           (SELECT sum(quantity)::int FROM public.order_parcel_lines WHERE parcel_id = p.id) AS pieces
+         FROM public.order_parcels p WHERE id = $1`,
+        [id],
+      )
+    ).rows[0];
+
+  it("works once the order is on its way, keeps the pieces and what it was before", async () => {
+    const o = await order();
+    const sent = await parcel(
+      STAFF,
+      o.id,
+      [
+        { order_item_id: o.a, quantity: 2 },
+        { order_item_id: o.b, quantity: 1 },
+      ],
+      ["Aramex", "AX12"],
+    );
+    const id = sent.rows[0].r.parcel_id;
+    expect(
+      (await as(STAFF, "SELECT public.advance_order_after_parcels($1, 'PACKING')", [o.id])).error,
+    ).toBeNull();
+    expect((await correct(STAFF, id, "DHL", " DH99 ")).error).toBeNull();
+    expect(await kept(id)).toEqual({
+      carrier: "DHL",
+      tracking_number: "DH99",
+      tracking_url: null,
+      pieces: 3,
+    });
+    // The same again writes nothing more.
+    await correct(STAFF, id, "DHL", "DH99");
+    const logs = await db.query<{ metadata: { from: { tracking_number: string } } }>(
+      "SELECT metadata FROM public.activity_logs WHERE order_id = $1 AND action = 'parcel_tracking_corrected'",
+      [o.id],
+    );
+    expect(logs.rows).toHaveLength(1);
+    expect(logs.rows[0].metadata.from.tracking_number).toBe("AX12");
+    const { rows } = await db.query<{ fulfillment_status: string }>(
+      "SELECT fulfillment_status FROM public.orders WHERE id = $1",
+      [o.id],
+    );
+    expect(rows[0].fulfillment_status).toBe("SHIPPED");
+  });
+
+  it("is for the store's order staff, with a bounded number and a safe link", async () => {
+    const o = await order();
+    const sent = await parcel(STAFF, o.id, [{ order_item_id: o.a, quantity: 1 }], ["DHL", "1"]);
+    const id = sent.rows[0].r.parcel_id;
+    expect((await correct({ uid: CLERK }, id, "DHL", "2")).error).toContain("NOT_AUTHORIZED");
+    expect((await correct({ uid: STRANGER }, id, "DHL", "2")).error).toContain("NOT_AUTHORIZED");
+    expect((await correct({ role: "anon" }, id, "DHL", "2")).error).toContain("permission denied");
+    expect((await correct(STAFF, id, "DHL", "9".repeat(81))).error).toContain("VALUE_TOO_LONG");
+    expect((await correct(STAFF, id, "DHL", "2", "javascript:alert(1)")).error).toContain(
+      "INVALID_LINK",
+    );
+    expect((await correct(STAFF, crypto.randomUUID(), "DHL", "2")).error).toContain(
+      "PARCEL_NOT_FOUND",
+    );
+    expect(await kept(id)).toMatchObject({ tracking_number: "1", tracking_url: null });
   });
 });
 

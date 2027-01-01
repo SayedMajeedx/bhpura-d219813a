@@ -182,10 +182,24 @@ export function parcelFormProblem(
         ? "تغيرت الكميات المتبقية. أعد اختيار الكميات."
         : "Remaining quantities changed. Select the quantities again.";
   }
-  const url = form.trackingUrl.trim();
-  if (url && !/^https:\/\/\S+$/.test(url))
-    return ar ? "رابط التتبّع يبدأ بـ https://" : "A tracking link starts with https://";
-  return null;
+  return parcelLinkProblem(form.trackingUrl, lang);
+}
+
+export function parcelLinkProblem(link: string, lang: Lang): string | null {
+  const url = link.trim();
+  if (!url || /^https:\/\/\S+$/.test(url)) return null;
+  return lang === "ar" ? "رابط التتبّع يبدأ بـ https://" : "A tracking link starts with https://";
+}
+
+/** What a customer was told of: these parcels, each with the number it can be followed by. */
+export function parcelsTold(
+  parcels: ReadonlyArray<Pick<Parcel, "id" | "trackingNumber">>,
+): string | undefined {
+  if (!parcels.length) return undefined;
+  return parcels
+    .map((parcel) => [parcel.id, parcel.trackingNumber].filter(Boolean).join(":"))
+    .sort()
+    .join(",");
 }
 
 /** Whether a parcel takes everything still to send, so the order is on its way. */

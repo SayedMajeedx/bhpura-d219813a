@@ -56,6 +56,11 @@
       "authenticated": true,
       "reason": "Signed-in staff who handle orders: checked inside (can_access_brand, has_permission manage_orders); only a made-to-order piece of an order not cancelled and not yet made, only the answers the line or its product knows, bounded; never a price or stock; one request id writes once"
     },
+    "correct_order_parcel_tracking(p_parcel_id uuid, p_carrier text, p_tracking_number text, p_tracking_url text)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Order staff: the function checks the caller (can_access_brand with manage_orders or admin) under the order lock; changes only a parcel's carrier, number and https link, bounded, and keeps the old ones in the activity log"
+    },
     "apply_brand_vertical_change(p_brand_id uuid, p_to_vertical text, p_reason text, p_installed_addons text[], p_disable_addons text[], p_remove_category_ids uuid[], p_add_categories jsonb)": {
       "anon": false,
       "authenticated": true,

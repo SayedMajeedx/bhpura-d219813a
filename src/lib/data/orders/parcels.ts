@@ -92,6 +92,22 @@ export async function removeOrderParcel(parcelId: string): Promise<void> {
   if (error) throw error;
 }
 
+/** The carrier, number and link of a parcel already recorded; its pieces are never changed. */
+export async function correctParcelTracking(input: {
+  parcelId: string;
+  carrier: string;
+  trackingNumber: string;
+  trackingUrl: string;
+}): Promise<void> {
+  const { error } = await supabase.rpc("correct_order_parcel_tracking", {
+    p_parcel_id: input.parcelId,
+    p_carrier: input.carrier.trim() || undefined,
+    p_tracking_number: input.trackingNumber.trim() || undefined,
+    p_tracking_url: input.trackingUrl.trim() || undefined,
+  });
+  if (error) throw error;
+}
+
 /** The database holds the order lock while checking allocations and advancing its stage. */
 export async function advanceOrderAfterParcels(
   orderId: string,
