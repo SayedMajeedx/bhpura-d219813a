@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { ownCustomerQueries } from "@/lib/data/customers/own";
+import { convertFitValue, fitPassportQuery, saveFitPassport } from "../../lib/passport-data";
 import { useStorefront } from "@/lib/storefront-context";
 import {
   resolveFitProfiles,
@@ -30,7 +31,17 @@ export interface ProductFitPassportSectionProps {
   onApplied?: (applied: boolean, problem: string | null) => void;
 }
 
-export function ProductFitPassportSection({
+export function ProductFitPassportSection(props: ProductFitPassportSectionProps) {
+  const { brand, session } = useStorefront();
+  return (
+    <ProductFitPassportForm
+      key={`${brand?.id}:${session?.user?.id ?? props.customer?.id ?? "guest"}:${props.product?.id ?? "product"}`}
+      {...props}
+    />
+  );
+}
+
+function ProductFitPassportForm({
   product,
   customFields = [],
   setCfValues,
@@ -40,8 +51,9 @@ export function ProductFitPassportSection({
 }: ProductFitPassportSectionProps) {
   const { brand, lang, t, session, settings } = useStorefront();
   const isAr = lang === "ar";
-  const customerId = propCustomer?.id || session?.user?.id;
-  const isGuest = !customerId;
+  const linkedCustomer = useQuery(ownCustomerQueries.profile(brand?.id ?? "", session?.user?.id));
+  const customerId = linkedCustomer.data?.id ?? propCustomer?.id;
+  const isGuest = !session?.user?.id && !propCustomer?.id;
 
   const fitProfiles = useMemo(
     () => resolveFitProfiles(settings?.fit_profiles),
@@ -72,19 +84,10 @@ export function ProductFitPassportSection({
     ),
   );
 
-  const fitPassportQ = useQuery({
-    queryKey: ["customer-fit-passport", brand?.id, customerId],
-    enabled: Boolean(brand?.id && customerId && passportConfigured),
-    queryFn: async () => {
-      const { data, error } = await (supabase.from("customer_fit_passports") as any)
-        .select("*")
-        .eq("brand_id", brand!.id)
-        .eq("auth_user_id", customerId)
-        .maybeSingle();
-      if (error) return null;
-      return data;
-    },
-  });
+  const fitPassportQ = useQuery(fitPassportQuery(brand?.id ?? "", customerId, passportConfigured));
+  const measurementsLoading = Boolean(
+    !isGuest && (linkedCustomer.isLoading || fitPassportQ.isLoading),
+  );
 
   const [guestUnit, setGuestUnit] = useState<"in" | "cm">("in");
   const [chosenUnit, setChosenUnit] = useState<"in" | "cm" | null>(null);
@@ -103,9 +106,8 @@ export function ProductFitPassportSection({
       setPassportDraft(
         Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)])),
       );
-      if (fitPassportQ.data?.tailoring_notes) {
-        setTailoringNotes(fitPassportQ.data.tailoring_notes);
-      }
+      setChosenUnit(null);
+      setTailoringNotes(fitPassportQ.data.tailoring_notes ?? "");
     } else if (isGuest && brand?.slug) {
       try {
         const raw = localStorage.getItem(`pura_guest_fit_passport_${brand.slug}_${fitProfileType}`);
@@ -126,6 +128,7 @@ export function ProductFitPassportSection({
     customerId,
     fitPassportQ.data?.measurements,
     fitPassportQ.data?.tailoring_notes,
+    fitPassportQ.data?.preferred_length_unit,
     fitProfileType,
     brand?.slug,
     isGuest,
@@ -133,7 +136,8 @@ export function ProductFitPassportSection({
   ]);
 
   const currentUnit =
-    chosenUnit ?? (isGuest ? guestUnit : (fitPassportQ.data?.preferred_length_unit ?? "in"));
+    chosenUnit ??
+    (isGuest ? guestUnit : fitPassportQ.data?.preferred_length_unit === "cm" ? "cm" : "in");
 
   const fields = useMemo<
     Array<{ key: string; label_ar: string; label_en: string; required: boolean }>
@@ -182,7 +186,7 @@ export function ProductFitPassportSection({
       : nothingTyped
         ? t("أدخل مقاساتك", "Enter your measurements")
         : null);
-  const complete = problem === null;
+  const complete = problem === null && !measurementsLoading;
 
   // Measurements go on the order as they are typed: there is no "apply" to forget. The button
   // that asked for one once stopped shoppers who had filled in every field.
@@ -236,35 +240,51 @@ export function ProductFitPassportSection({
   if (!passportConfigured || sizeMode === "ready") return null;
 
   const handleSavePassport = async () => {
-    if (!complete) return;
+    if (!complete || !customerId || !fitPassportQ.isSuccess) return;
     const cleanedProfile = Object.fromEntries(
       Object.entries(typed).map(([key, value]) => [key, Number(value)]),
     );
     setSavingPassport(true);
     try {
-      const { error } = await (supabase.from("customer_fit_passports") as any).upsert(
-        {
-          brand_id: brand!.id,
-          auth_user_id: customerId,
-          measurements: { ...storedFitProfiles, [fitProfileType]: cleanedProfile },
-          preferred_length_unit: currentUnit,
-          consent_to_store: true,
-          tailoring_notes: tailoringNotes.trim() || null,
-        },
-        { onConflict: "brand_id,auth_user_id" },
+      const savedUnit = fitPassportQ.data?.preferred_length_unit === "cm" ? "cm" : "in";
+      const convertedProfiles = Object.fromEntries(
+        Object.entries(storedFitProfiles).map(([profile, values]) => [
+          profile,
+          Object.fromEntries(
+            Object.entries(values).map(([key, value]) => [
+              key,
+              convertFitValue(value, savedUnit, currentUnit),
+            ]),
+          ),
+        ]),
       );
-      if (error) {
-        toast.error(t("تعذر حفظ المقاسات", "Could not save measurements"));
-        return;
-      }
+      await saveFitPassport({
+        brand_id: brand!.id,
+        customer_id: customerId,
+        measurements: { ...convertedProfiles, [fitProfileType]: cleanedProfile },
+        preferred_length_unit: currentUnit,
+        consent_to_store: true,
+        tailoring_notes: tailoringNotes.trim() || null,
+      });
       await fitPassportQ.refetch();
       toast.success(t("تم حفظ المقاسات في حسابك", "Measurements saved to your account"));
+    } catch {
+      toast.error(t("تعذر حفظ القياسات", "Could not save measurements"));
     } finally {
       setSavingPassport(false);
     }
   };
 
   const chooseUnit = (unit: "in" | "cm") => {
+    if (unit === currentUnit) return;
+    setPassportDraft((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([key, value]) => [
+          key,
+          String(convertFitValue(value, currentUnit, unit)),
+        ]),
+      ),
+    );
     setGuestUnit(unit);
     setChosenUnit(unit);
   };
@@ -316,6 +336,7 @@ export function ProductFitPassportSection({
               variant={currentUnit === "in" ? "default" : "ghost"}
               size="sm"
               onClick={() => chooseUnit("in")}
+              disabled={measurementsLoading}
               className="h-7 px-2 text-xs"
             >
               {lengthUnitLabel("in", isAr ? "ar" : "en")}
@@ -325,18 +346,19 @@ export function ProductFitPassportSection({
               variant={currentUnit === "cm" ? "default" : "ghost"}
               size="sm"
               onClick={() => chooseUnit("cm")}
+              disabled={measurementsLoading}
               className="h-7 px-2 text-xs"
             >
               {lengthUnitLabel("cm", isAr ? "ar" : "en")}
             </Button>
           </div>
 
-          {!isGuest && (
+          {customerId && (
             <Button
               type="button"
               size="sm"
               variant="outline"
-              disabled={savingPassport || !complete}
+              disabled={savingPassport || !complete || !fitPassportQ.isSuccess}
               onClick={handleSavePassport}
               className="gap-2"
             >
@@ -349,6 +371,29 @@ export function ProductFitPassportSection({
         </div>
       </div>
 
+      {measurementsLoading && (
+        <p role="status" className="mt-3 text-xs text-muted-foreground">
+          {t("جارٍ تحميل القياسات المحفوظة…", "Loading saved measurements…")}
+        </p>
+      )}
+      {(linkedCustomer.isError || fitPassportQ.isError) && (
+        <p role="alert" className="mt-3 text-xs text-destructive">
+          {t(
+            "تعذر تحميل القياسات المحفوظة. يمكنك إدخالها لهذا الطلب.",
+            "Could not load saved measurements. You can still enter them for this order.",
+          )}{" "}
+          <Button
+            type="button"
+            size="sm"
+            variant="link"
+            onClick={() =>
+              void (linkedCustomer.isError ? linkedCustomer.refetch() : fitPassportQ.refetch())
+            }
+          >
+            {t("إعادة المحاولة", "Try again")}
+          </Button>
+        </p>
+      )}
       <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-12">
         {fields.map(({ key, label_ar: ar, label_en: en, required }: any) => (
           <label
@@ -371,6 +416,7 @@ export function ProductFitPassportSection({
                 inputMode="decimal"
                 min="0.1"
                 step="0.1"
+                disabled={measurementsLoading}
                 aria-invalid={rangeProblems.some((item) => item.key === key) || undefined}
                 value={passportDraft[key] ?? ""}
                 onChange={(event) =>

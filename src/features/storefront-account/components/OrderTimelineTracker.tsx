@@ -2,7 +2,9 @@ import {
   READY_ORDER_STEPS,
   TAILORED_ORDER_STEPS,
   activeTrackStep,
+  trackingNotice,
 } from "@/features/order-receipt/lib/order-track";
+import { AtelierJourney } from "@/features/order-receipt/components/AtelierJourney";
 
 export function OrderTimelineTracker({
   status,
@@ -25,7 +27,8 @@ export function OrderTimelineTracker({
   isAr: boolean;
   t: any;
 }) {
-  const currentStatus = status.toLowerCase();
+  if (fulfillmentMethod && !["delivery", "pickup"].includes(fulfillmentMethod)) return null;
+  const notice = trackingNotice(status, fulfillmentStatus);
   const base = tailored ? TAILORED_ORDER_STEPS : READY_ORDER_STEPS;
   const steps =
     fulfillmentMethod === "pickup"
@@ -43,7 +46,7 @@ export function OrderTimelineTracker({
       ? steps.length - 2
       : stageIndex;
 
-  if (fulfillmentStatus?.toUpperCase() === "DELIVERY_FAILED" && activeIndex !== -1) {
+  if (notice === "delivery_failed") {
     return (
       <p role="status" className="mt-4 rounded-xl border border-border p-3 text-sm">
         {t(
@@ -53,19 +56,32 @@ export function OrderTimelineTracker({
       </p>
     );
   }
-  if (fulfillmentMethod && !["delivery", "pickup"].includes(fulfillmentMethod)) return null;
   if (activeIndex === -1) {
     return (
-      <div className="mt-4 flex items-center justify-center p-3 rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/20 dark:text-rose-400 border border-rose-100 dark:border-rose-900/30 text-xs font-medium gap-2">
-        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-        <span>
-          {["cancelled", "canceled"].includes(currentStatus)
-            ? t("تم إلغاء هذا الطلب", "This order was cancelled")
-            : t("تم استرجاع مبلغ هذا الطلب", "This order was refunded")}
-        </span>
-      </div>
+      <p role="status" className="mt-4 rounded-xl border border-border bg-muted p-3 text-sm">
+        {notice === "refunded"
+          ? t("تم استرداد قيمة الطلب", "This order was refunded")
+          : notice === "returned"
+            ? t("تم إرجاع الطلب", "This order was returned")
+            : notice === "draft"
+              ? t("لم يتم تقديم الطلب بعد", "This order has not been placed yet")
+              : notice === "cancelled"
+                ? t("تم إلغاء الطلب", "This order was cancelled")
+                : t("الطلب غير نشط", "This order is no longer active")}
+      </p>
     );
   }
+  if (tailored)
+    return (
+      <AtelierJourney
+        status={status}
+        paymentStatus={paymentStatus}
+        fulfillmentStatus={fulfillmentStatus}
+        fulfillmentMethod={fulfillmentMethod}
+        makingLabel={makingLabel}
+        lang={isAr ? "ar" : "en"}
+      />
+    );
 
   return (
     <div className="mt-5 pt-5 border-t border-border-subtle">

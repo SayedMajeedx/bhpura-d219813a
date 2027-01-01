@@ -358,7 +358,9 @@ export function duplicateProductValues(product: Product, brandId: string, isAr: 
     base_price: product.base_price,
     is_active: false,
     image_url: product.image_url,
-    media: product.media,
+    media: (product.media ?? []).map((item) =>
+      item.show_in_stories ? { ...item, show_in_stories: false } : item,
+    ),
     custom_fields: product.custom_fields,
     fabric_type: product.fabric_type,
     occasion: product.occasion,

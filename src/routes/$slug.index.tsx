@@ -27,6 +27,11 @@ import {
   MerchandisingSection,
 } from "@/features/storefront-home/components/MerchandisingSection";
 import { HeroBanner } from "@/features/storefront-home/components/HeroBanner";
+import { ShoppableStories } from "@/features/storefront-home/components/ShoppableStories";
+import {
+  CollectionDrops,
+  CollectionDropLanding,
+} from "@/features/collection-drops/components/CollectionDrops";
 import { Categories } from "@/features/storefront-home/components/Categories";
 import { BookingInvite } from "@/features/storefront-booking/components/BookingEntryPoints";
 import { isCatalogMode } from "@/lib/storefront-mode";
@@ -54,8 +59,14 @@ import { flipSnapshot, playFlip, type FlipSnapshot } from "@/lib/motion/flip";
 
 export const Route = createFileRoute("/$slug/")({
   // The chosen category lives in the address (?cat=...), so the logo and the back button work.
-  validateSearch: (search: Record<string, unknown>): { cat?: string } =>
-    typeof search.cat === "string" && search.cat.trim() ? { cat: search.cat } : {},
+  validateSearch: (search: Record<string, unknown>): { cat?: string; drop?: string } => {
+    if (
+      typeof search.drop === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search.drop)
+    )
+      return { drop: search.drop };
+    return typeof search.cat === "string" && search.cat.trim() ? { cat: search.cat } : {};
+  },
   // The store's layout has just read this same page data; asking the database again doubled the
   // work of every home page load and cost a second round trip when coming back to the home page.
   loader: async ({ parentMatchPromise }) => {
@@ -67,8 +78,13 @@ export const Route = createFileRoute("/$slug/")({
       trendingRows: pageData?.trendingRows ?? [],
     };
   },
-  component: StoreHome,
+  component: StoreHomeRoute,
 });
+
+function StoreHomeRoute() {
+  const { drop } = Route.useSearch();
+  return drop ? <CollectionDropLanding id={drop} /> : <StoreHome />;
+}
 
 function StoreHome() {
   const { brand, settings, t, lang } = useStorefront();
@@ -258,6 +274,8 @@ function StoreHome() {
       <HeroBanner />
       {showTrustBarBelowHero && <TrustBar />}
       <BookingInvite />
+      {!activeCat && <ShoppableStories products={products ?? []} />}
+      {!activeCat && <CollectionDrops />}
       {/* Left out when it has nothing: drawn empty, its background and padding were a bare band. */}
       {promoAreaShows({
         cards: settings.home_promo_cards,

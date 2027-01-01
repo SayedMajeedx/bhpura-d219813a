@@ -22,6 +22,7 @@ import {
   Ruler,
   CalendarDays,
   Gift,
+  Package,
 } from "lucide-react";
 import { PasskeySettings } from "@/components/passkey-settings";
 import { CustomerReturnRequestModal } from "@/components/storefront/CustomerReturnRequestModal";
@@ -39,12 +40,15 @@ import { AddressesSection } from "@/features/storefront-account/components/Addre
 import { BookingsSection } from "@/features/storefront-account/components/BookingsSection";
 import { GiftCardsSection } from "@/features/storefront-account/components/GiftCardsSection";
 import { giftCardOnlineQueries } from "@/lib/data/gift-cards/online";
+import { PurchaseCollection } from "./PurchaseCollection";
+import { receivedPurchases } from "../lib/purchase-collection";
 
 export function AccountPage() {
   const { brand, session, isStoreMember, membershipLoading, t, lang, currency } = useStorefront();
   const modules = useStoreModules();
   const isAr = lang === "ar";
   const [mounted, setMounted] = useState(false);
+  const [selectedTab, setSelectedTab] = useState<string | undefined>();
 
   useEffect(() => {
     setMounted(true);
@@ -52,9 +56,13 @@ export function AccountPage() {
 
   const { data: customer, isLoading: loadingCustomer } = useCustomer();
 
-  const { data: orders, isLoading: loadingOrders } = useQuery(
-    ownCustomerQueries.orders(brand.id, customer?.id),
-  );
+  const {
+    data: orders,
+    isLoading: loadingOrders,
+    isError: ordersFailed,
+    isFetching: ordersRefreshing,
+    refetch: retryOrders,
+  } = useQuery(ownCustomerQueries.orders(brand.id, customer?.id));
 
   // A store that takes bookings shows the shopper's own (storefront_my_bookings).
   const { data: bookings, isLoading: loadingBookings } = useQuery(
@@ -99,6 +107,7 @@ export function AccountPage() {
   const loyaltyTier = shopperLoyaltyTier(loyaltyProgram, loyaltyAccount, loyaltyTiers);
   // A services store takes no returns; its bookings come first.
   const showReturns = modules.returns !== false;
+  const showCollection = Boolean(modules.fit_passport) || receivedPurchases(orders).length > 0;
 
   if (membershipLoading) {
     return <SectionSkeleton rows={3} className="min-h-[45vh]" />;
@@ -230,7 +239,8 @@ export function AccountPage() {
         {/* Portal Active Sections */}
         <div className="space-y-6">
           <Tabs
-            defaultValue={modules.bookings ? "bookings" : "orders"}
+            value={selectedTab ?? (modules.bookings ? "bookings" : "orders")}
+            onValueChange={setSelectedTab}
             className="w-full rounded-2xl border bg-card p-4 shadow-xs sm:p-6 border-border-strong"
           >
             {/* One row that scrolls sideways on a phone and wraps from sm up, in the store's
@@ -246,6 +256,12 @@ export function AccountPage() {
                 <PackageSearch className="h-4 w-4" aria-hidden />
                 <span>{t("طلباتي", "My orders")}</span>
               </TabsTrigger>
+              {showCollection && (
+                <TabsTrigger value="collection">
+                  <Package className="h-4 w-4" aria-hidden />
+                  <span>{t("مجموعتي", "My collection")}</span>
+                </TabsTrigger>
+              )}
               {loyaltyOn && (
                 <TabsTrigger value="loyalty">
                   <Coins className="h-4 w-4" aria-hidden />
@@ -302,9 +318,24 @@ export function AccountPage() {
                 lang={lang}
                 orders={orders}
                 isLoading={loadingOrders}
+                failed={ordersFailed}
+                refreshing={ordersRefreshing}
+                onRefresh={() => void retryOrders()}
                 onRequestReturn={showReturns ? (order) => setReturnModalOrder(order) : undefined}
               />
             </TabsContent>
+            {showCollection && (
+              <TabsContent value="collection" className="mt-0">
+                <PurchaseCollection
+                  key={`${brand.id}:${customer?.id ?? ""}`}
+                  orders={orders}
+                  loading={loadingCustomer || loadingOrders}
+                  failed={ordersFailed}
+                  onRetry={() => void retryOrders()}
+                  onFit={modules.fit_passport ? () => setSelectedTab("fit") : undefined}
+                />
+              </TabsContent>
+            )}
 
             {showGiftCards && (
               <TabsContent value="gift-cards" className="mt-0 focus-visible:outline-none">
@@ -353,6 +384,7 @@ export function AccountPage() {
             {modules.fit_passport && (
               <TabsContent value="fit" className="mt-0 focus-visible:outline-none">
                 <AddonSlot
+                  key={`${brand.id}:${customer?.id ?? ""}`}
                   placement="storefront.account.tab"
                   props={{
                     brandId: brand.id,

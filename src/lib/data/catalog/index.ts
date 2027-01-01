@@ -36,6 +36,7 @@ export type ProductMediaItem = {
   stream_uid?: string;
   stream_iframe_url?: string;
   poster_url?: string;
+  show_in_stories?: boolean;
 };
 
 /** A customer-filled field on a product (engraving, measurements...). */

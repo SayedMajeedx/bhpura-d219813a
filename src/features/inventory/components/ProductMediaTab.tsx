@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { storySource, STORY_LIMIT } from "@/lib/shoppable-stories";
 import { Plus, Trash2, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import { OptimizedVideo, ResponsiveImage } from "@/components/responsive-media";
 
@@ -15,6 +17,7 @@ export function ProductMediaTab({
   handleFilesPicked,
   removeMedia,
   moveMedia,
+  onStoryChange,
 }: {
   isAr: boolean;
   form: ProductForm;
@@ -25,6 +28,7 @@ export function ProductMediaTab({
   handleFilesPicked: (files: File[]) => Promise<void>;
   removeMedia: (index: number) => void;
   moveMedia: (index: number, direction: -1 | 1) => void;
+  onStoryChange?: (index: number, published: boolean) => void;
 }) {
   // A laptop can drop photos and videos straight on the add box.
   const [dragging, setDragging] = useState(false);
@@ -128,6 +132,27 @@ export function ProductMediaTab({
                   <span>{isAr ? "حذف" : "Delete"}</span>
                 </Button>
               </div>
+              {m.type === "video" && onStoryChange && (
+                <div className="space-y-1 border-t border-border p-3">
+                  <label className="flex min-h-9 items-center gap-2 text-xs font-medium">
+                    <Checkbox
+                      checked={m.show_in_stories === true}
+                      disabled={!storySource(m) && m.show_in_stories !== true}
+                      onCheckedChange={(checked) => onStoryChange(i, checked === true)}
+                    />
+                    {isAr ? "عرض في قصص المتجر" : "Show in store stories"}
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    {!storySource(m)
+                      ? isAr
+                        ? "يلزم فيديو صالح للنشر."
+                        : "A supported video is required."
+                      : isAr
+                        ? `يظهر عند نشر المنتج، بحد ${STORY_LIMIT} قصة حسب أحدث المنتجات أولاً.`
+                        : `Visible products only, up to ${STORY_LIMIT} stories, newest products first.`}
+                  </p>
+                </div>
+              )}
             </div>
           ))}
           {/* With no photo yet it is a short strip, so the price is still in view on a phone; beside

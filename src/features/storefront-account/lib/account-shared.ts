@@ -36,6 +36,7 @@ export type OrderRow = {
     variant_id?: string | null;
     /** "custom" for a piece being made for the shopper. */
     location?: string | null;
+    custom_field_values?: unknown;
   }>;
 };
 

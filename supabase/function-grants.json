@@ -1,6 +1,36 @@
 {
   "_comment": "Every SECURITY DEFINER function in public that a browser can call (anon or authenticated), and why. scripts/database/check-function-grants.mjs fails CI when the live database has one that is not listed here, or listed with fewer rights than it has. Adding a line is a security decision: say who may call it and what stops misuse.",
   "functions": {
+    "admin_collection_drops(p_brand_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Inventory staff for the requested brand only; returns launch metadata and counts, not contact details."
+    },
+    "admin_collection_drop_contacts(p_brand_id uuid, p_drop_id uuid, p_offset integer)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Both inventory and customer permissions for the drop's own brand; returns at most 25 consented contacts on one page."
+    },
+    "cancel_collection_drop(p_brand_id uuid, p_drop_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Inventory staff for the requested brand only; pending drops only, without publishing products."
+    },
+    "publish_due_collection_drop(p_brand_id uuid, p_drop_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Inventory staff for the requested brand only; recovery if the scheduler is delayed, never before launch_at."
+    },
+    "schedule_collection_drop(p_brand_id uuid, p_title_ar text, p_title_en text, p_launch_at timestamp with time zone, p_product_ids uuid[], p_teaser_product uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "reason": "Inventory staff for the requested brand only; locks and validates hidden same-brand products, bounded size and future date."
+    },
+    "storefront_collection_drops(p_slug text, p_drop_id uuid)": {
+      "anon": true,
+      "authenticated": true,
+      "reason": "Public active brand teaser and already-published active products only; never contacts or unreleased product IDs."
+    },
     "activate_storefront_membership(p_brand_slug text, p_name text, p_phone text)": {
       "anon": true,
       "authenticated": true,

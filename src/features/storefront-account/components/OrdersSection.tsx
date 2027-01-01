@@ -1,5 +1,8 @@
 import { OrderAgainButton } from "@/features/storefront-account/components/OrderAgainButton";
-import { orderHandedOver } from "@/features/order-receipt/lib/order-track";
+import { atelierContact, orderHandedOver } from "@/features/order-receipt/lib/order-track";
+import { purchaseMeasurements } from "../lib/purchase-collection";
+import { formatCustomFieldsList } from "@/lib/addons/custom-fields";
+import { whatsappChatUrl } from "@/lib/whatsapp-phone";
 import { TrackedParcels } from "@/features/order-receipt/components/TrackedParcels";
 import { whatsappMessageUrl } from "@/lib/whatsapp-phone";
 import { useState } from "react";
@@ -17,6 +20,8 @@ import {
   MessageCircle,
   FileText,
   RotateCcw,
+  RefreshCw,
+  Ruler,
 } from "lucide-react";
 import { statusMeta } from "@/features/storefront-account/lib/account-shared";
 import type { OrderRow } from "@/features/storefront-account/lib/account-shared";
@@ -31,6 +36,9 @@ export function OrdersSection({
   orders,
   isLoading,
   onRequestReturn,
+  onRefresh,
+  refreshing = false,
+  failed = false,
 }: {
   currency: string;
   isAr: boolean;
@@ -38,6 +46,9 @@ export function OrdersSection({
   orders?: OrderRow[];
   isLoading: boolean;
   onRequestReturn?: (order: OrderRow) => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  failed?: boolean;
 }) {
   const { t, settings } = useStorefront();
   const { vocabulary } = useVocabulary();
@@ -87,6 +98,18 @@ export function OrdersSection({
     return <SectionSkeleton rows={3} />;
   }
 
+  if (failed && !orders)
+    return (
+      <div role="alert" className="space-y-3">
+        <p>{t("تعذر تحميل الطلبات", "Could not load your orders")}</p>
+        {onRefresh && (
+          <Button size="touch" variant="outline" onClick={onRefresh} disabled={refreshing}>
+            {t("إعادة المحاولة", "Try again")}
+          </Button>
+        )}
+      </div>
+    );
+
   if (!orders || orders.length === 0) {
     return (
       <OsEmptyState
@@ -102,9 +125,35 @@ export function OrdersSection({
 
   return (
     <div className="space-y-4">
+      {onRefresh && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {failed && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t(
+                "تعذر تحديث الطلبات. تظهر آخر بيانات تم تحميلها.",
+                "Could not refresh orders. Showing the last loaded details.",
+              )}
+            </p>
+          )}
+          <Button size="touch" variant="outline" onClick={onRefresh} disabled={refreshing}>
+            <RefreshCw className={refreshing ? "animate-spin" : undefined} aria-hidden />
+            {refreshing ? t("جاري التحديث", "Refreshing") : t("تحديث الطلبات", "Refresh orders")}
+          </Button>
+        </div>
+      )}
       {orders.map((o) => {
         const st = statusMeta(o.status, o.payment_status, o.fulfillment_status, isAr);
         const isExpanded = !!expandedOrder[o.id];
+        const tailored = o.order_items?.some((line) => line.location === "custom");
+        const ask = atelierContact({
+          status: o.status,
+          fulfillmentStatus: o.fulfillment_status,
+          fulfillmentMethod: o.fulfillment_method,
+          tailored,
+          chat: settings.whatsapp_enabled ? whatsappChatUrl(settings.whatsapp_number) : null,
+          number: orderNumberLabel(o.invoice_number, settings),
+          lang,
+        });
         const date = new Date(o.order_date).toLocaleDateString(isAr ? "ar-BH-u-nu-latn" : "en-BH", {
           year: "numeric",
           month: "short",
@@ -147,11 +196,22 @@ export function OrdersSection({
               paymentStatus={o.payment_status}
               fulfillmentStatus={o.fulfillment_status}
               fulfillmentMethod={o.fulfillment_method}
-              tailored={o.order_items?.some((line) => line.location === "custom")}
+              tailored={tailored}
               makingLabel={vocabulary.being_made?.[isAr ? "ar" : "en"]}
               isAr={isAr}
               t={t}
             />
+
+            {ask && (
+              <div className="mt-3">
+                <Button asChild variant="outline" size="touch" className="whitespace-normal">
+                  <a href={ask.url} target="_blank" rel="noopener noreferrer">
+                    <Ruler aria-hidden />
+                    {ask.label}
+                  </a>
+                </Button>
+              </div>
+            )}
 
             <TrackedParcels
               parcels={(o.order_parcels ?? []).map((p) => ({
@@ -204,6 +264,33 @@ export function OrdersSection({
                       </li>
                     ))}
                   </ul>
+                  {o.order_items
+                    .filter((line) => line.location === "custom")
+                    .map((line) => {
+                      const measurements = formatCustomFieldsList(
+                        purchaseMeasurements(line.custom_field_values),
+                        lang,
+                      );
+                      return measurements.length ? (
+                        <div
+                          key={line.id}
+                          className="space-y-2 rounded-lg border border-border bg-card p-3"
+                        >
+                          <p className="font-medium">
+                            {t("قياسات الطلب", "Order measurements")} ·{" "}
+                            {line.description.split("\n")[0]}
+                          </p>
+                          <dl className="grid gap-1 sm:grid-cols-2">
+                            {measurements.map((m) => (
+                              <div key={m.key} className="flex flex-wrap justify-between gap-2">
+                                <dt className="text-muted-foreground">{m.label}</dt>
+                                <dd>{m.value}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </div>
+                      ) : null;
+                    })}
                 </div>
               )}
             </div>

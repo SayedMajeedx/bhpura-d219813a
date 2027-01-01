@@ -56,6 +56,10 @@ const CODES: Record<string, Words> = {
     ar: "هذا المنتج مخفي من المتجر.",
     en: "This product is hidden from the store.",
   },
+  DROP_PRODUCT_SCHEDULED: {
+    ar: "هذا المنتج ضمن إطلاق مجدول. ألغِ الجدولة من تبويب الإطلاقات قبل نشره يدوياً.",
+    en: "This product belongs to a scheduled drop. Cancel the drop in the Drops tab before publishing it manually.",
+  },
   PRODUCT_UNAVAILABLE: {
     ar: "هذا المنتج غير متاح الآن.",
     en: "This product is not available now.",
