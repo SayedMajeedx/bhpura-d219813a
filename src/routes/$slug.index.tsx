@@ -27,11 +27,11 @@ import {
   MerchandisingSection,
 } from "@/features/storefront-home/components/MerchandisingSection";
 import { HeroBanner } from "@/features/storefront-home/components/HeroBanner";
-import { ShoppableStories } from "@/features/storefront-home/components/ShoppableStories";
 import {
-  CollectionDrops,
-  CollectionDropLanding,
-} from "@/features/collection-drops/components/CollectionDrops";
+  HomeDropLanding,
+  HomeDrops,
+  HomeStories,
+} from "@/features/storefront-home/components/HomeLaunches";
 import { Categories } from "@/features/storefront-home/components/Categories";
 import { BookingInvite } from "@/features/storefront-booking/components/BookingEntryPoints";
 import { isCatalogMode } from "@/lib/storefront-mode";
@@ -83,7 +83,7 @@ export const Route = createFileRoute("/$slug/")({
 
 function StoreHomeRoute() {
   const { drop } = Route.useSearch();
-  return drop ? <CollectionDropLanding id={drop} /> : <StoreHome />;
+  return drop ? <HomeDropLanding id={drop} /> : <StoreHome />;
 }
 
 function StoreHome() {
@@ -274,8 +274,8 @@ function StoreHome() {
       <HeroBanner />
       {showTrustBarBelowHero && <TrustBar />}
       <BookingInvite />
-      {!activeCat && <ShoppableStories products={products ?? []} />}
-      {!activeCat && <CollectionDrops />}
+      {!activeCat && <HomeStories products={products ?? []} />}
+      {!activeCat && <HomeDrops />}
       {/* Left out when it has nothing: drawn empty, its background and padding were a bare band. */}
       {promoAreaShows({
         cards: settings.home_promo_cards,
